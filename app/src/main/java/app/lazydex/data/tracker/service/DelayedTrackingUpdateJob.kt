@@ -11,6 +11,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.TrackChapter
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
@@ -23,34 +26,55 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
     private val syncEngine: AnilistSyncEngine by inject()
 
     override suspend fun doWork(): Result {
-        if (runAttemptCount > 3) {
-            return Result.failure()
-        }
-
-        val items = delayedTrackingStore.getItems()
-        for (item in items) {
-            var anySuccess = false
-            if (item.status != null) {
-                val pushed = syncEngine.pushDirtyItem(item.mediaId)
-                if (pushed) anySuccess = true
-            }
-            if (item.lastProgressRead != null) {
-                trackChapter.await(context, item.mediaId, item.lastProgressRead.toDouble(), setupJobOnFailure = false)
-                anySuccess = true
-            }
-            if (anySuccess) {
-                delayedTrackingStore.remove(item.mediaId)
-            }
-        }
-
-        // Also sweep any remaining dirty links
-        syncEngine.pushDirtyLinks()
-
-        return if (delayedTrackingStore.getItems().isEmpty()) Result.success() else Result.retry()
+        return processQueue(
+            context = context,
+            runAttemptCount = runAttemptCount,
+            delayedTrackingStore = delayedTrackingStore,
+            trackChapter = trackChapter,
+            syncEngine = syncEngine,
+        )
     }
 
     companion object {
         private const val TAG = "DelayedTrackingUpdate"
+
+        internal suspend fun processQueue(
+            context: Context,
+            runAttemptCount: Int,
+            delayedTrackingStore: DelayedTrackingStore,
+            trackChapter: TrackChapter,
+            syncEngine: AnilistSyncEngine,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ): Result = withContext(ioDispatcher) {
+            if (runAttemptCount > 3) {
+                return@withContext Result.failure()
+            }
+
+            val items = delayedTrackingStore.getItems()
+            for (item in items) {
+                when {
+                    item.status != null -> {
+                        if (syncEngine.pushDirtyItem(item.mediaId)) {
+                            delayedTrackingStore.remove(item.mediaId)
+                        }
+                    }
+                    item.lastProgressRead != null -> {
+                        trackChapter.await(
+                            context,
+                            item.mediaId,
+                            item.lastProgressRead.toDouble(),
+                            setupJobOnFailure = false
+                        )
+                    }
+                    else -> delayedTrackingStore.remove(item.mediaId)
+                }
+            }
+
+            // Also sweep any remaining dirty links
+            syncEngine.pushDirtyLinks()
+
+            if (delayedTrackingStore.getItems().isEmpty()) Result.success() else Result.retry()
+        }
 
         fun setupTask(context: Context) {
             val constraints = Constraints.Builder()
