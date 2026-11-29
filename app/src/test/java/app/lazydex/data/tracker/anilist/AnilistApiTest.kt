@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Headers
@@ -776,6 +777,62 @@ class AnilistApiTest {
         assertEquals(1, entries.size)
         assertEquals("Recovered Entry", entries[0].media?.title?.userPreferred)
         assertFalse(hasNext)
+    }
+
+    @Test
+    fun `saveMediaListEntry serializes JsonNull for null fuzzy date fields`() = runTest {
+        tokenStore.accessToken = "auth_token_xyz"
+
+        val limiter = TokenBucketLimiter(timeProvider = { testScheduler.currentTime })
+        val client = AnilistApi(
+            okHttpClient = fakeHttpClient,
+            tokenStore = tokenStore,
+            limiter = limiter,
+            ioDispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        responseHandler = { _, body ->
+            val variables = Json.parseToJsonElement(body).jsonObject["variables"]?.jsonObject
+            assertNotNull(variables)
+
+            val startedAt = variables?.get("startedAt")?.jsonObject
+            assertNotNull(startedAt)
+            assertEquals(JsonNull, startedAt?.get("year"))
+            assertEquals(JsonNull, startedAt?.get("month"))
+            assertEquals(JsonNull, startedAt?.get("day"))
+
+            val completedAt = variables?.get("completedAt")?.jsonObject
+            assertNotNull(completedAt)
+            assertEquals("2024", completedAt?.get("year")?.jsonPrimitive?.content)
+            assertEquals(JsonNull, completedAt?.get("month"))
+            assertEquals(JsonNull, completedAt?.get("day"))
+
+            createResponse(
+                code = 200,
+                body = """
+                    {
+                      "data": {
+                        "SaveMediaListEntry": {
+                          "id": 777,
+                          "mediaId": 888,
+                          "status": "CURRENT",
+                          "progress": 10,
+                          "updatedAt": 1700100000
+                        }
+                      }
+                    }
+                """.trimIndent()
+            )
+        }
+
+        client.saveMediaListEntry(
+            id = 777,
+            mediaId = 888,
+            status = "CURRENT",
+            progress = 10,
+            startedAt = AniListFuzzyDateInput(year = null, month = null, day = null),
+            completedAt = AniListFuzzyDateInput(year = 2024, month = null, day = null)
+        )
     }
 
     private class FakeSharedPreferences : SharedPreferences {

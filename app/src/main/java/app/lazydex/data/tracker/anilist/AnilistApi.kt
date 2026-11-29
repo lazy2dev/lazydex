@@ -21,7 +21,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -340,20 +342,8 @@ query (${'$'}search: String, ${'$'}type: MediaType, ${'$'}perPage: Int) {
             params.repeat?.let { put("repeat", it) }
             params.notes?.let { put("notes", it) }
             params.isPrivate?.let { put("private", it) }
-            params.startedAt?.let { date ->
-                putJsonObject("startedAt") {
-                    date.year?.let { put("year", it) }
-                    date.month?.let { put("month", it) }
-                    date.day?.let { put("day", it) }
-                }
-            }
-            params.completedAt?.let { date ->
-                putJsonObject("completedAt") {
-                    date.year?.let { put("year", it) }
-                    date.month?.let { put("month", it) }
-                    date.day?.let { put("day", it) }
-                }
-            }
+            params.startedAt?.let { putFuzzyDate("startedAt", it) }
+            params.completedAt?.let { putFuzzyDate("completedAt", it) }
         }
 
         val responseData = execute(
@@ -367,6 +357,14 @@ query (${'$'}search: String, ${'$'}type: MediaType, ${'$'}perPage: Int) {
             errors = listOf(AniListGraphQLError("SaveMediaListEntry returned no data")),
             httpCode = 200
         )
+    }
+
+    private fun JsonObjectBuilder.putFuzzyDate(key: String, date: AniListFuzzyDateInput) {
+        putJsonObject(key) {
+            put("year", date.year?.let(::JsonPrimitive) ?: JsonNull)
+            put("month", date.month?.let(::JsonPrimitive) ?: JsonNull)
+            put("day", date.day?.let(::JsonPrimitive) ?: JsonNull)
+        }
     }
 
     /**

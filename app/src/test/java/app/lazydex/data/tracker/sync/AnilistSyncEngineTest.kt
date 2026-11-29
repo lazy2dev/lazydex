@@ -1496,6 +1496,76 @@ class AnilistSyncEngineTest {
     }
 
     @Test
+    fun `pushDirtyItem sends explicit zero score, empty notes, and null dates when cleared locally`() = runTest(testDispatcher) {
+        val mangaItem = MediaItemEntity(
+            id = "manga-clear-test",
+            type = "MANGA",
+            format = "MANGA",
+            title = "Cleared Entry",
+            createdAt = 1_000_000L,
+            updatedAt = 1_000_000L
+        )
+        fakeMediaItemDao.items[mangaItem.id] = mangaItem
+        fakeMediaItemDao.userData[mangaItem.id] = UserDataEntity(
+            mediaId = mangaItem.id,
+            userStatus = "CURRENT",
+            progress = 12.0,
+            scoreRaw = null,
+            notes = "",
+            startYear = null,
+            startMonth = null,
+            startDay = null,
+            endYear = null,
+            endMonth = null,
+            endDay = null,
+            updatedAt = 1_000_000L
+        )
+
+        val link = MediaLinkEntity(
+            id = "link-manga-clear",
+            mediaId = mangaItem.id,
+            kind = "TRACKER",
+            providerId = "anilist",
+            remoteId = "30020",
+            remoteMediaListId = "99920",
+            url = "https://anilist.co/manga/30020",
+            state = "LINKED",
+            syncStatus = "DIRTY_LOCAL",
+            createdAt = 1_000_000L,
+            updatedAt = 1_000_000L
+        )
+        fakeMediaLinkDao.links[link.id] = link
+
+        val saveResponseJson = """
+        {
+          "data": {
+            "SaveMediaListEntry": {
+              "id": 99920,
+              "mediaId": 30020,
+              "status": "CURRENT",
+              "score": 0.0,
+              "progress": 12,
+              "notes": "",
+              "updatedAt": 1700000050
+            }
+          }
+        }
+        """.trimIndent()
+
+        responseHandler = { _, _ -> createResponse(200, saveResponseJson) }
+
+        val success = engine.pushDirtyItem(mangaItem.id)
+        assertTrue(success)
+
+        val variables = kotlinx.serialization.json.Json.parseToJsonElement(recordedBodies.last())
+            .let { it as kotlinx.serialization.json.JsonObject }["variables"] as kotlinx.serialization.json.JsonObject
+        assertEquals("0", variables["scoreRaw"].toString())
+        assertEquals("\"\"", variables["notes"].toString())
+        assertEquals("{\"year\":null,\"month\":null,\"day\":null}", variables["startedAt"].toString())
+        assertEquals("{\"year\":null,\"month\":null,\"day\":null}", variables["completedAt"].toString())
+    }
+
+    @Test
     fun `re-syncing AniList item with unchanged progress preserves local createdAt and does not mutate userUpdatedAt unnecessarily`() = runTest(testDispatcher) {
         val mangaItem = MediaItemEntity(
             id = "resync-history-test",

@@ -13,8 +13,8 @@ android {
         applicationId = "app.lazydex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 72
-        versionName = "0.21.33"
+        versionCode = 73
+        versionName = "0.21.34"
     }
 
     buildTypes {

@@ -314,16 +314,20 @@ open class AnilistSyncEngine(
                 status = ThreeWayMergeResolver.lazyDexStatusToAniList(localUserData.userStatus, localUserData.repeat),
                 progress = localUserData.progress.toInt(), // Section 6.3: Outbound truncates to integer
                 progressVolumes = progressVolumesToSend,
-                scoreRaw = localUserData.scoreRaw,
+                scoreRaw = localUserData.scoreRaw ?: 0,
                 repeat = localUserData.repeat,
-                notes = localUserData.notes.ifBlank { null },
+                notes = localUserData.notes,
                 isPrivate = localUserData.isPrivate,
-                startedAt = if (localUserData.startYear != null) {
-                    AniListFuzzyDateInput(localUserData.startYear, localUserData.startMonth, localUserData.startDay)
-                } else null,
-                completedAt = if (localUserData.endYear != null) {
-                    AniListFuzzyDateInput(localUserData.endYear, localUserData.endMonth, localUserData.endDay)
-                } else null
+                startedAt = AniListFuzzyDateInput(
+                    localUserData.startYear,
+                    localUserData.startMonth,
+                    localUserData.startDay
+                ),
+                completedAt = AniListFuzzyDateInput(
+                    localUserData.endYear,
+                    localUserData.endMonth,
+                    localUserData.endDay
+                )
             )
 
             val saved = client.saveMediaListEntry(
