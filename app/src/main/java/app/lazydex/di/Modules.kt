@@ -75,7 +75,8 @@ val repositoryModule = module {
             localCoversDir = get(named("coversDir")),
             syncEngine = getOrNull(),
             trackChapter = getOrNull(),
-            tokenStore = getOrNull()
+            tokenStore = getOrNull(),
+            delayedTrackingStore = getOrNull()
         )
     }
 }
@@ -110,7 +111,8 @@ val trackerModule = module {
         TrackChapter(
             syncEngine = get(),
             tokenStore = get(),
-            delayedTrackingStore = get()
+            delayedTrackingStore = get(),
+            mediaLinkDao = getOrNull()
         )
     }
 }

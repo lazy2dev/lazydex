@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.work.ListenableWorker
+import app.lazydex.data.local.entity.MediaLinkEntity
 import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.anilist.TokenBucketLimiter
@@ -252,6 +253,45 @@ class DelayedTrackingUpdateJobTest {
         )
 
         assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(delayedTrackingStore.getItems().isEmpty())
+    }
+
+    @Test
+    fun `unlinked queued item is pruned without pushing`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        delayedTrackingStore.addProgress("media-unlinked", 11.0)
+        val linkDao = AnilistSyncEngineTest.FakeMediaLinkDao()
+        linkDao.links["l1"] = MediaLinkEntity(
+            id = "l1",
+            mediaId = "media-unlinked",
+            kind = "TRACKER",
+            providerId = "anilist",
+            remoteId = "42",
+            url = "https://anilist.co/manga/42",
+            state = "UNLINKED",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+
+        val pushed = mutableListOf<String>()
+        val stubEngine = StubSyncEngine(tokenStore, dispatcher) {
+            pushed.add(it)
+            false
+        }
+        val trackChapter = TrackChapter(stubEngine, tokenStore, delayedTrackingStore, mediaLinkDao = linkDao)
+
+        val result = DelayedTrackingUpdateJob.processQueue(
+            context = fakeContext,
+            runAttemptCount = 0,
+            delayedTrackingStore = delayedTrackingStore,
+            trackChapter = trackChapter,
+            syncEngine = stubEngine,
+            mediaLinkDao = linkDao,
+            ioDispatcher = dispatcher,
+        )
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(pushed.isEmpty())
         assertTrue(delayedTrackingStore.getItems().isEmpty())
     }
 }

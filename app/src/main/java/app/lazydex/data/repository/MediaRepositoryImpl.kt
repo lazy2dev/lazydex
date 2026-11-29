@@ -13,6 +13,7 @@ import app.lazydex.data.local.entity.ActivityEntity
 import app.lazydex.data.local.entity.MediaItemEntity
 import app.lazydex.data.local.entity.UserDataEntity
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
+import app.lazydex.data.tracker.service.DelayedTrackingStore
 import app.lazydex.data.tracker.service.DelayedTrackingUpdateJob
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.TrackChapter
@@ -58,7 +59,9 @@ class MediaRepositoryImpl(
     private val trackChapter: TrackChapter? = null,
     private val tokenStore: AnilistTokenStore? = null,
     private val syncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val transactionRunner: (suspend (suspend () -> Any?) -> Any?)? = null
+    private val transactionRunner: (suspend (suspend () -> Any?) -> Any?)? = null,
+    private val delayedTrackingStore: DelayedTrackingStore? = null,
+    private val scheduleRetryJob: (Context) -> Unit = DelayedTrackingUpdateJob::setupTask
 ) : MediaRepository {
 
     private val converters = Converters()
@@ -373,10 +376,31 @@ class MediaRepositoryImpl(
         return store.autoUpdateAfterReading
     }
 
-    private fun launchPush(mediaId: String) {
-        syncEngine?.let { engine ->
-            syncScope.launch {
-                runCatching { engine.pushDirtyItem(mediaId) }
+    private fun launchPush(
+        mediaId: String,
+        fallbackStatus: String? = null,
+        progressForRetry: Double? = null
+    ) {
+        syncScope.launch {
+            runCatching {
+                val ctx = context
+                if (progressForRetry != null && trackChapter != null && ctx != null) {
+                    trackChapter.await(ctx, mediaId, progressForRetry, setupJobOnFailure = true)
+                    return@runCatching
+                }
+                val engine = syncEngine ?: return@runCatching
+                val pushed = engine.pushDirtyItem(mediaId)
+                val store = delayedTrackingStore ?: ctx?.let { DelayedTrackingStore(it) }
+                if (pushed) {
+                    store?.remove(mediaId)
+                } else if (ctx != null && store != null) {
+                    when {
+                        fallbackStatus != null -> store.addStatus(mediaId, fallbackStatus)
+                        progressForRetry != null -> store.addProgress(mediaId, progressForRetry)
+                        else -> store.addStatus(mediaId, "SYNC")
+                    }
+                    scheduleRetryJob(ctx)
+                }
             }
         }
     }
@@ -394,8 +418,10 @@ class MediaRepositoryImpl(
             dao.upsertUserData(userEntity)
         }
 
-        if (shouldAutoPush(isCompleted = normalized.userStatus == UserStatus.COMPLETED)) {
-            launchPush(item.id)
+        if (shouldAutoPush(isCompleted = normalized.userStatus == UserStatus.COMPLETED) &&
+            linkDao.getByMediaId(item.id).any { it.providerId == AnilistSyncEngine.PROVIDER_ID && it.state == "LINKED" }
+        ) {
+            launchPush(item.id, fallbackStatus = normalized.userStatus.name)
         }
 
         normalized
@@ -431,6 +457,7 @@ class MediaRepositoryImpl(
         val existingRawStatus = currentUserData?.userStatus ?: currentDomain.userStatus.name
         val statusChanged = normalized.userStatus != currentDomain.userStatus
         val progressDelta = normalized.progress - currentDomain.progress
+        var dirtyRows = 0
 
         runInTransaction {
             if (itemDataChanged) {
@@ -444,7 +471,7 @@ class MediaRepositoryImpl(
                 )
                 dao.upsertUserData(updatedUserData)
 
-                linkDao.updateSyncStatusByMediaId(item.id, "DIRTY_LOCAL", now)
+                dirtyRows = linkDao.updateSyncStatusByMediaId(item.id, "DIRTY_LOCAL", now)
 
                 if (abs(progressDelta) > 1e-6) {
                     recordProgressActivity(
@@ -476,12 +503,17 @@ class MediaRepositoryImpl(
             }
         }
 
-        if (userdataChanged && shouldAutoPush(
+        if (dirtyRows > 0 && userdataChanged && shouldAutoPush(
                 isCompleted = normalized.userStatus == UserStatus.COMPLETED,
                 isCompletionTransition = statusChanged && normalized.userStatus == UserStatus.COMPLETED
             )
         ) {
-            launchPush(item.id)
+            val retryProgress = if (!statusChanged && abs(progressDelta) > 1e-6) normalized.progress else null
+            launchPush(
+                mediaId = item.id,
+                fallbackStatus = if (retryProgress == null) normalized.userStatus.name else null,
+                progressForRetry = retryProgress
+            )
         }
     }
 
@@ -531,15 +563,8 @@ class MediaRepositoryImpl(
             }
 
             if (dirtyLinkedIds.isNotEmpty() && shouldAutoPush(isCompleted = status == UserStatus.COMPLETED)) {
-                val delayedStore = context?.let { app.lazydex.data.tracker.service.DelayedTrackingStore(it) }
                 dirtyLinkedIds.forEach { id ->
-                    delayedStore?.addStatus(id, status.name)
-                }
-                context?.let { ctx ->
-                    DelayedTrackingUpdateJob.setupTask(ctx)
-                }
-                dirtyLinkedIds.forEach { id ->
-                    launchPush(id)
+                    launchPush(id, fallbackStatus = status.name)
                 }
             }
         }
@@ -550,6 +575,7 @@ class MediaRepositoryImpl(
             val safeRepeat = repeat.coerceAtLeast(0)
             val now = System.currentTimeMillis()
             var shouldPush = false
+            var fallbackStatus: String? = null
             runInTransaction {
                 val existingUser = dao.getUserData(id) ?: return@runInTransaction
                 if (existingUser.repeat == safeRepeat) return@runInTransaction
@@ -563,10 +589,11 @@ class MediaRepositoryImpl(
                     )
                 ) {
                     shouldPush = true
+                    fallbackStatus = existingUser.userStatus
                 }
             }
             if (shouldPush) {
-                launchPush(id)
+                launchPush(id, fallbackStatus = fallbackStatus)
             }
         }
     }
@@ -687,7 +714,7 @@ class MediaRepositoryImpl(
         }
 
         if (shouldPush) {
-            launchPush(id)
+            launchPush(id, progressForRetry = updatedDomain?.progress)
         }
 
         updatedDomain

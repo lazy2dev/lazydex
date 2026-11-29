@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.lazydex.data.local.dao.MediaLinkDao
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.TrackChapter
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,6 +25,7 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
     private val delayedTrackingStore: DelayedTrackingStore by inject()
     private val trackChapter: TrackChapter by inject()
     private val syncEngine: AnilistSyncEngine by inject()
+    private val mediaLinkDao: MediaLinkDao by inject()
 
     override suspend fun doWork(): Result {
         return processQueue(
@@ -32,6 +34,7 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
             delayedTrackingStore = delayedTrackingStore,
             trackChapter = trackChapter,
             syncEngine = syncEngine,
+            mediaLinkDao = mediaLinkDao,
         )
     }
 
@@ -44,6 +47,7 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
             delayedTrackingStore: DelayedTrackingStore,
             trackChapter: TrackChapter,
             syncEngine: AnilistSyncEngine,
+            mediaLinkDao: MediaLinkDao? = null,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): Result = withContext(ioDispatcher) {
             if (runAttemptCount > 3) {
@@ -52,6 +56,15 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
 
             val items = delayedTrackingStore.getItems()
             for (item in items) {
+                if (mediaLinkDao != null) {
+                    val hasLinked = mediaLinkDao.getByMediaId(item.mediaId).any {
+                        it.providerId == AnilistSyncEngine.PROVIDER_ID && it.state == "LINKED"
+                    }
+                    if (!hasLinked) {
+                        delayedTrackingStore.remove(item.mediaId)
+                        continue
+                    }
+                }
                 when {
                     item.status != null -> {
                         if (syncEngine.pushDirtyItem(item.mediaId)) {

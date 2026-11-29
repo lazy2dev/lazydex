@@ -1,5 +1,8 @@
 package app.lazydex.data.repository
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import app.lazydex.data.local.dao.ActivityDao
 import app.lazydex.data.local.dao.AppSettingDao
 import app.lazydex.data.local.dao.MediaItemDao
@@ -15,8 +18,10 @@ import app.lazydex.data.local.entity.UserDataEntity
 import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.anilist.TokenBucketLimiter
+import app.lazydex.data.tracker.service.DelayedTrackingStore
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.AnilistSyncEngineTest
+import app.lazydex.data.tracker.sync.TrackChapter
 import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaStats
@@ -971,7 +976,248 @@ class ProgressMutationRulesTest {
         assertEquals("SYNCED", linkDao.links["link-2"]!!.syncStatus)
     }
 
+    @Test
+    fun `incrementProgress queues to DelayedTrackingStore and schedules retry on offline failure`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val queuePrefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val fakeContext = FakeTestContext(queuePrefs)
+        val delayedStore = DelayedTrackingStore(fakeContext)
+
+        val itemDao = FakeMediaItemDao()
+        val linkDao = FakeMediaLinkDao()
+        val syncEngine = FakeSyncEngine().apply {
+            shouldSucceed = false
+            store.accessToken = "valid_token"
+            store.userId = 1234
+        }
+        var scheduledCount = 0
+        val trackChapter = TrackChapter(
+            syncEngine = syncEngine,
+            tokenStore = syncEngine.store,
+            delayedTrackingStore = delayedStore,
+            mediaLinkDao = linkDao,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        val repo = MediaRepositoryImpl(
+            context = fakeContext,
+            db = null,
+            dao = itemDao,
+            linkDao = linkDao,
+            activityDao = FakeActivityDao(),
+            settingDao = FakeAppSettingDao(),
+            localCoversDir = File(""),
+            syncEngine = syncEngine,
+            trackChapter = trackChapter,
+            tokenStore = syncEngine.store,
+            syncScope = testScope,
+            delayedTrackingStore = delayedStore,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        itemDao.items["m-off"] = MediaItemEntity(
+            id = "m-off", type = "MANGA", format = "MANGA", title = "Vagabond",
+            progressTotal = 327.0, createdAt = 1_000L, updatedAt = 1_000L
+        )
+        itemDao.userData["m-off"] = UserDataEntity(
+            mediaId = "m-off", userStatus = "CURRENT", progress = 10.0, updatedAt = 1_000L
+        )
+        linkDao.links["l-off"] = MediaLinkEntity(
+            id = "l-off", mediaId = "m-off", kind = "TRACKER", providerId = "anilist",
+            remoteId = "656", url = "https://anilist.co/manga/656",
+            state = "LINKED", syncStatus = "SYNCED", createdAt = 1_000L, updatedAt = 1_000L
+        )
+
+        repo.incrementProgress("m-off", 1.0)
+        testScope.advanceUntilIdle()
+
+        assertEquals(listOf("m-off"), syncEngine.pushedMediaIds)
+        assertEquals(1, scheduledCount)
+        val queued = delayedStore.getItems()
+        assertEquals(1, queued.size)
+        assertEquals("m-off", queued.first().mediaId)
+        assertEquals(11f, queued.first().lastProgressRead)
+    }
+
+    @Test
+    fun `incrementProgress removes stale DelayedTrackingStore entry when online push succeeds`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val queuePrefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val fakeContext = FakeTestContext(queuePrefs)
+        val delayedStore = DelayedTrackingStore(fakeContext)
+        delayedStore.addProgress("m-on", 5.0)
+
+        val itemDao = FakeMediaItemDao()
+        val linkDao = FakeMediaLinkDao()
+        val syncEngine = FakeSyncEngine().apply {
+            shouldSucceed = true
+            store.accessToken = "valid_token"
+            store.userId = 1234
+        }
+        var scheduledCount = 0
+        val trackChapter = TrackChapter(
+            syncEngine = syncEngine,
+            tokenStore = syncEngine.store,
+            delayedTrackingStore = delayedStore,
+            mediaLinkDao = linkDao,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        val repo = MediaRepositoryImpl(
+            context = fakeContext,
+            db = null,
+            dao = itemDao,
+            linkDao = linkDao,
+            activityDao = FakeActivityDao(),
+            settingDao = FakeAppSettingDao(),
+            localCoversDir = File(""),
+            syncEngine = syncEngine,
+            trackChapter = trackChapter,
+            tokenStore = syncEngine.store,
+            syncScope = testScope,
+            delayedTrackingStore = delayedStore,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        itemDao.items["m-on"] = MediaItemEntity(
+            id = "m-on", type = "MANGA", format = "MANGA", title = "Monster",
+            progressTotal = 162.0, createdAt = 1_000L, updatedAt = 1_000L
+        )
+        itemDao.userData["m-on"] = UserDataEntity(
+            mediaId = "m-on", userStatus = "CURRENT", progress = 5.0, updatedAt = 1_000L
+        )
+        linkDao.links["l-on"] = MediaLinkEntity(
+            id = "l-on", mediaId = "m-on", kind = "TRACKER", providerId = "anilist",
+            remoteId = "1", url = "https://anilist.co/manga/1",
+            state = "LINKED", syncStatus = "SYNCED", createdAt = 1_000L, updatedAt = 1_000L
+        )
+
+        repo.incrementProgress("m-on", 1.0)
+        testScope.advanceUntilIdle()
+
+        assertEquals(0, scheduledCount)
+        assertTrue(delayedStore.getItems().isEmpty())
+    }
+
+    @Test
+    fun `updateStatus clears DelayedTrackingStore on online success and queues only on failure`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val queuePrefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val fakeContext = FakeTestContext(queuePrefs)
+        val delayedStore = DelayedTrackingStore(fakeContext)
+        delayedStore.addStatus("m-stat-ok", "CURRENT")
+
+        val itemDao = FakeMediaItemDao()
+        val linkDao = FakeMediaLinkDao()
+        val syncEngine = FakeSyncEngine().apply {
+            store.accessToken = "valid_token"
+            store.userId = 1234
+        }
+        var scheduledCount = 0
+
+        val repo = MediaRepositoryImpl(
+            context = fakeContext,
+            db = null,
+            dao = itemDao,
+            linkDao = linkDao,
+            activityDao = FakeActivityDao(),
+            settingDao = FakeAppSettingDao(),
+            localCoversDir = File(""),
+            syncEngine = syncEngine,
+            tokenStore = syncEngine.store,
+            syncScope = testScope,
+            delayedTrackingStore = delayedStore,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        itemDao.items["m-stat-ok"] = MediaItemEntity(
+            id = "m-stat-ok", type = "ANIME", format = "TV", title = "Frieren",
+            createdAt = 1_000L, updatedAt = 1_000L
+        )
+        itemDao.userData["m-stat-ok"] = UserDataEntity(
+            mediaId = "m-stat-ok", userStatus = "CURRENT", progress = 10.0, updatedAt = 1_000L
+        )
+        linkDao.links["l-stat-ok"] = MediaLinkEntity(
+            id = "l-stat-ok", mediaId = "m-stat-ok", kind = "TRACKER", providerId = "anilist",
+            remoteId = "154587", url = "https://anilist.co/anime/154587",
+            state = "LINKED", syncStatus = "SYNCED", createdAt = 1_000L, updatedAt = 1_000L
+        )
+
+        // 1. Online push succeeds -> clears pre-existing entry without scheduling retry job
+        syncEngine.shouldSucceed = true
+        repo.updateStatus(listOf("m-stat-ok"), UserStatus.PAUSED)
+        testScope.advanceUntilIdle()
+        assertEquals(0, scheduledCount)
+        assertTrue(delayedStore.getItems().isEmpty())
+
+        // 2. Offline push fails -> queues status and schedules retry job
+        syncEngine.shouldSucceed = false
+        repo.updateStatus(listOf("m-stat-ok"), UserStatus.DROPPED)
+        testScope.advanceUntilIdle()
+        assertEquals(1, scheduledCount)
+        val remaining = delayedStore.getItems()
+        assertEquals(1, remaining.size)
+        assertEquals("m-stat-ok", remaining.first().mediaId)
+        assertEquals("DROPPED", remaining.first().status)
+    }
+
+    @Test
+    fun `update on unlinked item does not push or queue DelayedTrackingStore`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val queuePrefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val fakeContext = FakeTestContext(queuePrefs)
+        val delayedStore = DelayedTrackingStore(fakeContext)
+
+        val itemDao = FakeMediaItemDao()
+        val linkDao = FakeMediaLinkDao()
+        val syncEngine = FakeSyncEngine().apply {
+            shouldSucceed = false
+            store.accessToken = "valid_token"
+            store.userId = 1234
+        }
+        var scheduledCount = 0
+
+        val repo = MediaRepositoryImpl(
+            context = fakeContext,
+            db = null,
+            dao = itemDao,
+            linkDao = linkDao,
+            activityDao = FakeActivityDao(),
+            settingDao = FakeAppSettingDao(),
+            localCoversDir = File(""),
+            syncEngine = syncEngine,
+            tokenStore = syncEngine.store,
+            syncScope = testScope,
+            delayedTrackingStore = delayedStore,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        itemDao.items["m-local"] = MediaItemEntity(
+            id = "m-local", type = "NOVEL", format = "WEB_NOVEL", title = "Local Book",
+            createdAt = 1_000L, updatedAt = 1_000L
+        )
+        itemDao.userData["m-local"] = UserDataEntity(
+            mediaId = "m-local", userStatus = "CURRENT", progress = 2.0, updatedAt = 1_000L
+        )
+
+        val current = repo.getById("m-local")!!
+        repo.update(current.copy(progress = 5.0, currentProgress = 5, notes = "Edited offline"))
+        testScope.advanceUntilIdle()
+
+        assertTrue(syncEngine.pushedMediaIds.isEmpty())
+        assertEquals(0, scheduledCount)
+        assertTrue(delayedStore.getItems().isEmpty())
+    }
+
     // --- Fakes ---
+
+    private class FakeTestContext(private val prefs: SharedPreferences) : ContextWrapper(null) {
+        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
+    }
 
     class FakeSyncEngine(
         val sharedPrefs: AnilistSyncEngineTest.FakeSharedPreferences = AnilistSyncEngineTest.FakeSharedPreferences(),
@@ -984,10 +1230,11 @@ class ProgressMutationRulesTest {
         tokenStore = store
     ) {
         val pushedMediaIds = mutableListOf<String>()
+        var shouldSucceed: Boolean = true
 
         override suspend fun pushDirtyItem(mediaId: String): Boolean {
             pushedMediaIds.add(mediaId)
-            return true
+            return shouldSucceed
         }
     }
 
