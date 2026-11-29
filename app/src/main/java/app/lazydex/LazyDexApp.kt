@@ -33,11 +33,11 @@ class LazyDexApp : Application(), SingletonImageLoader.Factory {
             modules(appModule)
         }
 
+        val tokenStore = koinApp.koin.get<app.lazydex.data.tracker.anilist.AnilistTokenStore>()
         val delayedStore = koinApp.koin.get<app.lazydex.data.tracker.service.DelayedTrackingStore>()
-        if (delayedStore.getItems().isNotEmpty()) {
+        if (tokenStore.isLoggedIn && delayedStore.getItems().isNotEmpty()) {
             app.lazydex.data.tracker.service.DelayedTrackingUpdateJob.setupTask(this)
         }
-        val tokenStore = koinApp.koin.get<app.lazydex.data.tracker.anilist.AnilistTokenStore>()
         if (tokenStore.isLoggedIn) {
             app.lazydex.data.tracker.service.MediaMetadataSyncWorker.setupTask(this)
         }

@@ -294,4 +294,61 @@ class DelayedTrackingUpdateJobTest {
         assertTrue(pushed.isEmpty())
         assertTrue(delayedTrackingStore.getItems().isEmpty())
     }
+
+    @Test
+    fun `logged out queue prunes status and progress items and returns success`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val loggedOutStore = AnilistTokenStore(AnilistSyncEngineTest.FakeSharedPreferences())
+        delayedTrackingStore.addStatus("media-status", "COMPLETED")
+        delayedTrackingStore.addProgress("media-prog", 18.0)
+
+        val pushed = mutableListOf<String>()
+        val stubEngine = StubSyncEngine(loggedOutStore, dispatcher) {
+            pushed.add(it)
+            false
+        }
+        val trackChapter = TrackChapter(stubEngine, loggedOutStore, delayedTrackingStore)
+
+        val result = DelayedTrackingUpdateJob.processQueue(
+            context = fakeContext,
+            runAttemptCount = 0,
+            delayedTrackingStore = delayedTrackingStore,
+            trackChapter = trackChapter,
+            syncEngine = stubEngine,
+            tokenStore = loggedOutStore,
+            ioDispatcher = dispatcher,
+        )
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(pushed.isEmpty())
+        assertTrue(delayedTrackingStore.getItems().isEmpty())
+    }
+
+    @Test
+    fun `disabled autoUpdateAfterReading prunes queued progress item and returns success`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        tokenStore.autoUpdateAfterReading = false
+        delayedTrackingStore.addProgress("media-prog", 9.0)
+
+        val pushed = mutableListOf<String>()
+        val stubEngine = StubSyncEngine(tokenStore, dispatcher) {
+            pushed.add(it)
+            false
+        }
+        val trackChapter = TrackChapter(stubEngine, tokenStore, delayedTrackingStore)
+
+        val result = DelayedTrackingUpdateJob.processQueue(
+            context = fakeContext,
+            runAttemptCount = 0,
+            delayedTrackingStore = delayedTrackingStore,
+            trackChapter = trackChapter,
+            syncEngine = stubEngine,
+            tokenStore = tokenStore,
+            ioDispatcher = dispatcher,
+        )
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(pushed.isEmpty())
+        assertTrue(delayedTrackingStore.getItems().isEmpty())
+    }
 }

@@ -25,8 +25,10 @@ class TrackChapter(
         progress: Double,
         setupJobOnFailure: Boolean = true
     ) {
-        if (!tokenStore.isLoggedIn) return
-        if (!tokenStore.autoUpdateAfterReading) return
+        if (!tokenStore.isLoggedIn || !tokenStore.autoUpdateAfterReading) {
+            delayedTrackingStore.remove(mediaId)
+            return
+        }
 
         if (mediaLinkDao != null) {
             val hasLinked = mediaLinkDao.getByMediaId(mediaId).any {

@@ -370,6 +370,7 @@ class MediaRepositoryImpl(
         isCompletionTransition: Boolean = isCompleted
     ): Boolean {
         val store = tokenStore ?: return true
+        if (!store.isLoggedIn) return false
         if (isCompleted && isCompletionTransition && store.autoUpdateOnMarkRead != "ALWAYS") {
             return false
         }

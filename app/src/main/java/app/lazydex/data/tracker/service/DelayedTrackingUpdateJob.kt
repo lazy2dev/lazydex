@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.lazydex.data.local.dao.MediaLinkDao
+import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.TrackChapter
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,6 +27,7 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
     private val trackChapter: TrackChapter by inject()
     private val syncEngine: AnilistSyncEngine by inject()
     private val mediaLinkDao: MediaLinkDao by inject()
+    private val tokenStore: AnilistTokenStore by inject()
 
     override suspend fun doWork(): Result {
         return processQueue(
@@ -35,6 +37,7 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
             trackChapter = trackChapter,
             syncEngine = syncEngine,
             mediaLinkDao = mediaLinkDao,
+            tokenStore = tokenStore,
         )
     }
 
@@ -48,10 +51,16 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
             trackChapter: TrackChapter,
             syncEngine: AnilistSyncEngine,
             mediaLinkDao: MediaLinkDao? = null,
+            tokenStore: AnilistTokenStore? = null,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): Result = withContext(ioDispatcher) {
             if (runAttemptCount > 3) {
                 return@withContext Result.failure()
+            }
+
+            if (tokenStore != null && !tokenStore.isLoggedIn) {
+                delayedTrackingStore.getItems().forEach { delayedTrackingStore.remove(it.mediaId) }
+                return@withContext Result.success()
             }
 
             val items = delayedTrackingStore.getItems()

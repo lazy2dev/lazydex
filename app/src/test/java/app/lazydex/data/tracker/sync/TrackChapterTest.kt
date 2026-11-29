@@ -188,4 +188,29 @@ class TrackChapterTest {
         assertEquals(0, scheduledCount)
         assertTrue(delayedTrackingStore.getItems().isEmpty())
     }
+
+    @Test
+    fun `when not logged in or autoUpdateAfterReading is false pre-queued item is pruned`() = runTest {
+        delayedTrackingStore.add("media-logged-out", 10.0)
+        val stubEngine = StubSyncEngine { id ->
+            pushedIds.add(id)
+            true
+        }
+        val tracker = TrackChapter(stubEngine, tokenStore, delayedTrackingStore)
+
+        // Logged out prunes
+        tracker.await(fakeContext, "media-logged-out", 11.0, setupJobOnFailure = false)
+        assertTrue(pushedIds.isEmpty())
+        assertTrue(delayedTrackingStore.getItems().isEmpty())
+
+        // Logged in + autoUpdateAfterReading = false prunes
+        tokenStore.accessToken = "valid_token"
+        tokenStore.userId = 1234
+        tokenStore.autoUpdateAfterReading = false
+        delayedTrackingStore.add("media-disabled", 14.0)
+
+        tracker.await(fakeContext, "media-disabled", 15.0, setupJobOnFailure = false)
+        assertTrue(pushedIds.isEmpty())
+        assertTrue(delayedTrackingStore.getItems().isEmpty())
+    }
 }

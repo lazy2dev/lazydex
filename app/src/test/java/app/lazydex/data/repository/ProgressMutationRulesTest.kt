@@ -1213,6 +1213,60 @@ class ProgressMutationRulesTest {
         assertTrue(delayedStore.getItems().isEmpty())
     }
 
+    @Test
+    fun `logged out updateStatus on linked item keeps DIRTY_LOCAL without queueing or scheduling`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val queuePrefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val fakeContext = FakeTestContext(queuePrefs)
+        val delayedStore = DelayedTrackingStore(fakeContext)
+
+        val itemDao = FakeMediaItemDao()
+        val linkDao = FakeMediaLinkDao()
+        val syncEngine = FakeSyncEngine().apply {
+            shouldSucceed = false
+            // Not logged in: accessToken is null
+        }
+        var scheduledCount = 0
+
+        val repo = MediaRepositoryImpl(
+            context = fakeContext,
+            db = null,
+            dao = itemDao,
+            linkDao = linkDao,
+            activityDao = FakeActivityDao(),
+            settingDao = FakeAppSettingDao(),
+            localCoversDir = File(""),
+            syncEngine = syncEngine,
+            tokenStore = syncEngine.store,
+            syncScope = testScope,
+            delayedTrackingStore = delayedStore,
+            scheduleRetryJob = { scheduledCount++ }
+        )
+
+        itemDao.items["m-logged-out"] = MediaItemEntity(
+            id = "m-logged-out", type = "ANIME", format = "TV", title = "Steins;Gate",
+            createdAt = 1_000L, updatedAt = 1_000L
+        )
+        itemDao.userData["m-logged-out"] = UserDataEntity(
+            mediaId = "m-logged-out", userStatus = "CURRENT", progress = 5.0, updatedAt = 1_000L
+        )
+        linkDao.links["l-logged-out"] = MediaLinkEntity(
+            id = "l-logged-out", mediaId = "m-logged-out", kind = "TRACKER", providerId = "anilist",
+            remoteId = "9253", url = "https://anilist.co/anime/9253",
+            state = "LINKED", syncStatus = "SYNCED", createdAt = 1_000L, updatedAt = 1_000L
+        )
+
+        repo.updateStatus(listOf("m-logged-out"), UserStatus.PAUSED)
+        testScope.advanceUntilIdle()
+
+        assertEquals("PAUSED", itemDao.getActiveById("m-logged-out")!!.userStatus)
+        assertEquals("DIRTY_LOCAL", linkDao.links["l-logged-out"]!!.syncStatus)
+        assertTrue(syncEngine.pushedMediaIds.isEmpty())
+        assertEquals(0, scheduledCount)
+        assertTrue(delayedStore.getItems().isEmpty())
+    }
+
     // --- Fakes ---
 
     private class FakeTestContext(private val prefs: SharedPreferences) : ContextWrapper(null) {
