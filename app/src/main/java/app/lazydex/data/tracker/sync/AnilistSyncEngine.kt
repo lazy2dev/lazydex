@@ -227,7 +227,10 @@ open class AnilistSyncEngine(
         val seenRemoteIds = mutableSetOf<String>()
 
         try {
-            // 1. Inbound import: process all chunks for MANGA and ANIME without mass uploading local DB
+            // 1. Push pending local dirty mutations before inbound pull
+            pushedCount = pushDirtyLinks()
+
+            // 2. Inbound import: process all chunks for MANGA and ANIME without mass uploading local DB
             for (type in TRACKED_TYPES) {
                 var chunk = 1
                 var hasNext = true
@@ -269,7 +272,7 @@ open class AnilistSyncEngine(
             )
 
             SyncResult.Success(
-                pushedCount = 0,
+                pushedCount = pushedCount,
                 pulledCount = pulledCount,
                 unlinkedCount = 0
             )
@@ -441,6 +444,9 @@ open class AnilistSyncEngine(
                 val localUserData = mediaItemDao.getUserData(existingLink.mediaId)
                     ?: UserDataEntity(mediaId = existingLink.mediaId)
                 if (localItem != null) {
+                    val isDirty = existingLink.syncStatus == ThreeWayMergeResolver.SYNC_STATUS_DIRTY_LOCAL
+                    val isInFlight = getInFlightDispatchedAt(localItem.id, remoteId) != null
+                    val preserveLocalUserData = isDirty || isInFlight
                     val isAnime = type.uppercase() == "ANIME" || entry.media?.format in ANIME_FORMATS
 
                     // Monotonic progress merge (max) with fractional retention
@@ -536,42 +542,44 @@ open class AnilistSyncEngine(
                     )
                     mediaItemDao.upsert(updatedMediaItem)
 
-                    val progressChanged = (resolvedProgress != localUserData.progress) ||
-                        (!isAnime && resolvedSecondaryProgress != localUserData.secondaryProgress)
-                    val updatedUserDataUpdatedAt = if (progressChanged ||
-                        resolvedStatus != localUserData.userStatus ||
-                        resolvedScore != localUserData.scoreRaw ||
-                        resolvedNotes != localUserData.notes
-                    ) {
-                        maxOf(localUserData.updatedAt ?: 0L, remoteUpdatedMs ?: now)
-                    } else {
-                        localUserData.updatedAt
-                    }
+                    if (!preserveLocalUserData) {
+                        val progressChanged = (resolvedProgress != localUserData.progress) ||
+                            (!isAnime && resolvedSecondaryProgress != localUserData.secondaryProgress)
+                        val updatedUserDataUpdatedAt = if (progressChanged ||
+                            resolvedStatus != localUserData.userStatus ||
+                            resolvedScore != localUserData.scoreRaw ||
+                            resolvedNotes != localUserData.notes
+                        ) {
+                            maxOf(localUserData.updatedAt ?: 0L, remoteUpdatedMs ?: now)
+                        } else {
+                            localUserData.updatedAt
+                        }
 
-                    val updatedUserData = localUserData.copy(
-                        userStatus = resolvedStatus,
-                        progress = resolvedProgress,
-                        secondaryProgress = if (isAnime) 0.0 else resolvedSecondaryProgress,
-                        scoreRaw = resolvedScore,
-                        repeat = resolvedRepeat,
-                        isPrivate = resolvedPrivate,
-                        notes = resolvedNotes,
-                        startYear = updatedStartYear,
-                        startMonth = updatedStartMonth,
-                        startDay = updatedStartDay,
-                        endYear = updatedEndYear,
-                        endMonth = updatedEndMonth,
-                        endDay = updatedEndDay,
-                        createdAt = remoteCreatedMs ?: localUserData.createdAt,
-                        updatedAt = updatedUserDataUpdatedAt
-                    )
-                    mediaItemDao.upsertUserData(updatedUserData)
+                        val updatedUserData = localUserData.copy(
+                            userStatus = resolvedStatus,
+                            progress = resolvedProgress,
+                            secondaryProgress = if (isAnime) 0.0 else resolvedSecondaryProgress,
+                            scoreRaw = resolvedScore,
+                            repeat = resolvedRepeat,
+                            isPrivate = resolvedPrivate,
+                            notes = resolvedNotes,
+                            startYear = updatedStartYear,
+                            startMonth = updatedStartMonth,
+                            startDay = updatedStartDay,
+                            endYear = updatedEndYear,
+                            endMonth = updatedEndMonth,
+                            endDay = updatedEndDay,
+                            createdAt = remoteCreatedMs ?: localUserData.createdAt,
+                            updatedAt = updatedUserDataUpdatedAt
+                        )
+                        mediaItemDao.upsertUserData(updatedUserData)
+                    }
 
                     val updatedLink = existingLink.copy(
                         remoteMediaListId = entry.id.toString(),
-                        syncStatus = ThreeWayMergeResolver.SYNC_STATUS_SYNCED,
+                        syncStatus = if (preserveLocalUserData) existingLink.syncStatus else ThreeWayMergeResolver.SYNC_STATUS_SYNCED,
                         state = "LINKED",
-                        lastSyncedAt = now,
+                        lastSyncedAt = if (preserveLocalUserData) existingLink.lastSyncedAt else now,
                         updatedAt = now
                     )
                     mediaLinkDao.upsert(updatedLink)

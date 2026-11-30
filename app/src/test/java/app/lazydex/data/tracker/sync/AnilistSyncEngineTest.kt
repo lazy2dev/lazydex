@@ -1663,6 +1663,183 @@ class AnilistSyncEngineTest {
         assertFalse(engine.syncProgress.value.isSyncing)
     }
 
+    @Test
+    fun `syncAll preserves DIRTY_LOCAL user edits and syncStatus when push fails before inbound pull`() = runTest(testDispatcher) {
+        val localItem = MediaItemEntity(
+            id = "item-dirty-pull",
+            type = "MANGA",
+            format = "MANGA",
+            title = "Chainsaw Man",
+            createdAt = 1_000_000L,
+            updatedAt = 1_000_000L
+        )
+        fakeMediaItemDao.items[localItem.id] = localItem
+        fakeMediaItemDao.userData[localItem.id] = UserDataEntity(
+            mediaId = localItem.id,
+            userStatus = "PLANNING",
+            progress = 5.0,
+            scoreRaw = null,
+            notes = "",
+            updatedAt = 1_700_000_000_000L
+        )
+
+        val link = MediaLinkEntity(
+            id = "link-dirty-pull",
+            mediaId = localItem.id,
+            kind = "TRACKER",
+            providerId = "anilist",
+            remoteId = "6666",
+            remoteMediaListId = "777",
+            url = "https://anilist.co/manga/6666",
+            state = "LINKED",
+            syncStatus = ThreeWayMergeResolver.SYNC_STATUS_DIRTY_LOCAL,
+            lastSyncedAt = 1_690_000_000_000L,
+            createdAt = 1_000_000L,
+            updatedAt = 1_700_000_000_000L
+        )
+        fakeMediaLinkDao.links[link.id] = link
+
+        val mangaJson = """
+        {
+          "data": {
+            "MediaListCollection": {
+              "hasNextChunk": false,
+              "lists": [
+                {
+                  "name": "Reading",
+                  "isCustomList": false,
+                  "status": "CURRENT",
+                  "entries": [
+                    {
+                      "id": 777,
+                      "mediaId": 6666,
+                      "status": "CURRENT",
+                      "scoreRaw": 80,
+                      "progress": 12,
+                      "notes": "Old note",
+                      "updatedAt": 1695000000,
+                      "media": {
+                        "id": 6666,
+                        "format": "MANGA",
+                        "title": { "userPreferred": "Chainsaw Man" }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+
+        responseHandler = { _, body ->
+            when {
+                body.contains("SaveMediaListEntry") -> createResponse(500, """{"errors":[{"message":"Server error"}]}""")
+                body.contains("\"type\":\"MANGA\"") -> createResponse(200, mangaJson)
+                else -> createResponse(200, """{"data":{"MediaListCollection":{"hasNextChunk":false,"lists":[]}}}""")
+            }
+        }
+
+        val result = engine.syncAll()
+        assertTrue(result is SyncResult.Success)
+        assertEquals(0, (result as SyncResult.Success).pushedCount)
+
+        val preservedUser = fakeMediaItemDao.userData[localItem.id]!!
+        assertEquals("PLANNING", preservedUser.userStatus)
+        assertEquals(5.0, preservedUser.progress, 0.001)
+        assertNull(preservedUser.scoreRaw)
+        assertEquals("", preservedUser.notes)
+
+        val preservedLink = fakeMediaLinkDao.links[link.id]!!
+        assertEquals(ThreeWayMergeResolver.SYNC_STATUS_DIRTY_LOCAL, preservedLink.syncStatus)
+        assertEquals(1_690_000_000_000L, preservedLink.lastSyncedAt)
+    }
+
+    @Test
+    fun `syncAll respects in-flight mutation fence during inbound pull`() = runTest(testDispatcher) {
+        val localItem = MediaItemEntity(
+            id = "item-inflight-pull",
+            type = "MANGA",
+            format = "MANGA",
+            title = "Monster",
+            createdAt = 1_000_000L,
+            updatedAt = 1_000_000L
+        )
+        fakeMediaItemDao.items[localItem.id] = localItem
+        fakeMediaItemDao.userData[localItem.id] = UserDataEntity(
+            mediaId = localItem.id,
+            userStatus = "PLANNING",
+            progress = 3.0,
+            scoreRaw = null,
+            updatedAt = 1_700_000_000_000L
+        )
+
+        val link = MediaLinkEntity(
+            id = "link-inflight-pull",
+            mediaId = localItem.id,
+            kind = "TRACKER",
+            providerId = "anilist",
+            remoteId = "7777",
+            remoteMediaListId = "888",
+            url = "https://anilist.co/manga/7777",
+            state = "LINKED",
+            syncStatus = ThreeWayMergeResolver.SYNC_STATUS_SYNCED,
+            lastSyncedAt = 1_690_000_000_000L,
+            createdAt = 1_000_000L,
+            updatedAt = 1_690_000_000_000L
+        )
+        fakeMediaLinkDao.links[link.id] = link
+
+        engine.recordInFlight(localItem.id, "7777", virtualTimeMs)
+
+        val mangaJson = """
+        {
+          "data": {
+            "MediaListCollection": {
+              "hasNextChunk": false,
+              "lists": [
+                {
+                  "name": "Reading",
+                  "isCustomList": false,
+                  "status": "CURRENT",
+                  "entries": [
+                    {
+                      "id": 888,
+                      "mediaId": 7777,
+                      "status": "CURRENT",
+                      "scoreRaw": 90,
+                      "progress": 10,
+                      "updatedAt": 1695000000,
+                      "media": {
+                        "id": 7777,
+                        "format": "MANGA",
+                        "title": { "userPreferred": "Monster" }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+
+        responseHandler = { _, body ->
+            when {
+                body.contains("\"type\":\"MANGA\"") -> createResponse(200, mangaJson)
+                else -> createResponse(200, """{"data":{"MediaListCollection":{"hasNextChunk":false,"lists":[]}}}""")
+            }
+        }
+
+        val result = engine.syncAll()
+        assertTrue(result is SyncResult.Success)
+
+        val preservedUser = fakeMediaItemDao.userData[localItem.id]!!
+        assertEquals("PLANNING", preservedUser.userStatus)
+        assertEquals(3.0, preservedUser.progress, 0.001)
+        assertNull(preservedUser.scoreRaw)
+    }
+
     // --- Fakes ---
 
     class FakeMediaItemDao : MediaItemDao {
