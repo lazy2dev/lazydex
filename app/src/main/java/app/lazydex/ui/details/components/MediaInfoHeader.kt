@@ -24,16 +24,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,7 +62,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.R
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.TypeConfig
 import app.lazydex.ui.components.icon
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -95,23 +88,16 @@ fun MediaInfoHeader(
     isEditing: Boolean = false,
     onTitleChange: (String) -> Unit = {},
     onAuthorChange: (String) -> Unit = {},
-    availableFormats: List<TypeConfig> = emptyList(),
-    onFormatSelect: (String?) -> Unit = {},
     onTotalItemsChange: (String) -> Unit = {},
     isAdult: Boolean = false,
-    onToggleAdult: () -> Unit = {},
-    isNew: Boolean = false,
-    onMediaTypeSelect: (MediaType) -> Unit = {},
     averageScore: Int? = null,
     onAverageScoreChange: (String) -> Unit = {},
 ) {
     var draftTotalInput by remember(totalItems) { mutableStateOf(totalItems?.toString() ?: "") }
     var draftAverageScoreInput by remember(averageScore) { mutableStateOf(averageScore?.toString() ?: "") }
-    var isFormatMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(isEditing) {
         if (!isEditing) {
-            isFormatMenuExpanded = false
             draftTotalInput = totalItems?.toString() ?: ""
             draftAverageScoreInput = averageScore?.toString() ?: ""
         }
@@ -294,24 +280,7 @@ fun MediaInfoHeader(
                         }
                     }
 
-                    // Media Type selector if brand new item
-                    if (isNew) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        ) {
-                            listOf(MediaType.NOVEL, MediaType.MANGA, MediaType.ANIME, MediaType.GAME).forEach { mType ->
-                                FilterChip(
-                                    selected = mediaType == mType,
-                                    onClick = { onMediaTypeSelect(mType) },
-                                    label = { Text(mType.displayName, style = MaterialTheme.typography.labelSmall) },
-                                    modifier = Modifier.height(28.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    // Format Display & Selection
+                    // Format Display (display-only; edited via Action Row Classification selector)
                     val formatDisplayText = when {
                         !formatName.isNullOrBlank() &&
                             !formatName.equals(mediaType.displayName, ignoreCase = true) &&
@@ -336,65 +305,25 @@ fun MediaInfoHeader(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // Format chip / selector
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .alpha(if (isEditing && availableFormats.isNotEmpty()) 1f else 0.78f)
-                                    .then(
-                                        if (isEditing && availableFormats.isNotEmpty()) {
-                                            Modifier.clickable { isFormatMenuExpanded = true }
-                                        } else {
-                                            Modifier
-                                        }
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = mediaType.icon(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (isEditing && availableFormats.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = formatDisplayText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isEditing && availableFormats.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (isEditing && availableFormats.isNotEmpty()) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = "Select format",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = isFormatMenuExpanded,
-                                onDismissRequest = { isFormatMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Standard (${mediaType.displayName})") },
-                                    onClick = {
-                                        onFormatSelect(null)
-                                        isFormatMenuExpanded = false
-                                    }
-                                )
-                                availableFormats.forEach { format ->
-                                    DropdownMenuItem(
-                                        text = { Text(format.name) },
-                                        onClick = {
-                                            onFormatSelect(format.id)
-                                            isFormatMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
+                        // Format label (display-only)
+                        Row(
+                            modifier = Modifier.alpha(0.78f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = mediaType.icon(),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formatDisplayText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         // Source Host (if present)
@@ -542,22 +471,18 @@ fun MediaInfoHeader(
                             }
                         }
 
-                        // 18+ Adult Badge
-                        if (isAdult || isEditing) {
+                        // 18+ Adult Badge (display-only; toggled via Classification selector or overflow menu)
+                        if (isAdult) {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = if (isAdult) Color(0xFFEF5350).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isAdult) Color(0xFFEF5350) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                ),
-                                modifier = if (isEditing) Modifier.clickable { onToggleAdult() } else Modifier
+                                color = Color(0xFFEF5350).copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, Color(0xFFEF5350)),
                             ) {
                                 Text(
                                     text = "18+",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isAdult) Color(0xFFEF5350) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color(0xFFEF5350),
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }

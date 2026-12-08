@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
@@ -103,12 +104,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.ui.components.icon
 import app.lazydex.ui.details.components.MediaActionRow
 import app.lazydex.ui.details.components.MediaDescriptionSection
 import app.lazydex.ui.details.components.MediaDetailsSkeleton
 import app.lazydex.ui.details.components.MediaInfoHeader
 import app.lazydex.ui.details.components.MediaTrackerSyncDialog
 import app.lazydex.ui.details.components.MediaTrackingSection
+import app.lazydex.ui.details.components.TrackClassificationSelector
 import app.lazydex.ui.details.components.TrackDateSelector
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.details.components.TrackScoreSelector
@@ -118,12 +121,14 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 private sealed interface ActiveDialog {
+    data object Classification : ActiveDialog
     data object Status : ActiveDialog
     data object Progress : ActiveDialog
     data object Score : ActiveDialog
     data object StartDate : ActiveDialog
     data object FinishDate : ActiveDialog
     data object Cover : ActiveDialog
+    data object SourceUrl : ActiveDialog
     data object Sync : ActiveDialog
 }
 
@@ -423,31 +428,9 @@ fun MediaDetailsScreen(
                     },
                     actions = {
                         if (isEditing) {
-                            val clipboardManager = LocalClipboardManager.current
                             IconButton(
-                                onClick = {
-                                    val clip = clipboardManager.getText()?.text?.trim()
-                                    if (!clip.isNullOrBlank()) {
-                                        draftSourceUrl = clip
-                                        viewModel.clearScrapeError()
-                                        viewModel.updateSourceUrl(clip)
-                                        viewModel.scrapeUrl(clip)
-                                    }
-                                },
+                                onClick = { activeDialog = ActiveDialog.SourceUrl },
                                 enabled = !state.isScraping
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentPaste,
-                                    contentDescription = "Paste from clipboard"
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    viewModel.clearScrapeError()
-                                    viewModel.updateSourceUrl(draftSourceUrl)
-                                    viewModel.scrapeUrl(draftSourceUrl)
-                                },
-                                enabled = !state.isScraping && draftSourceUrl.isNotBlank() && !urlInvalid
                             ) {
                                 if (state.isScraping) {
                                     CircularProgressIndicator(
@@ -457,9 +440,9 @@ fun MediaDetailsScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Outlined.Refresh,
-                                        contentDescription = "Fetch info",
-                                        tint = if (draftSourceUrl.isNotBlank() && !urlInvalid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                        imageVector = Icons.Outlined.Link,
+                                        contentDescription = "Source URL",
+                                        tint = if (draftSourceUrl.isNotBlank() && !urlInvalid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -507,62 +490,20 @@ fun MediaDetailsScreen(
                                             }
                                         )
                                     }
-                                    val currentIsAdult = if (isEditing) draftIsAdult else state.isAdult
                                     DropdownMenuItem(
-                                        text = { Text(if (currentIsAdult) "18+ Adult (On)" else "18+ Adult (Off)") },
+                                        text = { Text("Edit Source URL") },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = if (currentIsAdult) Icons.Outlined.Check else Icons.Outlined.Close,
+                                                imageVector = Icons.Outlined.Link,
                                                 contentDescription = null,
-                                                tint = if (currentIsAdult) Color(0xFFEF5350) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         },
                                         onClick = {
                                             menuExpanded = false
-                                            if (isEditing) {
-                                                draftIsAdult = !draftIsAdult
-                                            } else {
-                                                viewModel.updateIsAdult(!state.isAdult)
-                                                viewModel.autoSave()
-                                            }
+                                            activeDialog = ActiveDialog.SourceUrl
                                         }
                                     )
-                                    val currentType = if (isEditing) draftMediaType else state.mediaType
-                                    if (currentType == MediaType.MANGA || currentType == MediaType.NOVEL) {
-                                        val currentVolumes = if (isEditing) draftVolumesEnabled else state.hasSecondaryProgress
-                                        DropdownMenuItem(
-                                            text = { Text(if (currentVolumes) "Track Volumes (On)" else "Track Volumes (Off)") },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = if (currentVolumes) Icons.Outlined.Check else Icons.Outlined.Close,
-                                                    contentDescription = null,
-                                                    tint = if (currentVolumes) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                menuExpanded = false
-                                                if (currentVolumes) {
-                                                    val curVols = state.parsedSecondaryProgress ?: 0.0
-                                                    if (curVols > 0.0) {
-                                                        showDisableConfirmDialog = true
-                                                    } else {
-                                                        if (isEditing) {
-                                                            draftVolumesEnabled = false
-                                                            draftSecondaryProgressTotal = ""
-                                                        }
-                                                        viewModel.setVolumesEnabled(false, resetIfDisabled = true)
-                                                    }
-                                                } else {
-                                                    if (isEditing) {
-                                                        draftVolumesEnabled = true
-                                                    }
-                                                    viewModel.setVolumesEnabled(true)
-                                                }
-                                            }
-                                        )
-                                    }
                                     if (!state.isNew) {
                                         DropdownMenuItem(
                                             text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
@@ -594,9 +535,20 @@ fun MediaDetailsScreen(
             if (state.isLoading) {
                 MediaDetailsSkeleton(modifier = Modifier.padding(innerPadding))
             } else {
-                val dynamicFormats by remember(draftMediaType) {
-                    viewModel.observeFormatsForType(draftMediaType.name)
-                }.collectAsState(initial = if (draftMediaType == state.mediaType) state.availableFormats else emptyList())
+                val activeMediaType = if (isEditing) draftMediaType else state.mediaType
+                val activeFormatId = if (isEditing) draftFormatId else state.formatId
+                val dynamicFormats by remember(activeMediaType) {
+                    viewModel.observeFormatsForType(activeMediaType.name)
+                }.collectAsState(initial = if (activeMediaType == state.mediaType) state.availableFormats else emptyList())
+
+                val resolvedFormatName = dynamicFormats.find { it.id == activeFormatId }?.name
+                    ?: activeFormatId?.takeIf { !it.startsWith("typ_") && !it.equals(activeMediaType.name, ignoreCase = true) }
+                val classificationLabel = when {
+                    !resolvedFormatName.isNullOrBlank() &&
+                        !resolvedFormatName.equals(activeMediaType.displayName, ignoreCase = true) &&
+                        !resolvedFormatName.startsWith("typ_", ignoreCase = true) -> resolvedFormatName
+                    else -> activeMediaType.displayName
+                }
 
                 Column(
                     modifier = Modifier
@@ -609,9 +561,8 @@ fun MediaDetailsScreen(
                         modifier = Modifier.onGloballyPositioned { headerHeightPx = it.size.height },
                         title = if (isEditing) draftTitle else state.title,
                         author = if (isEditing) draftAuthor else state.author,
-                        mediaType = if (isEditing) draftMediaType else state.mediaType,
-                        formatName = state.availableFormats.find { it.id == (if (isEditing) draftFormatId else state.formatId) }?.name
-                            ?: (if (isEditing) draftFormatId else state.formatId)?.takeIf { !it.startsWith("typ_") && !it.equals((if (isEditing) draftMediaType else state.mediaType).name, ignoreCase = true) },
+                        mediaType = activeMediaType,
+                        formatName = resolvedFormatName,
                         sourceUrl = if (isEditing) draftSourceUrl else state.sourceUrl,
                         totalItems = if (isEditing) draftTotalItems.toIntOrNull() else state.parsedTotal,
                         coverImagePath = state.coverImagePath,
@@ -624,38 +575,19 @@ fun MediaDetailsScreen(
                         isEditing = isEditing,
                         onTitleChange = { draftTitle = it },
                         onAuthorChange = { draftAuthor = it },
-                        availableFormats = dynamicFormats,
-                        onFormatSelect = { draftFormatId = it },
                         onTotalItemsChange = { draftTotalItems = it },
                         isAdult = if (isEditing) draftIsAdult else state.isAdult,
-                        onToggleAdult = {
-                            if (isEditing) {
-                                draftIsAdult = !draftIsAdult
-                            } else {
-                                viewModel.updateIsAdult(!state.isAdult)
-                                viewModel.autoSave()
-                            }
-                        },
-                        isNew = state.isNew,
-                        onMediaTypeSelect = {
-                            if (draftMediaType != it) {
-                                draftMediaType = it
-                                draftFormatId = null
-                            }
-                        },
                         averageScore = if (isEditing) draftAverageScore.toIntOrNull() else state.averageScore,
                         onAverageScoreChange = { draftAverageScore = it },
                     )
 
-                    // 2. Action Row (In Library, Updated X, Sync, Edit)
+                    // 2. Action Row (Type/Format, Updated X, Sync, Edit)
                     MediaActionRow(
                         inLibrary = !state.isNew,
-                        onLibraryClick = {
-                            if (state.isNew) {
-                                viewModel.save(exitOnSuccess = false)
-                            } else {
-                                viewModel.showDeleteConfirm(true)
-                            }
+                        classificationLabel = classificationLabel,
+                        classificationIcon = activeMediaType.icon(),
+                        onClassificationClick = {
+                            activeDialog = ActiveDialog.Classification
                         },
                         lastUpdatedMillis = state.lastUpdated,
                         onUpdatedClick = {
@@ -771,6 +703,48 @@ fun MediaDetailsScreen(
         // =========================================================================
 
         when (activeDialog) {
+            ActiveDialog.Classification -> {
+                val activeType = if (isEditing) draftMediaType else state.mediaType
+                val activeFmt = if (isEditing) draftFormatId else state.formatId
+                val activeAdult = if (isEditing) draftIsAdult else state.isAdult
+                val activeVolumes = if (isEditing) draftVolumesEnabled else state.hasSecondaryProgress
+                TrackClassificationSelector(
+                    currentType = activeType,
+                    currentFormatId = activeFmt,
+                    currentIsAdult = activeAdult,
+                    currentVolumesEnabled = activeVolumes,
+                    initialFormats = state.availableFormats,
+                    observeFormatsForType = viewModel::observeFormatsForType,
+                    onConfirmed = { mediaType, formatId, isAdult, volumesEnabled ->
+                        val supportsVolumes = mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL
+                        val effectiveVolumes = if (supportsVolumes) volumesEnabled else false
+                        if (isEditing) {
+                            draftMediaType = mediaType
+                            draftFormatId = formatId
+                            draftIsAdult = isAdult
+                            if (!effectiveVolumes && draftVolumesEnabled && (state.parsedSecondaryProgress ?: 0.0) > 0.0) {
+                                showDisableConfirmDialog = true
+                            } else {
+                                draftVolumesEnabled = effectiveVolumes
+                                if (!effectiveVolumes) draftSecondaryProgressTotal = ""
+                            }
+                        } else {
+                            if (mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
+                                viewModel.updateClassification(mediaType, formatId, isAdult)
+                                viewModel.autoSave()
+                            }
+                            if (effectiveVolumes != state.hasSecondaryProgress) {
+                                if (!effectiveVolumes && (state.parsedSecondaryProgress ?: 0.0) > 0.0) {
+                                    showDisableConfirmDialog = true
+                                } else {
+                                    viewModel.setVolumesEnabled(effectiveVolumes, resetIfDisabled = !effectiveVolumes)
+                                }
+                            }
+                        }
+                    },
+                    onDismissRequest = { activeDialog = null },
+                )
+            }
             ActiveDialog.Status -> {
                 TrackStatusSelector(
                     currentStatus = state.userStatus,
@@ -912,6 +886,107 @@ fun MediaDetailsScreen(
                                 viewModel.updateArtwork(tempCoverUrl, tempBannerUrl)
                                 activeDialog = null
                             }
+                        ) {
+                            Text("Apply")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { activeDialog = null }) { Text("Cancel") }
+                    }
+                )
+            }
+            ActiveDialog.SourceUrl -> {
+                var tempUrl by remember { mutableStateOf(if (isEditing) draftSourceUrl else state.sourceUrl) }
+                val trimmedTemp = tempUrl.trim()
+                val tempInvalid = trimmedTemp.isNotEmpty() &&
+                    !trimmedTemp.startsWith("http://", ignoreCase = true) &&
+                    !trimmedTemp.startsWith("https://", ignoreCase = true)
+                val clipboardManager = LocalClipboardManager.current
+
+                AlertDialog(
+                    onDismissRequest = { activeDialog = null },
+                    title = { Text("Source URL") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = tempUrl,
+                                onValueChange = { tempUrl = it },
+                                label = { Text("URL") },
+                                placeholder = { Text("https://...") },
+                                singleLine = true,
+                                isError = tempInvalid,
+                                supportingText = if (tempInvalid) {
+                                    { Text("Must start with http:// or https://") }
+                                } else null,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Done
+                                ),
+                                trailingIcon = {
+                                    if (tempUrl.isBlank()) {
+                                        IconButton(
+                                            onClick = {
+                                                val clip = clipboardManager.getText()?.text?.trim()
+                                                if (!clip.isNullOrBlank()) tempUrl = clip
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentPaste,
+                                                contentDescription = "Paste URL"
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(onClick = { tempUrl = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "Clear URL"
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    if (isEditing) draftSourceUrl = trimmedTemp
+                                    viewModel.clearScrapeError()
+                                    viewModel.updateSourceUrl(trimmedTemp)
+                                    viewModel.scrapeUrl(trimmedTemp)
+                                },
+                                enabled = !state.isScraping && trimmedTemp.isNotEmpty() && !tempInvalid,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (state.isScraping) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Fetching...")
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Fetch Metadata")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (isEditing) {
+                                    draftSourceUrl = trimmedTemp
+                                } else if (trimmedTemp != state.sourceUrl) {
+                                    viewModel.updateSourceUrl(trimmedTemp)
+                                    viewModel.autoSave()
+                                }
+                                activeDialog = null
+                            },
+                            enabled = !tempInvalid && !state.isScraping
                         ) {
                             Text("Apply")
                         }

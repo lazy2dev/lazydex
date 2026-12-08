@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +45,12 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,9 +65,158 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
+import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
+import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TrackClassificationSelector(
+    currentType: MediaType,
+    currentFormatId: String?,
+    currentIsAdult: Boolean,
+    currentVolumesEnabled: Boolean,
+    initialFormats: List<TypeConfig>,
+    observeFormatsForType: (String) -> Flow<List<TypeConfig>>,
+    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    var selectedType by remember { mutableStateOf(currentType) }
+    var selectedFormatId by remember { mutableStateOf(currentFormatId) }
+    var isAdult by remember { mutableStateOf(currentIsAdult) }
+    var volumesEnabled by remember { mutableStateOf(currentVolumesEnabled) }
+    val scrollState = rememberScrollState()
+
+    val availableFormats by remember(selectedType) {
+        observeFormatsForType(selectedType.name)
+    }.collectAsState(initial = if (selectedType == currentType) initialFormats else emptyList())
+
+    BaseSelector(
+        title = "Type & Format",
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Media Type",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MediaType.entries.forEach { mType ->
+                        FilterChip(
+                            selected = selectedType == mType,
+                            onClick = {
+                                if (selectedType != mType) {
+                                    selectedType = mType
+                                    selectedFormatId = null
+                                }
+                            },
+                            label = { Text(mType.displayName) },
+                        )
+                    }
+                }
+
+                if (availableFormats.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text(
+                        text = "Format / Origin",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilterChip(
+                            selected = selectedFormatId == null,
+                            onClick = { selectedFormatId = null },
+                            label = { Text("Standard (${selectedType.displayName})") },
+                        )
+                        availableFormats.forEach { format ->
+                            FilterChip(
+                                selected = selectedFormatId == format.id,
+                                onClick = { selectedFormatId = format.id },
+                                label = { Text(format.name) },
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { isAdult = !isAdult }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "18+ Adult Content",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "Apply adult cover blur and content filters",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = isAdult,
+                        onCheckedChange = { isAdult = it },
+                    )
+                }
+
+                if (selectedType == MediaType.MANGA || selectedType == MediaType.NOVEL) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { volumesEnabled = !volumesEnabled }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Track Volumes",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "Show secondary volume counter in progress",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = volumesEnabled,
+                            onCheckedChange = { volumesEnabled = it },
+                        )
+                    }
+                }
+            }
+        },
+        onConfirm = {
+            onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled)
+            onDismissRequest()
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}
 
 @Composable
 fun TrackStatusSelector(

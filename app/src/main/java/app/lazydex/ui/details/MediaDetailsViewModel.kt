@@ -412,6 +412,16 @@ class MediaDetailsViewModel(
         }
     }
 
+    /** Atomically updates media type, format/origin, and adult flag, then refreshes format options. */
+    fun updateClassification(mediaType: MediaType, formatId: String?, isAdult: Boolean) {
+        _uiState.value = _uiState.value.copy(
+            mediaType = mediaType,
+            formatId = formatId,
+            isAdult = isAdult,
+        )
+        observeTypeFormats(mediaType.name, formatId)
+    }
+
     fun updateBannerImage(url: String?) {
         _uiState.value = _uiState.value.copy(bannerImage = url)
     }

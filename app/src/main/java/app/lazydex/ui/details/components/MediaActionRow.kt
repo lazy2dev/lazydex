@@ -7,15 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.outlined.Done
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,7 +35,9 @@ import app.lazydex.util.formatRelativeTime
 @Composable
 fun MediaActionRow(
     inLibrary: Boolean,
-    onLibraryClick: () -> Unit,
+    classificationLabel: String,
+    classificationIcon: ImageVector,
+    onClassificationClick: () -> Unit,
     lastUpdatedMillis: Long,
     onUpdatedClick: () -> Unit,
     isSynced: Boolean,
@@ -47,10 +49,10 @@ fun MediaActionRow(
 
     Row(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         MediaActionButton(
-            title = if (inLibrary) "In library" else "Add to library",
-            icon = if (inLibrary) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            color = if (inLibrary) MaterialTheme.colorScheme.primary else defaultInactiveColor,
-            onClick = onLibraryClick,
+            title = classificationLabel,
+            icon = classificationIcon,
+            color = MaterialTheme.colorScheme.primary,
+            onClick = onClassificationClick,
         )
         MediaActionButton(
             title = formatRelativeTime(lastUpdatedMillis) ?: "Never",
@@ -88,11 +90,13 @@ private fun RowScope.MediaActionButton(
     Box(
         modifier = modifier
             .weight(1f)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .clickable(
                 enabled = enabled,
                 onClick = onClick,
             )
+            .semantics(mergeDescendants = true) {}
             .padding(vertical = 6.dp, horizontal = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
