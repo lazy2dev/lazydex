@@ -113,6 +113,7 @@ import app.lazydex.ui.details.components.MediaTrackerSyncDialog
 import app.lazydex.ui.details.components.MediaTrackingSection
 import app.lazydex.ui.details.components.TrackClassificationSelector
 import app.lazydex.ui.details.components.TrackDateSelector
+import app.lazydex.ui.details.components.TrackNotesSelector
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.details.components.TrackScoreSelector
 import app.lazydex.ui.details.components.TrackStatusSelector
@@ -127,6 +128,7 @@ private sealed interface ActiveDialog {
     data object Score : ActiveDialog
     data object StartDate : ActiveDialog
     data object FinishDate : ActiveDialog
+    data object Notes : ActiveDialog
     data object Cover : ActiveDialog
     data object SourceUrl : ActiveDialog
     data object Sync : ActiveDialog
@@ -553,6 +555,7 @@ fun MediaDetailsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .verticalScroll(scrollState)
                         .padding(bottom = 88.dp)
                 ) {
@@ -686,13 +689,7 @@ fun MediaDetailsScreen(
                         onScoreClick = { activeDialog = ActiveDialog.Score },
                         onStartDateClick = { activeDialog = ActiveDialog.StartDate },
                         onEndDateClick = { activeDialog = ActiveDialog.FinishDate },
-                        onNotesChange = {
-                            viewModel.updateNotes(it)
-                        },
-                        isEditing = isEditing,
-                        onNotesClick = {
-                            enterEditMode()
-                        }
+                        onNotesClick = { activeDialog = ActiveDialog.Notes },
                     )
                 }
             }
@@ -849,6 +846,18 @@ fun MediaDetailsScreen(
                     onDateConfirmed = { date ->
                         if (date != state.endDate) {
                             viewModel.updateEndDate(date)
+                            viewModel.autoSave()
+                        }
+                    },
+                    onDismissRequest = { activeDialog = null }
+                )
+            }
+            ActiveDialog.Notes -> {
+                TrackNotesSelector(
+                    currentNotes = state.notes,
+                    onNotesConfirmed = { updatedNotes ->
+                        if (updatedNotes != state.notes) {
+                            viewModel.updateNotes(updatedNotes)
                             viewModel.autoSave()
                         }
                     },
@@ -1094,6 +1103,7 @@ fun MediaDetailsScreen(
                                 draftSecondaryProgressTotal = state.secondaryProgressTotal
                                 draftVolumesEnabled = state.hasSecondaryProgress
                                 draftIsAdult = state.isAdult
+                                draftAverageScore = state.averageScore?.toString() ?: ""
                                 draftSourceUrl = state.sourceUrl
                                 draftMediaType = state.mediaType
                                 isEditing = false

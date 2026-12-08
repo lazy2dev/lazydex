@@ -760,6 +760,42 @@ fun TrackDateSelector(
 }
 
 @Composable
+fun TrackNotesSelector(
+    currentNotes: String,
+    onNotesConfirmed: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    var tempNotes by remember { mutableStateOf(currentNotes) }
+
+    BaseSelector(
+        title = "Personal Notes",
+        content = {
+            OutlinedTextField(
+                value = tempNotes,
+                onValueChange = { tempNotes = it },
+                label = { Text("Notes") },
+                placeholder = { Text("Write personal notes or comments...") },
+                minLines = 4,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        thirdButton = if (tempNotes.isNotBlank()) {
+            {
+                TextButton(onClick = { tempNotes = "" }) {
+                    Text("Clear")
+                }
+            }
+        } else null,
+        onConfirm = {
+            onNotesConfirmed(tempNotes.trim())
+            onDismissRequest()
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
 fun BaseSelector(
     title: String,
     content: @Composable BoxScope.() -> Unit,

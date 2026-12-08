@@ -13,13 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,14 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,12 +55,10 @@ fun MediaTrackingSection(
     onScoreClick: () -> Unit,
     onStartDateClick: () -> Unit,
     onEndDateClick: () -> Unit,
-    onNotesChange: (String) -> Unit,
+    onNotesClick: () -> Unit,
     modifier: Modifier = Modifier,
     secondaryUnitName: String? = null,
     repeatCount: Int = 0,
-    isEditing: Boolean = false,
-    onNotesClick: () -> Unit = {},
 ) {
     val unitLabel = when (mediaType) {
         MediaType.MANGA, MediaType.NOVEL -> "Ch."
@@ -96,8 +85,6 @@ fun MediaTrackingSection(
     val scoreDisplay = rating?.let {
         String.format(Locale.US, "%.1f ★", it)
     }
-
-    var localNotes by remember(notes) { mutableStateOf(notes) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Section Header (Komikku ChapterHeader style)
@@ -205,7 +192,9 @@ fun MediaTrackingSection(
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onNotesClick),
         ) {
             Column(
                 modifier = Modifier
@@ -224,54 +213,24 @@ fun MediaTrackingSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium,
                     )
-                    if (!isEditing && notes.isNotBlank()) {
+                    if (notes.isNotBlank()) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit notes",
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { onNotesClick() },
+                            modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                     }
                 }
 
-                if (isEditing) {
-                    BasicTextField(
-                        value = localNotes,
-                        onValueChange = {
-                            localNotes = it
-                            onNotesChange(it)
-                        },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        decorationBox = { innerTextField ->
-                            if (localNotes.isBlank()) {
-                                Text(
-                                    text = "Write personal notes or comments...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                            }
-                            innerTextField()
-                        }
-                    )
-                } else {
-                    Text(
-                        text = if (notes.isNotBlank()) notes else "Tap to write personal notes...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (notes.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNotesClick() }
-                            .padding(vertical = 2.dp)
-                    )
-                }
+                Text(
+                    text = if (notes.isNotBlank()) notes else "Tap to write personal notes...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (notes.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                )
             }
         }
     }
