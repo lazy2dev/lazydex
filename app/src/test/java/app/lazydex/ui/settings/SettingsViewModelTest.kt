@@ -1,7 +1,11 @@
 package app.lazydex.ui.settings
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
+import app.lazydex.backup.BackupManager
 import app.lazydex.backup.ImportedBackup
+import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.local.DisplayPreferences
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.sync.SyncProgress
@@ -629,6 +633,180 @@ class SettingsViewModelTest {
         assertEquals(0, repo.upsertAllCalls)
         assertEquals(1, repo.items.size)
         assertEquals("imported-2", repo.items[0].id)
+    }
+
+    @Test
+    fun `refreshStorageMetrics counts CoverCache once without double counting nested custom dir`() = runTest {
+        val extRoot = Files.createTempDirectory("lazydex_ext_covers").toFile()
+        try {
+            val coverCache = CoverCache(object : ContextWrapper(null) {
+                override fun getFilesDir(): File = tempCoversDir
+                override fun getExternalFilesDir(type: String?): File = File(extRoot, type ?: "").apply { mkdirs() }
+                override fun getApplicationContext(): Context = this
+            })
+            val urlFile = coverCache.getCoverFile("https://example.com/a.jpg")!!.apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(100))
+            }
+            val customFile = coverCache.getCustomCoverFile("item-1").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(50))
+            }
+            assertTrue(urlFile.exists() && customFile.exists())
+
+            val viewModel = SettingsViewModel(
+                repository = FakeRepository(),
+                themePreferences = FakeThemePreferences(),
+                localCoversDir = coverCache.cacheDir,
+                cacheDir = tempCacheDir,
+                ioDispatcher = testDispatcher,
+                coverCache = coverCache
+            )
+
+            viewModel.refreshStorageMetrics()
+            assertEquals(150L, viewModel.uiState.value.storageStats.coversBytes)
+        } finally {
+            extRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `cleanOrphanCovers preserves active CoverCache files and deletes orphans`() = runTest {
+        val extRoot = Files.createTempDirectory("lazydex_clean_covers").toFile()
+        try {
+            val coverCache = CoverCache(object : ContextWrapper(null) {
+                override fun getFilesDir(): File = tempCoversDir
+                override fun getExternalFilesDir(type: String?): File = File(extRoot, type ?: "").apply { mkdirs() }
+                override fun getApplicationContext(): Context = this
+            })
+            val activeItem = MediaItem(
+                id = "active-1",
+                type = "MANGA",
+                format = "MANGA",
+                title = "Active",
+                coverImageUrl = "https://example.com/active.jpg",
+                userStatus = app.lazydex.domain.model.UserStatus.CURRENT,
+                lastUpdated = 1000L,
+                dateAdded = 1000L
+            )
+            val activeUrlFile = coverCache.getCoverFile(activeItem.coverImageUrl)!!.apply {
+                parentFile?.mkdirs()
+                writeText("active-url")
+            }
+            val activeCustomFile = coverCache.getCustomCoverFile(activeItem.id).apply {
+                parentFile?.mkdirs()
+                writeText("active-custom")
+            }
+            val orphanUrlFile = coverCache.getCoverFile("https://example.com/orphan.jpg")!!.apply {
+                parentFile?.mkdirs()
+                writeText("orphan-url")
+            }
+            val orphanCustomFile = coverCache.getCustomCoverFile("deleted-item").apply {
+                parentFile?.mkdirs()
+                writeText("orphan-custom")
+            }
+
+            val viewModel = SettingsViewModel(
+                repository = FakeRepository(mutableListOf(activeItem)),
+                themePreferences = FakeThemePreferences(),
+                localCoversDir = coverCache.cacheDir,
+                cacheDir = tempCacheDir,
+                ioDispatcher = testDispatcher,
+                coverCache = coverCache
+            )
+
+            viewModel.cleanOrphanCovers()
+
+            assertTrue(activeUrlFile.exists())
+            assertTrue(activeCustomFile.exists())
+            assertFalse(orphanUrlFile.exists())
+            assertFalse(orphanCustomFile.exists())
+        } finally {
+            extRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `executeOverwrite clears CoverCache custom covers`() = runTest {
+        val extRoot = Files.createTempDirectory("lazydex_overwrite_ext").toFile()
+        val tempImportCoversDir = Files.createTempDirectory("lazydex_overwrite_import").toFile()
+        try {
+            val coverCache = CoverCache(object : ContextWrapper(null) {
+                override fun getFilesDir(): File = tempCoversDir
+                override fun getExternalFilesDir(type: String?): File = File(extRoot, type ?: "").apply { mkdirs() }
+                override fun getApplicationContext(): Context = this
+            })
+            val staleCustom = coverCache.getCustomCoverFile("old-item").apply {
+                parentFile?.mkdirs()
+                writeText("stale-custom")
+            }
+            assertTrue(staleCustom.exists())
+
+            val viewModel = SettingsViewModel(
+                repository = FakeRepository(),
+                themePreferences = FakeThemePreferences(),
+                localCoversDir = coverCache.cacheDir,
+                cacheDir = tempCacheDir,
+                ioDispatcher = testDispatcher,
+                coverCache = coverCache
+            )
+            viewModel.setImportedBackupForTest(
+                ImportedBackup(
+                    schemaVersion = 3,
+                    items = listOf(
+                        MediaItem(
+                            id = "new-item",
+                            type = "MANGA",
+                            format = "MANGA",
+                            title = "New",
+                            userStatus = app.lazydex.domain.model.UserStatus.CURRENT,
+                            lastUpdated = 1000L,
+                            dateAdded = 1000L
+                        )
+                    ),
+                    tempCoversDir = tempImportCoversDir
+                )
+            )
+
+            viewModel.executeOverwrite()
+
+            assertFalse(staleCustom.exists())
+        } finally {
+            extRoot.deleteRecursively()
+            tempImportCoversDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `BackupManager resolveCoverFileForExport finds CoverCache URL cover when coverImagePath is blank`() {
+        val extRoot = Files.createTempDirectory("lazydex_backup_ext").toFile()
+        try {
+            val coverCache = CoverCache(object : ContextWrapper(null) {
+                override fun getFilesDir(): File = tempCoversDir
+                override fun getExternalFilesDir(type: String?): File = File(extRoot, type ?: "").apply { mkdirs() }
+                override fun getApplicationContext(): Context = this
+            })
+            val item = MediaItem(
+                id = "manga-1",
+                type = "MANGA",
+                format = "MANGA",
+                title = "Remote Cover Manga",
+                coverImagePath = "",
+                coverImageUrl = "https://example.com/cover.jpg",
+                userStatus = app.lazydex.domain.model.UserStatus.CURRENT,
+                lastUpdated = 1000L,
+                dateAdded = 1000L
+            )
+            val cachedFile = coverCache.getCoverFile(item.coverImageUrl)!!.apply {
+                parentFile?.mkdirs()
+                writeText("cached-bytes")
+            }
+
+            val resolved = BackupManager.resolveCoverFileForExport(item, tempCoversDir, coverCache)
+            assertEquals(cachedFile.absolutePath, resolved?.absolutePath)
+        } finally {
+            extRoot.deleteRecursively()
+        }
     }
 
     private class FakeSyncEngine : TrackerSyncEngine {

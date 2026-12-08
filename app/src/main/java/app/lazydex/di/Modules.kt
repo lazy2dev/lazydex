@@ -152,8 +152,8 @@ val scraperModule = module {
 
 val storageModule = module {
     single(named("cacheDir")) { androidContext().cacheDir }
-    single(named("coversDir")) { File(androidContext().filesDir, "covers") }
     single { app.lazydex.data.cache.CoverCache(androidContext()) }
+    single(named("coversDir")) { get<app.lazydex.data.cache.CoverCache>().cacheDir }
 }
 
 val viewModelModule = module {
@@ -183,7 +183,8 @@ val viewModelModule = module {
             cacheDir = get(named("cacheDir")),
             tokenStore = get(),
             syncEngine = get(),
-            client = get()
+            client = get(),
+            coverCache = get()
         )
     }
 }

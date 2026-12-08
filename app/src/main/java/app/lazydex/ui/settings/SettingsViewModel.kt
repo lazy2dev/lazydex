@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.lazydex.backup.BackupManager
 import app.lazydex.backup.BackupProcessor
 import app.lazydex.backup.ImportedBackup
+import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.data.local.ThemePreset
 import app.lazydex.data.tracker.anilist.AnilistApi
@@ -89,6 +90,7 @@ class SettingsViewModel(
     private val tokenStore: AnilistTokenStore? = null,
     private val syncEngine: TrackerSyncEngine? = null,
     private val client: AnilistApi? = null,
+    private val coverCache: CoverCache? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -178,6 +180,11 @@ class SettingsViewModel(
         return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
+    private fun coverDirectories(): List<File> {
+        return listOfNotNull(localCoversDir, coverCache?.cacheDir, coverCache?.customCoverCacheDir)
+            .distinctBy { dir -> runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath) }
+    }
+
     fun refreshStorageMetrics() {
         viewModelScope.launch {
             val stats = withContext(ioDispatcher) {
@@ -189,7 +196,16 @@ class SettingsViewModel(
                 }
 
                 val cacheSize = calculateDirectorySize(cacheDir)
-                val coversSize = calculateDirectorySize(localCoversDir)
+                val distinctTopLevelDirs = coverDirectories().let { dirs ->
+                    val canonicals = dirs.map { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+                    dirs.filterIndexed { index, _ ->
+                        val path = canonicals[index]
+                        canonicals.none { other ->
+                            other != path && path.startsWith(other.trimEnd(File.separatorChar) + File.separatorChar)
+                        }
+                    }
+                }
+                val coversSize = distinctTopLevelDirs.sumOf { calculateDirectorySize(it) }
 
                 StorageStats(
                     totalBytes = total,
@@ -229,31 +245,37 @@ class SettingsViewModel(
                     val activeCoverFileNames = items.mapNotNull { item ->
                         item.coverImagePath.takeIf { it.isNotBlank() }?.let { File(it).name }
                     }.toSet()
-                    val activePaths = items.mapNotNull { it.coverImagePath.takeIf { p -> p.isNotBlank() } }.toSet()
-                    val activeCanonicalPaths = items.mapNotNull { item ->
-                        item.coverImagePath.takeIf { it.isNotBlank() }?.let {
-                            runCatching { File(it).canonicalPath }.getOrNull()
+                    val activePaths = buildSet {
+                        items.forEach { item ->
+                            item.coverImagePath.takeIf { it.isNotBlank() }?.let { add(it) }
+                            coverCache?.getCustomCoverFile(item.id)?.absolutePath?.let { add(it) }
+                            coverCache?.getCoverFile(item.coverImageUrl)?.absolutePath?.let { add(it) }
                         }
+                    }
+                    val activeCanonicalPaths = activePaths.mapNotNull { path ->
+                        runCatching { File(path).canonicalPath }.getOrNull()
                     }.toSet()
 
                     var count = 0
                     var freed = 0L
 
-                    if (localCoversDir.exists() && localCoversDir.isDirectory) {
-                        val files = localCoversDir.listFiles() ?: emptyArray()
-                        for (file in files) {
-                            if (file.isFile) {
-                                val canonical = runCatching { file.canonicalPath }.getOrNull()
-                                val isReferenced = activeIds.contains(file.name) ||
-                                        activeIds.contains(file.nameWithoutExtension) ||
-                                        activeCoverFileNames.contains(file.name) ||
-                                        activePaths.contains(file.absolutePath) ||
-                                        (canonical != null && activeCanonicalPaths.contains(canonical))
-                                if (!isReferenced) {
-                                    val size = file.length()
-                                    if (file.delete()) {
-                                        count++
-                                        freed += size
+                    for (dir in coverDirectories()) {
+                        if (dir.exists() && dir.isDirectory) {
+                            val files = dir.listFiles() ?: emptyArray()
+                            for (file in files) {
+                                if (file.isFile) {
+                                    val canonical = runCatching { file.canonicalPath }.getOrNull()
+                                    val isReferenced = activeIds.contains(file.name) ||
+                                            activeIds.contains(file.nameWithoutExtension) ||
+                                            activeCoverFileNames.contains(file.name) ||
+                                            activePaths.contains(file.absolutePath) ||
+                                            (canonical != null && activeCanonicalPaths.contains(canonical))
+                                    if (!isReferenced) {
+                                        val size = file.length()
+                                        if (file.delete()) {
+                                            count++
+                                            freed += size
+                                        }
                                     }
                                 }
                             }
@@ -311,7 +333,7 @@ class SettingsViewModel(
                         item.coverImageUrl?.contains("anilist.co", ignoreCase = true) != true
                     }
                 }
-                BackupManager.export(context, uri, items, options.includeCovers, localCoversDir)
+                BackupManager.export(context, uri, items, options.includeCovers, localCoversDir, coverCache)
                 refreshStorageMetrics()
                 _uiState.value = _uiState.value.copy(
                     isExporting = false,
@@ -425,8 +447,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
-                    if (localCoversDir.exists()) {
-                        localCoversDir.deleteRecursively()
+                    coverDirectories().forEach { dir ->
+                        if (dir.exists()) {
+                            dir.deleteRecursively()
+                        }
                     }
                     localCoversDir.mkdirs()
 

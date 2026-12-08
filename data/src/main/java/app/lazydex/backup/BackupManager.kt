@@ -2,6 +2,7 @@ package app.lazydex.backup
 
 import android.content.Context
 import android.net.Uri
+import app.lazydex.data.cache.CoverCache
 import app.lazydex.domain.model.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +32,8 @@ object BackupManager {
         uri: Uri,
         items: List<MediaItem>,
         includeCovers: Boolean,
-        localCoversDir: File
+        localCoversDir: File,
+        coverCache: CoverCache? = null
     ): Unit = withContext(Dispatchers.IO) {
         val tempFile = File(context.cacheDir, "backup_${UUID.randomUUID()}.tmp")
         try {
@@ -45,9 +47,8 @@ object BackupManager {
 
                 if (includeCovers) {
                     items.forEach { item ->
-                        val coverFile = if (item.coverImagePath.isNotBlank()) File(item.coverImagePath) else File(localCoversDir, item.id)
-                        val fileToExport = if (coverFile.exists()) coverFile else File(localCoversDir, item.id)
-                        if (fileToExport.exists()) {
+                        val fileToExport = resolveCoverFileForExport(item, localCoversDir, coverCache)
+                        if (fileToExport != null) {
                             val coverEntry = ZipEntry("covers/${item.id}")
                             zos.putNextEntry(coverEntry)
                             FileInputStream(fileToExport).use { fis ->
@@ -128,6 +129,20 @@ object BackupManager {
             val destFile = File(localCoversDir, file.name)
             file.copyTo(destFile, overwrite = true)
         }
+    }
+
+    fun resolveCoverFileForExport(
+        item: MediaItem,
+        localCoversDir: File,
+        coverCache: CoverCache? = null
+    ): File? {
+        val candidates = listOfNotNull(
+            item.coverImagePath.takeIf { it.isNotBlank() }?.let { File(it) },
+            coverCache?.getCustomCoverFile(item.id),
+            coverCache?.getCoverFile(item.coverImageUrl),
+            File(localCoversDir, item.id)
+        )
+        return candidates.firstOrNull { it.exists() && it.isFile }
     }
 
     /**
