@@ -7,12 +7,10 @@ import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.UserStatus
 import coil3.request.Options
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
 import java.io.File
 
 class CoverKeyerTest {
@@ -42,13 +40,13 @@ class CoverKeyerTest {
     }
 
     @Test
-    fun `CoverModelKeyer busts cache key when local file timestamp changes`() {
+    fun `CoverModelKeyer keeps stable key without disk stat calls`() {
         val file = coverCache.getCustomCoverFile("media-1").apply {
             parentFile?.mkdirs()
             writeBytes(byteArrayOf(1, 2, 3))
             setLastModified(1_000_000L)
         }
-        val keyer = CoverModelKeyer(coverCache)
+        val keyer = CoverModelKeyer()
         val model = CoverModel(localPath = file.absolutePath, mediaId = "media-1")
 
         val keyBefore = keyer.key(model, options)
@@ -57,45 +55,43 @@ class CoverKeyerTest {
         file.setLastModified(2_000_000L)
 
         val keyAfter = keyer.key(model, options)
-        assertNotEquals(keyBefore, keyAfter)
-        assertEquals("${file.absolutePath};2000000", keyAfter)
+        assertEquals(keyBefore, keyAfter)
+        assertEquals(file.absolutePath, keyAfter)
     }
 
     @Test
-    fun `CoverModelKeyer prefers existing custom cover file over url when localPath is blank`() {
-        val customFile = coverCache.getCustomCoverFile("media-2")
-        coverCache.setCustomCoverToCache("media-2", ByteArrayInputStream(byteArrayOf(7, 8, 9)))
-        customFile.setLastModified(3_000_000L)
+    fun `CoverModelKeyer keeps remote url key stable before and after CoverCache write`() {
+        val url = "https://example.com/cover.jpg"
+        val keyer = CoverModelKeyer()
+        val model = CoverModel(url = "  $url  ", mediaId = "media-2")
 
-        val keyer = CoverModelKeyer(coverCache)
-        val model = CoverModel(url = "https://example.com/cover.jpg", mediaId = "media-2")
+        val keyBeforeDownload = keyer.key(model, options)
 
-        assertEquals("media-2;3000000", keyer.key(model, options))
-    }
-
-    @Test
-    fun `MediaItemKeyer busts cache key on local file update or lastUpdated change`() {
-        val keyer = MediaItemKeyer(coverCache)
-        val file = coverCache.getCustomCoverFile("media-3").apply {
+        coverCache.getCoverFile(url)!!.apply {
             parentFile?.mkdirs()
-            writeBytes(byteArrayOf(1, 2))
-            setLastModified(4_000_000L)
+            writeBytes(byteArrayOf(7, 8, 9))
+            setLastModified(3_000_000L)
         }
 
+        val keyAfterDownload = keyer.key(model, options)
+        assertEquals(url, keyBeforeDownload)
+        assertEquals(keyBeforeDownload, keyAfterDownload)
+    }
+
+    @Test
+    fun `MediaItemKeyer keeps key stable when lastUpdated changes and prioritizes localPath`() {
+        val keyer = MediaItemKeyer()
         val itemWithFile = MediaItem(
             id = "media-3",
             type = "MANGA",
             title = "Test",
-            coverImagePath = file.absolutePath,
+            coverImagePath = "/covers/local.jpg",
             coverImageUrl = "https://example.com/a.jpg",
             userStatus = UserStatus.CURRENT,
             lastUpdated = 100L,
             dateAdded = 100L,
         )
-        val key1 = keyer.key(itemWithFile, options)
-        file.setLastModified(5_000_000L)
-        val key2 = keyer.key(itemWithFile, options)
-        assertNotEquals(key1, key2)
+        assertEquals("/covers/local.jpg", keyer.key(itemWithFile, options))
 
         val itemWithUrl = MediaItem(
             id = "media-4",
@@ -108,6 +104,7 @@ class CoverKeyerTest {
         )
         val urlKey1 = keyer.key(itemWithUrl, options)
         val urlKey2 = keyer.key(itemWithUrl.copy(lastUpdated = 200L), options)
-        assertNotEquals(urlKey1, urlKey2)
+        assertEquals("https://example.com/b.jpg", urlKey1)
+        assertEquals(urlKey1, urlKey2)
     }
 }

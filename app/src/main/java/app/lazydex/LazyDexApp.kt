@@ -52,8 +52,8 @@ class LazyDexApp : Application(), SingletonImageLoader.Factory {
                 add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
                 add(CoverFetcher.CoverModelFactory(coverCache, okHttpClient))
                 add(CoverFetcher.MediaItemFactory(coverCache, okHttpClient))
-                add(CoverModelKeyer(coverCache))
-                add(MediaItemKeyer(coverCache))
+                add(CoverModelKeyer())
+                add(MediaItemKeyer())
             }
             diskCache(
                 DiskCache.Builder()
