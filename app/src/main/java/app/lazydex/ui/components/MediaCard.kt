@@ -4,11 +4,11 @@ package app.lazydex.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -34,15 +34,18 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -473,14 +476,11 @@ fun MediaCard(
 
         LibraryDisplayMode.COMPACT_GRID, LibraryDisplayMode.COVER_ONLY_GRID -> {
             val showTitle = effectiveMode == LibraryDisplayMode.COMPACT_GRID
-            Box(
-                modifier = modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .then(
-                        if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                        else Modifier
-                    )
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            GridItemSelectable(
+                isSelected = isSelected,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = modifier,
             ) {
                 Box(
                     modifier = Modifier
@@ -533,36 +533,14 @@ fun MediaCard(
                         )
                     }
 
-                    CardStartBadges(
+                    GridCoverOverlays(
                         item = item,
+                        isSelected = isSelected,
+                        statusColor = statusColor,
                         showProgressBadge = showProgressBadge,
+                        showStatusBadge = showStatusBadge,
                         showScoreBadge = showScoreBadge,
-                        modifier = Modifier.align(Alignment.TopStart),
                     )
-
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(20.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    } else {
-                        CardEndBadges(
-                            statusColor = statusColor,
-                            showStatusBadge = showStatusBadge,
-                            modifier = Modifier.align(Alignment.TopEnd),
-                        )
-                    }
                 }
             }
         }
@@ -571,76 +549,122 @@ fun MediaCard(
             val isPanorama = effectiveMode == LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID
             val coverRatio = if (isPanorama) (3f / 2f) else (2f / 3f)
 
-            Column(
-                modifier = modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .then(
-                        if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                        else Modifier
-                    )
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            GridItemSelectable(
+                isSelected = isSelected,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = modifier,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(coverRatio)
-                ) {
-                    CoverImage(
-                        coverImagePath = item.coverImagePath,
-                        title = item.title,
-                        coverImageUrl = item.coverImageUrl,
-                        shape = RoundedCornerShape(4.dp),
-                        isObscured = isAdultObscured,
+                Column {
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                if (isSelected) alpha = 0.76f
-                            }
-                    )
-
-                    CardStartBadges(
-                        item = item,
-                        showProgressBadge = showProgressBadge,
-                        showScoreBadge = showScoreBadge,
-                        modifier = Modifier.align(Alignment.TopStart),
-                    )
-
-                    if (isSelected) {
-                        Box(
+                            .fillMaxWidth()
+                            .aspectRatio(coverRatio)
+                    ) {
+                        CoverImage(
+                            coverImagePath = item.coverImagePath,
+                            title = item.title,
+                            coverImageUrl = item.coverImageUrl,
+                            shape = RoundedCornerShape(4.dp),
+                            isObscured = isAdultObscured,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(20.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    } else {
-                        CardEndBadges(
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (isSelected) alpha = 0.76f
+                                }
+                        )
+
+                        GridCoverOverlays(
+                            item = item,
+                            isSelected = isSelected,
                             statusColor = statusColor,
+                            showProgressBadge = showProgressBadge,
                             showStatusBadge = showStatusBadge,
-                            modifier = Modifier.align(Alignment.TopEnd),
+                            showScoreBadge = showScoreBadge,
                         )
                     }
-                }
 
-                Text(
-                    text = item.title,
-                    modifier = Modifier.padding(4.dp),
-                    minLines = if (isPanorama) 1 else 2,
-                    maxLines = if (isPanorama) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                    Text(
+                        text = item.title,
+                        modifier = Modifier.padding(4.dp),
+                        minLines = if (isPanorama) 1 else 2,
+                        maxLines = if (isPanorama) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun GridItemSelectable(
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val selectionColor = MaterialTheme.colorScheme.secondary
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .drawBehind { if (isSelected) drawRect(color = selectionColor) }
+            .padding(4.dp),
+    ) {
+        val contentColor = if (isSelected) {
+            MaterialTheme.colorScheme.onSecondary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.GridCoverOverlays(
+    item: MediaItem,
+    isSelected: Boolean,
+    statusColor: Color,
+    showProgressBadge: Boolean,
+    showStatusBadge: Boolean,
+    showScoreBadge: Boolean,
+) {
+    CardStartBadges(
+        item = item,
+        showProgressBadge = showProgressBadge,
+        showScoreBadge = showScoreBadge,
+        modifier = Modifier
+            .padding(4.dp)
+            .align(Alignment.TopStart),
+    )
+
+    if (isSelected) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(20.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    } else {
+        CardEndBadges(
+            statusColor = statusColor,
+            showStatusBadge = showStatusBadge,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
     }
 }
 
