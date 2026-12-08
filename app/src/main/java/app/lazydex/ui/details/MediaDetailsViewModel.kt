@@ -781,6 +781,12 @@ class MediaDetailsViewModel(
                 emptyList()
             }
 
+            val targetId = existing?.id ?: state.id.ifBlank { UUID.randomUUID().toString() }
+            val persistedCoverPath = promoteTempCoverIfNeeded(targetId, state.coverImagePath)
+            if (persistedCoverPath != state.coverImagePath) {
+                _uiState.update { it.copy(coverImagePath = persistedCoverPath) }
+            }
+
             val now = System.currentTimeMillis()
             var item = if (existing != null) {
                 val candidate = existing.copy(
@@ -790,7 +796,7 @@ class MediaDetailsViewModel(
                     title = state.title.trim(),
                     alternativeTitles = altTitles,
                     sourceUrl = state.sourceUrl.trim().ifEmpty { null },
-                    coverImagePath = state.coverImagePath,
+                    coverImagePath = persistedCoverPath,
                     coverImageUrl = state.coverImageUrl.ifEmpty { null },
                     currentProgress = progressVal,
                     totalItems = totalVal,
@@ -847,14 +853,14 @@ class MediaDetailsViewModel(
                 )
             } else {
                 val newItem = MediaItem(
-                    id = state.id.ifBlank { UUID.randomUUID().toString() },
+                    id = targetId,
                     type = state.mediaType.name,
                     format = resolvedFormat,
                     countryOfOrigin = resolvedCountry,
                     title = state.title.trim(),
                     alternativeTitles = altTitles,
                     sourceUrl = state.sourceUrl.trim().ifEmpty { null },
-                    coverImagePath = state.coverImagePath,
+                    coverImagePath = persistedCoverPath,
                     coverImageUrl = state.coverImageUrl.ifEmpty { null },
                     currentProgress = progressVal,
                     totalItems = totalVal,
@@ -1183,6 +1189,36 @@ class MediaDetailsViewModel(
     fun showDeleteConfirm(show: Boolean) {
         _uiState.value = _uiState.value.copy(showDeleteConfirm = show)
     }
+
+    private suspend fun promoteTempCoverIfNeeded(mediaId: String, currentPath: String): String =
+        withContext(ioDispatcher) {
+            val cache = coverCache ?: return@withContext currentPath
+            val trimmed = currentPath.trim()
+            if (trimmed.isBlank()) return@withContext currentPath
+
+            val sourceFile = File(trimmed)
+            if (!sourceFile.exists() || !sourceFile.isFile) return@withContext currentPath
+
+            val isInCacheDir = runCatching {
+                val cachePrefix = cacheDir.canonicalPath.trimEnd(File.separatorChar) + File.separatorChar
+                sourceFile.canonicalPath.startsWith(cachePrefix)
+            }.getOrDefault(sourceFile.parentFile == cacheDir)
+
+            if (!isInCacheDir) return@withContext currentPath
+
+            runCatching {
+                sourceFile.inputStream().use { input ->
+                    cache.setCustomCoverToCache(mediaId, input)
+                }
+                val permanentFile = cache.getCustomCoverFile(mediaId)
+                if (permanentFile.exists()) {
+                    sourceFile.delete()
+                    permanentFile.absolutePath
+                } else {
+                    currentPath
+                }
+            }.getOrDefault(currentPath)
+        }
 
     private suspend fun downloadImageToTemp(url: String): File? = withContext(ioDispatcher) {
         try {

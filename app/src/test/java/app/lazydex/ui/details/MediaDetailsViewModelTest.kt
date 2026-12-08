@@ -97,7 +97,7 @@ class MediaDetailsViewModelTest {
         override suspend fun getById(id: String): MediaItem? = items.find { it.id == id }
         override suspend fun getAll(): List<MediaItem> = items
         override suspend fun add(item: MediaItem): MediaItem {
-            val toAdd = item.copy(id = "gen-id-123")
+            val toAdd = if (item.id.isBlank()) item.copy(id = "gen-id-123") else item
             items.add(toAdd)
             itemFlows[toAdd.id]?.emit(toAdd)
             return toAdd
@@ -246,6 +246,7 @@ class MediaDetailsViewModelTest {
         mediaLinkDao: MediaLinkDao? = null,
         syncEngine: AnilistSyncEngine? = null,
         tokenStore: AnilistTokenStore? = null,
+        coverCache: app.lazydex.data.cache.CoverCache? = null,
     ): MediaDetailsViewModel {
         val instance = MediaDetailsViewModel(
             savedStateHandle = savedStateHandle,
@@ -257,6 +258,7 @@ class MediaDetailsViewModelTest {
             syncEngine = syncEngine,
             tokenStore = tokenStore,
             ioDispatcher = testDispatcher,
+            coverCache = coverCache,
         )
         val factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -1356,6 +1358,87 @@ class MediaDetailsViewModelTest {
         vm.save()
 
         assertNull(syncEngine.pushedMediaId)
+    }
+
+    @Test
+    fun save_withTempCoverInCacheDir_promotesToCoverCacheAndSurvivesCacheClear() = runTest {
+        val tempRoot = kotlin.io.path.createTempDirectory("lazydex_cover_test").toFile()
+        try {
+            val cacheDir = File(tempRoot, "cache").apply { mkdirs() }
+            val filesDir = File(tempRoot, "files").apply { mkdirs() }
+            val fakeContext = object : android.content.ContextWrapper(null) {
+                override fun getFilesDir(): File = filesDir
+                override fun getExternalFilesDir(type: String?): File? = null
+                override fun getApplicationContext(): android.content.Context = this
+            }
+            val coverCache = app.lazydex.data.cache.CoverCache(fakeContext)
+            val tempCover = File(cacheDir, "temp_cover_123.jpg").apply {
+                writeBytes(byteArrayOf(1, 2, 3, 4))
+            }
+
+            val repo = FakeRepository()
+            val vm = createViewModel(
+                repository = repo,
+                cacheDir = cacheDir,
+                coverCache = coverCache,
+            )
+
+            vm.initialize(null, null)
+            vm.updateTitle("Promoted Cover Manga")
+            vm.updateCoverImagePath(tempCover.absolutePath)
+            vm.save()
+
+            val saved = repo.items.single()
+            val expectedPermanentFile = coverCache.getCustomCoverFile(saved.id)
+            assertEquals(expectedPermanentFile.absolutePath, saved.coverImagePath)
+            assertEquals(expectedPermanentFile.absolutePath, vm.uiState.value.coverImagePath)
+            assertTrue(expectedPermanentFile.exists())
+            assertFalse(tempCover.exists())
+
+            // Simulates SettingsViewModel.clearTemporaryCache()
+            cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            assertTrue(expectedPermanentFile.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun save_withCoverOutsideCacheDir_leavesPathUntouched() = runTest {
+        val tempRoot = kotlin.io.path.createTempDirectory("lazydex_cover_outside_test").toFile()
+        try {
+            val cacheDir = File(tempRoot, "cache").apply { mkdirs() }
+            val filesDir = File(tempRoot, "files").apply { mkdirs() }
+            val externalDir = File(tempRoot, "external").apply { mkdirs() }
+            val fakeContext = object : android.content.ContextWrapper(null) {
+                override fun getFilesDir(): File = filesDir
+                override fun getExternalFilesDir(type: String?): File? = null
+                override fun getApplicationContext(): android.content.Context = this
+            }
+            val coverCache = app.lazydex.data.cache.CoverCache(fakeContext)
+            val externalCover = File(externalDir, "user_cover.jpg").apply {
+                writeBytes(byteArrayOf(5, 6, 7, 8))
+            }
+
+            val repo = FakeRepository()
+            val vm = createViewModel(
+                repository = repo,
+                cacheDir = cacheDir,
+                coverCache = coverCache,
+            )
+
+            vm.initialize(null, null)
+            vm.updateTitle("External Cover Manga")
+            vm.updateCoverImagePath(externalCover.absolutePath)
+            vm.save()
+
+            val saved = repo.items.single()
+            assertEquals(externalCover.absolutePath, saved.coverImagePath)
+            assertTrue(externalCover.exists())
+            assertFalse(coverCache.getCustomCoverFile(saved.id).exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }
 
