@@ -473,7 +473,8 @@ fun DexScreen(
                             EmptyState(
                                 message = message,
                                 actionLabel = actionLabel,
-                                onActionClick = actionCallback
+                                onActionClick = actionCallback,
+                                modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             if (uiState.displayMode == LibraryDisplayMode.LIST) {
