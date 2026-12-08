@@ -1,6 +1,13 @@
 # LazyDex
 
-Local-only Android media tracker for Novels, Anime, Manga, Games, Movies, TV. No accounts, no cloud, no social.
+Local-only Android media tracker for Novels, Anime, Manga, Games, Movies, TV, with optional AniList 2-way tracker sync.
+
+## Architecture (4 Gradle Modules)
+
+- `:core:common` — Pure Kotlin/JVM utilities (`DateFormatter`, `TextSanitizer`, `UrlNormalizer`, `FlowExt`).
+- `:domain` — Pure Kotlin/JVM models and repository interfaces (no Android, Compose, Room, or OkHttp).
+- `:data` — Android library: Room SQLite (`v1`, WAL), OkHttp/Jsoup, Coil, DataStore, Backup, AniList 2-way sync (`TrackerSyncEngine` + `ThreeWayMergeResolver`).
+- `:app` — Android application: Jetpack Compose UI, Material3, ViewModels, Navigation Compose, Koin DI.
 
 ## Tech Stack
 
@@ -41,4 +48,4 @@ Local-only Android media tracker for Novels, Anime, Manga, Games, Movies, TV. No
 
 ## Non-Goals
 
-No accounts, no cloud sync, no social, no login/auth, no multi-device, no extension system, no push notifications, no widgets.
+No proprietary cloud backend, no social feeds, no multi-device sync, no extension APK loader, no push notifications, no widgets.

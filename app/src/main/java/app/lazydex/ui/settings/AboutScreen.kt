@@ -72,7 +72,7 @@ fun AboutScreen(
         App: LazyDex Beta v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})
         Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})
         Device: ${Build.MANUFACTURER} ${Build.MODEL}
-        Database: v3
+        Database: v1
     """.trimIndent()
 
     Scaffold(
@@ -213,28 +213,6 @@ fun AboutScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/lazy2dev/lazydex"))
-                    context.startActivity(browserIntent)
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = "Website",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                IconButton(onClick = {
-                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg"))
-                    context.startActivity(browserIntent)
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Forum,
-                        contentDescription = "Discord",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
                 IconButton(onClick = {
                     val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/lazy2dev/lazydex"))
                     context.startActivity(browserIntent)

@@ -75,7 +75,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.icon
@@ -101,9 +100,9 @@ fun MainShellScreen(
     onNavigateToDataAndStorage: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToAddItem: (String?) -> Unit,
-    onNavigateToAddItemWithTitle: (String) -> Unit = {},
     onNavigateToEditItem: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToAddItemWithTitle: (String) -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
     browserViewModel: BrowserViewModel = koinViewModel()
@@ -370,7 +369,6 @@ fun MainShellScreen(
                 currentTab = ShellTab.BROWSE
                 if (query.isNotBlank()) {
                     browserViewModel.updateSearchQuery(query)
-                    browserViewModel.performSearch()
                 }
             },
             onNavigateToExisting = { id ->

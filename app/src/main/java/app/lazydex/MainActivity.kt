@@ -18,9 +18,6 @@ import app.lazydex.ui.theme.LazyDexTheme
 import org.koin.android.ext.android.inject
 
 import android.content.Intent
-import android.net.Uri
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import app.lazydex.data.tracker.anilist.AnilistApi

@@ -3,7 +3,6 @@ plugins {
   alias(libs.plugins.kotlin.android)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
-  alias(libs.plugins.ksp)
 }
 
 android {
@@ -13,8 +12,8 @@ android {
         applicationId = "app.lazydex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 77
-        versionName = "0.21.38"
+        versionCode = 78
+        versionName = "0.22.0"
     }
 
     buildTypes {
@@ -55,15 +54,19 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 kotlin {
     jvmToolchain(17)
 }
 
+composeCompiler {
+    stabilityConfigurationFile.set(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 dependencies {
+  implementation(project(":core:common"))
+  implementation(project(":domain"))
+  implementation(project(":data"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)
@@ -93,7 +96,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.androidx.work.testing)
-  testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+  testImplementation(libs.sqlite.jdbc)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)
@@ -107,7 +110,6 @@ dependencies {
   // Room
   implementation(libs.room.runtime)
   implementation(libs.room.ktx)
-  ksp(libs.room.compiler)
 
   // Koin
   implementation(libs.koin.android)

@@ -666,7 +666,7 @@ fun DexScreen(
             title = title,
             currentProgress = item.currentProgress,
             total = item.totalItems,
-            hasSecondaryProgress = item.secondaryProgress > 0.0 || (item.secondaryProgressTotal != null && item.secondaryProgressTotal > 0.0),
+            hasSecondaryProgress = item.secondaryProgress > 0.0 || ((item.secondaryProgressTotal ?: 0.0) > 0.0),
             secondaryUnitName = if (item.mediaType == MediaType.MANGA) "Volume" else null,
             currentVolume = item.secondaryProgress,
             totalVolumes = item.secondaryProgressTotal,
@@ -687,9 +687,9 @@ fun DexScreen(
 private fun DexFilterSelectRow(
     label: String,
     isSelected: Boolean,
-    count: Int? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    count: Int? = null
 ) {
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     Row(

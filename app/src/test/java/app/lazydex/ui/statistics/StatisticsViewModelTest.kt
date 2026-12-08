@@ -5,7 +5,6 @@ import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.MediaStats
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
@@ -46,7 +45,6 @@ class StatisticsViewModelTest {
             flowOf(items)
         override fun observeById(id: String): Flow<MediaItem?> = flowOf(items.find { it.id == id })
         override fun observeCount(): Flow<Int> = flowOf(items.size)
-        override fun observeStats(): Flow<MediaStats> = flowOf(MediaStats(0, 0, 0, null, 0, 0, 0, 0, 0))
         override fun observeTypeCounts(): Flow<Map<MediaType, Int>> = flowOf(
             MediaType.entries.associateWith { type -> items.count { it.mediaType == type } }
         )
@@ -203,6 +201,7 @@ class StatisticsViewModelTest {
         assertEquals("Reading", state.overview.inProgressLabel)
         assertEquals("Plan to Read", state.overview.planToLabel)
         assertEquals("Rereading", state.overview.rereadingLabel)
+        assertEquals(0, state.overview.rereadingCount)
         assertEquals("Read duration", state.overview.durationLabel)
         assertEquals(150, state.overview.totalProgressUnits)
         assertEquals("Chapters read", state.overview.progressUnitLabel)
@@ -408,6 +407,22 @@ class StatisticsViewModelTest {
         assertEquals("id-15", topRated.first().id)
         assertTrue(topRated.first().isObscured)
         assertFalse(topRated[1].isObscured)
+
+        job.cancel()
+    }
+
+    @Test
+    fun testRereadingCountReflectsRepeatingItems() = runTest {
+        val items = listOf(
+            MediaItem(id = "1", mediaType = MediaType.MANGA, title = "A", userStatus = UserStatus.REPEATING),
+            MediaItem(id = "2", mediaType = MediaType.MANGA, title = "B", userStatus = UserStatus.REPEATING),
+            MediaItem(id = "3", mediaType = MediaType.MANGA, title = "C", userStatus = UserStatus.CURRENT)
+        )
+        val vm = StatisticsViewModel(FakeRepository(items), computeDispatcher = testDispatcher)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertEquals(2, vm.uiState.value.overview.rereadingCount)
+        assertEquals(1, vm.uiState.value.overview.inProgressCount)
 
         job.cancel()
     }

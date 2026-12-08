@@ -94,7 +94,7 @@ fun MediaItem.toMediaCardUiState(
 ): MediaCardUiState {
     val resolvedFormat = resolveFormatName(
         typeId = typeId,
-        extraFormat = format.ifBlank { getExtra("format") },
+        extraFormat = format,
         mediaType = mediaType,
         customFormat = formatName,
         countryOfOrigin = countryOfOrigin,
@@ -321,8 +321,8 @@ fun resolveUnitPrefix(mediaType: MediaType, isSecondary: Boolean = false): Strin
 private fun CardStartBadges(
     item: MediaItem,
     showProgressBadge: Boolean,
-    showScoreBadge: Boolean = false,
     modifier: Modifier = Modifier,
+    showScoreBadge: Boolean = false,
 ) {
     val displayProgress = if (item.progress > 0.0) item.progress else item.currentProgress.toDouble()
     val hasProgress = showProgressBadge && displayProgress > 0.0
@@ -661,10 +661,10 @@ private fun CompactListMediaItem(
     val isAdultObscured = item.isAdult && blurAdultCovers
     val statusColor = item.userStatus.color()
     val relativeTime = remember(item.lastUpdated) { formatRelativeTime(item.lastUpdated) }
-    val resolvedFormat = remember(item.typeId, item.format, item.extraData, item.mediaType, item.countryOfOrigin, formatName) {
+    val resolvedFormat = remember(item.typeId, item.format, item.mediaType, item.countryOfOrigin, formatName) {
         resolveFormatName(
             typeId = item.typeId,
-            extraFormat = item.format.ifBlank { item.getExtra("format") },
+            extraFormat = item.format,
             mediaType = item.mediaType,
             customFormat = formatName,
             countryOfOrigin = item.countryOfOrigin,
@@ -845,10 +845,10 @@ private fun DetailedListMediaItem(
     isDirtyLocal: Boolean = false,
     blurAdultCovers: Boolean = false,
 ) {
-    val resolvedFormat = remember(item.typeId, item.format, item.extraData, item.mediaType, item.countryOfOrigin, formatName) {
+    val resolvedFormat = remember(item.typeId, item.format, item.mediaType, item.countryOfOrigin, formatName) {
         resolveFormatName(
             typeId = item.typeId,
-            extraFormat = item.format.ifBlank { item.getExtra("format") },
+            extraFormat = item.format,
             mediaType = item.mediaType,
             customFormat = formatName,
             countryOfOrigin = item.countryOfOrigin,

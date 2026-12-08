@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import app.lazydex.util.formatRelativeTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,10 +93,10 @@ fun MediaTrackerSyncDialog(
     onUnlink: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
     searchResults: List<AniListMedia> = emptyList(),
     isSearching: Boolean = false,
     onSearch: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
     inLibrary: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -477,7 +478,7 @@ fun MediaTrackerSyncDialog(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = anilistLastSynced?.let { formatRelativeTime(it) } ?: "Never synced",
+                            text = anilistLastSynced?.let { formatRelativeTime(it) ?: "Never" } ?: "Never synced",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

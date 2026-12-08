@@ -20,6 +20,7 @@ import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.domain.model.toTopLevelId
 import app.lazydex.domain.repository.MediaRepository
+import app.lazydex.util.combine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -259,19 +260,7 @@ class DexViewModel(
         advancedFilterState,
         debouncedSearchQuery,
         combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) }
-    ) { args: Array<Any?> ->
-        @Suppress("UNCHECKED_CAST")
-        val items = args[0] as List<MediaItem>
-        @Suppress("UNCHECKED_CAST")
-        val statusFilters = args[1] as Map<String, StatusFilter>
-        @Suppress("UNCHECKED_CAST")
-        val formatFilters = args[2] as Map<String, String?>
-        @Suppress("UNCHECKED_CAST")
-        val genresAndTags = args[3] as Pair<Set<String>, Set<String>>
-        val afs = args[4] as AdvancedFilterBundle
-        val search = args[5] as String?
-        val ss = args[6] as SortBundle
-
+    ) { items, statusFilters, formatFilters, genresAndTags, afs, search, ss ->
         val selectedGenres = genresAndTags.first
         val selectedTags = genresAndTags.second
         val q = search?.trim()
@@ -288,14 +277,12 @@ class DexViewModel(
             (afs.authorQuery.isBlank() || item.author.contains(afs.authorQuery, ignoreCase = true)) &&
             (afs.minRating == null || (item.rating ?: 0.0) >= afs.minRating) &&
             (afs.maxRating == null || (item.rating ?: 0.0) <= afs.maxRating) &&
-            (afs.dateRangeStart == null || (item.startDate != null && item.startDate >= afs.dateRangeStart)) &&
-            (afs.dateRangeEnd == null || (item.startDate != null && item.startDate <= afs.dateRangeEnd)) &&
+            (afs.dateRangeStart == null || (item.startDate?.let { it >= afs.dateRangeStart } == true)) &&
+            (afs.dateRangeEnd == null || (item.startDate?.let { it <= afs.dateRangeEnd } == true)) &&
             (q.isNullOrEmpty() || (
                 item.title.contains(q, ignoreCase = true) ||
                 item.author.contains(q, ignoreCase = true) ||
-                item.alternativeTitles.any { it.contains(q, ignoreCase = true) } ||
-                item.getExtra("titleEnglish")?.contains(q, ignoreCase = true) == true ||
-                item.getExtra("titleRomaji")?.contains(q, ignoreCase = true) == true
+                item.alternativeTitles.any { it.contains(q, ignoreCase = true) }
             ))
         }
 
@@ -312,21 +299,7 @@ class DexViewModel(
         formatsForSelectedType,
         selectedTypeId,
         selectedFormatId
-    ) { args: Array<Any?> ->
-        @Suppress("UNCHECKED_CAST")
-        val items = args[0] as List<MediaItem>
-        val fs = args[1] as FilterBundle
-        val afs = args[2] as AdvancedFilterBundle
-        @Suppress("UNCHECKED_CAST")
-        val sortPair = args[3] as Pair<SortField, SortDirection>
-        val meta = args[4] as MetadataBundle
-        @Suppress("UNCHECKED_CAST")
-        val topTypes = args[5] as List<TypeConfig>
-        @Suppress("UNCHECKED_CAST")
-        val formatConfigs = args[6] as List<TypeConfig>
-        val selTypeId = args[7] as String?
-        val selFormatId = args[8] as String?
-
+    ) { items, fs, afs, sortPair, meta, topTypes, formatConfigs, selTypeId, selFormatId ->
         DexUiState(
             items = items,
             selectedType = fs.mediaType,

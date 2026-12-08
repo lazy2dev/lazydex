@@ -24,6 +24,9 @@ import app.lazydex.ui.details.MediaDetailsViewModel
 import app.lazydex.ui.dex.DexViewModel
 import app.lazydex.ui.settings.SettingsViewModel
 import app.lazydex.ui.statistics.StatisticsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
@@ -41,8 +44,6 @@ val databaseModule = module {
             "lazydex_db"
         )
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .fallbackToDestructiveMigration()
-        .fallbackToDestructiveMigrationOnDowngrade()
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -64,6 +65,10 @@ val databaseModule = module {
 }
 
 val repositoryModule = module {
+    single<CoroutineScope>(named("appSyncScope")) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
     single<MediaRepository> {
         MediaRepositoryImpl(
             context = androidContext(),
@@ -72,11 +77,11 @@ val repositoryModule = module {
             linkDao = get(),
             activityDao = get(),
             settingDao = get(),
-            localCoversDir = get(named("coversDir")),
-            syncEngine = getOrNull(),
-            trackChapter = getOrNull(),
-            tokenStore = getOrNull(),
-            delayedTrackingStore = getOrNull()
+            syncEngine = get(),
+            trackChapter = get(),
+            tokenStore = get(),
+            syncScope = get(named("appSyncScope")),
+            delayedTrackingStore = get()
         )
     }
 }
@@ -102,6 +107,7 @@ val trackerModule = module {
             mediaItemDao = get(),
             mediaLinkDao = get(),
             tokenStore = get(),
+            syncScope = get(named("appSyncScope")),
             onSyncCompleted = {
                 app.lazydex.data.tracker.service.MediaMetadataSyncWorker.setupTask(androidContext())
             }
@@ -112,7 +118,7 @@ val trackerModule = module {
             syncEngine = get(),
             tokenStore = get(),
             delayedTrackingStore = get(),
-            mediaLinkDao = getOrNull()
+            mediaLinkDao = get()
         )
     }
 }
@@ -151,9 +157,9 @@ val storageModule = module {
 }
 
 val viewModelModule = module {
-    viewModel { DexViewModel(get(), get(), syncEngine = getOrNull(), coverCache = getOrNull()) }
-    viewModel { StatisticsViewModel(get(), getOrNull()) }
-    viewModel { BrowserViewModel(get(), get(), get()) }
+    viewModel { DexViewModel(get(), get(), syncEngine = get(), coverCache = get()) }
+    viewModel { StatisticsViewModel(get(), get()) }
+    viewModel { BrowserViewModel(get()) }
     viewModel {
         MediaDetailsViewModel(
             savedStateHandle = get(),
@@ -162,11 +168,11 @@ val viewModelModule = module {
             okHttpClient = get(),
             cacheDir = get(named("cacheDir")),
             mediaLinkDao = get(),
-            syncEngine = getOrNull(),
-            tokenStore = getOrNull(),
-            client = getOrNull(),
-            themePreferences = getOrNull(),
-            coverCache = getOrNull(),
+            syncEngine = get(),
+            tokenStore = get(),
+            client = get(),
+            themePreferences = get(),
+            coverCache = get(),
         )
     }
     viewModel {
@@ -175,9 +181,9 @@ val viewModelModule = module {
             themePreferences = get(),
             localCoversDir = get(named("coversDir")),
             cacheDir = get(named("cacheDir")),
-            tokenStore = getOrNull(),
-            syncEngine = getOrNull(),
-            client = getOrNull()
+            tokenStore = get(),
+            syncEngine = get(),
+            client = get()
         )
     }
 }

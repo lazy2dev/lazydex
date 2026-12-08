@@ -1,17 +1,21 @@
 package app.lazydex.ui.details
 
+import android.content.SharedPreferences
 import androidx.lifecycle.SavedStateHandle
+import app.lazydex.data.local.dao.MediaItemDao
 import app.lazydex.data.local.dao.MediaLinkDao
+import app.lazydex.data.local.dao.StatusCount
+import app.lazydex.data.local.dao.TypeCount
+import app.lazydex.data.local.entity.ActiveMediaItemView
+import app.lazydex.data.local.entity.MediaItemEntity
 import app.lazydex.data.local.entity.MediaLinkEntity
-import app.lazydex.data.repository.ProgressMutationRulesTest
+import app.lazydex.data.local.entity.UserDataEntity
 import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.anilist.TokenBucketLimiter
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
-import app.lazydex.data.tracker.sync.AnilistSyncEngineTest
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.MediaStats
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
@@ -54,7 +58,6 @@ class MediaDetailsViewModelTest {
             }
         }
         override fun observeCount(): Flow<Int> = flowOf(items.size)
-        override fun observeStats(): Flow<MediaStats> = flowOf(MediaStats(0, 0, 0, null, 0, 0, 0, 0, 0))
         override fun observeTypeCounts(): Flow<Map<MediaType, Int>> = flowOf(emptyMap())
         override fun observeStatusCounts(mediaType: MediaType?): Flow<Map<StatusFilter, Int>> = flowOf(emptyMap())
         override fun observeDistinctGenres(mediaType: MediaType?): Flow<List<String>> = flowOf(emptyList())
@@ -155,15 +158,71 @@ class MediaDetailsViewModelTest {
         }
     }
 
+    private class FakeSharedPreferences : SharedPreferences {
+        private val map = mutableMapOf<String, Any?>()
+        override fun getAll(): MutableMap<String, *> = map
+        override fun getString(key: String?, defValue: String?): String? = (map[key] as? String) ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            override fun putString(key: String?, value: String?) = apply { if (key != null) map[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) map[key] = values }
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) map[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) map[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) map[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) map[key] = value }
+            override fun remove(key: String?) = apply { map.remove(key) }
+            override fun clear() = apply { map.clear() }
+            override fun commit(): Boolean = true
+            override fun apply() {}
+        }
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+    }
+
+    private class NoOpMediaItemDao : MediaItemDao {
+        override fun observeAll(): Flow<List<ActiveMediaItemView>> = flowOf(emptyList())
+        override fun observeHistory(): Flow<List<ActiveMediaItemView>> = flowOf(emptyList())
+        override fun observeByType(type: String): Flow<List<ActiveMediaItemView>> = flowOf(emptyList())
+        override fun observeTypeCounts(): Flow<List<TypeCount>> = flowOf(emptyList())
+        override fun observeStatusCounts(type: String?): Flow<List<StatusCount>> = flowOf(emptyList())
+        override fun observeFiltered(type: String?, format: String?, filterType: String): Flow<List<ActiveMediaItemView>> = flowOf(emptyList())
+        override fun observeFilteredLegacy(type: String?, filterType: String): Flow<List<ActiveMediaItemView>> = flowOf(emptyList())
+        override fun observeCount(): Flow<Int> = flowOf(0)
+        override fun observeById(id: String): Flow<ActiveMediaItemView?> = flowOf(null)
+        override suspend fun getById(id: String): MediaItemEntity? = null
+        override suspend fun getActiveById(id: String): ActiveMediaItemView? = null
+        override suspend fun getAll(): List<ActiveMediaItemView> = emptyList()
+        override suspend fun getActiveByType(type: String): List<MediaItemEntity> = emptyList()
+        override suspend fun upsert(item: MediaItemEntity) {}
+        override suspend fun upsertAll(items: List<MediaItemEntity>) {}
+        override suspend fun getUserData(mediaId: String): UserDataEntity? = null
+        override suspend fun getAllUserData(): List<UserDataEntity> = emptyList()
+        override suspend fun upsertUserData(userData: UserDataEntity) {}
+        override suspend fun upsertUserDataAll(items: List<UserDataEntity>) {}
+        override suspend fun atomicIncrementProgress(id: String, delta: Double, now: Long): Int = 0
+        override suspend fun softDelete(id: String, now: Long) {}
+        override suspend fun restore(id: String, now: Long) {}
+        override suspend fun updateMetadata(id: String, description: String?, tags: String?, genres: String?): Int = 0
+        override suspend fun hardDelete(id: String) {}
+        override suspend fun deleteAll() {}
+        override suspend fun replaceAll(items: List<MediaItemEntity>) {}
+        override suspend fun replaceAllWithUserData(items: List<MediaItemEntity>, userDataList: List<UserDataEntity>) {}
+    }
+
     private class TestSyncEngine : AnilistSyncEngine(
         client = AnilistApi(
             okHttpClient = OkHttpClient(),
-            tokenStore = AnilistTokenStore(AnilistSyncEngineTest.FakeSharedPreferences()),
+            tokenStore = AnilistTokenStore(FakeSharedPreferences()),
             limiter = TokenBucketLimiter(60, 60, 15)
         ),
-        mediaItemDao = ProgressMutationRulesTest.FakeMediaItemDao(),
+        mediaItemDao = NoOpMediaItemDao(),
         mediaLinkDao = FakeMediaLinkDao(),
-        tokenStore = AnilistTokenStore(AnilistSyncEngineTest.FakeSharedPreferences())
+        tokenStore = AnilistTokenStore(FakeSharedPreferences())
     ) {
         var pushedMediaId: String? = null
         var shouldSucceed: Boolean = true
@@ -197,6 +256,7 @@ class MediaDetailsViewModelTest {
             mediaLinkDao = mediaLinkDao,
             syncEngine = syncEngine,
             tokenStore = tokenStore,
+            ioDispatcher = testDispatcher,
         )
         val factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -563,7 +623,7 @@ class MediaDetailsViewModelTest {
             )
         )
 
-        val prefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val prefs = FakeSharedPreferences()
         val tokenStore = AnilistTokenStore(prefs)
         tokenStore.accessToken = "mock_token"
 
@@ -1278,7 +1338,7 @@ class MediaDetailsViewModelTest {
         )
         repo.items.add(existing)
 
-        val prefs = AnilistSyncEngineTest.FakeSharedPreferences()
+        val prefs = FakeSharedPreferences()
         val tokenStore = AnilistTokenStore(prefs).apply {
             accessToken = "mock_token"
             autoUpdateAfterReading = true

@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -169,6 +170,7 @@ class MediaDetailsViewModel(
     private val client: AnilistApi? = null,
     private val themePreferences: ThemePreferences? = null,
     private val coverCache: CoverCache? = null,
+    private val ioDispatcher: CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
 ) : ViewModel() {
 
     private val itemId: String? = savedStateHandle["itemId"]
@@ -374,7 +376,7 @@ class MediaDetailsViewModel(
         val client = client ?: return
         val linkDao = mediaLinkDao ?: return
         val rId = remoteId?.toIntOrNull() ?: return
-        metadataFetchJob = viewModelScope.launch(Dispatchers.IO) {
+        metadataFetchJob = viewModelScope.launch(ioDispatcher) {
             try {
                 val aniMedia = client.getMediaDetails(
                     id = rId,
@@ -442,7 +444,7 @@ class MediaDetailsViewModel(
         if (sourceKey.isBlank() || sourceKey == lastExtractedSource) return
         lastExtractedSource = sourceKey
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             val color = if (trimmedPath.isNotBlank()) {
                 val localColor = app.lazydex.ui.theme.CoverColorExtractor.extractSeedColor(trimmedPath)
                 if (localColor != null) {
@@ -1001,7 +1003,7 @@ class MediaDetailsViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSearchingTracker = true)
             try {
-                val results = withContext(Dispatchers.IO) {
+                val results = withContext(ioDispatcher) {
                     anilistClient.searchMedia(cleanQuery, mediaType, perPage = 8)
                 }
                 _uiState.value = _uiState.value.copy(trackerSearchResults = results, isSearchingTracker = false)
@@ -1061,7 +1063,7 @@ class MediaDetailsViewModel(
         viewModelScope.launch {
             try {
                 val anilistType = if (mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE) "ANIME" else "MANGA"
-                val results = withContext(Dispatchers.IO) {
+                val results = withContext(ioDispatcher) {
                     anilistClient.searchMedia(title.trim(), anilistType, perPage = 1)
                 }
                 val match = results.firstOrNull() ?: return@launch
@@ -1182,7 +1184,7 @@ class MediaDetailsViewModel(
         _uiState.value = _uiState.value.copy(showDeleteConfirm = show)
     }
 
-    private suspend fun downloadImageToTemp(url: String): File? = withContext(Dispatchers.IO) {
+    private suspend fun downloadImageToTemp(url: String): File? = withContext(ioDispatcher) {
         try {
             val request = Request.Builder().url(url).build()
             okHttpClient.newCall(request).execute().use { response ->

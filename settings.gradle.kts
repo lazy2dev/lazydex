@@ -30,4 +30,4 @@ plugins {
 }
 
 rootProject.name = "LazyDex"
-include(":app")
+include(":core:common", ":domain", ":data", ":app")

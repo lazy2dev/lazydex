@@ -7,7 +7,6 @@ import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.MediaStats
 import app.lazydex.domain.model.SortDirection
 import app.lazydex.domain.model.SortField
 import app.lazydex.domain.model.StatusFilter
@@ -75,7 +74,6 @@ class DexViewModelTest {
         override fun observeFiltered(mediaType: MediaType?, statusFilter: StatusFilter): Flow<List<MediaItem>> = itemsFlow
         override fun observeById(id: String): Flow<MediaItem?> = flowOf(itemsFlow.value.find { it.id == id })
         override fun observeCount(): Flow<Int> = flowOf(itemsFlow.value.size)
-        override fun observeStats(): Flow<MediaStats> = flowOf(MediaStats(0, 0, 0, null, 0, 0, 0, 0, 0))
         override fun observeTypeCounts(): Flow<Map<MediaType, Int>> = itemsFlow.map { list ->
             list.groupBy { it.mediaType }.mapValues { it.value.size }
         }

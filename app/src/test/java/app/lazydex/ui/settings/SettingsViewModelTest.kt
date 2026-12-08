@@ -13,7 +13,6 @@ import app.lazydex.data.local.ThemePreferences
 import app.lazydex.data.local.ThemePreset
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.MediaStats
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +57,6 @@ class SettingsViewModelTest {
         override fun observeFiltered(mediaType: MediaType?, statusFilter: StatusFilter): Flow<List<MediaItem>> = flowOf(items)
         override fun observeById(id: String): Flow<MediaItem?> = flowOf(items.find { it.id == id })
         override fun observeCount(): Flow<Int> = flowOf(items.size)
-        override fun observeStats(): Flow<MediaStats> = flowOf(MediaStats(0, 0, 0, null, 0, 0, 0, 0, 0))
         override fun observeTypeCounts(): Flow<Map<MediaType, Int>> = flowOf(emptyMap())
         override fun observeStatusCounts(mediaType: MediaType?): Flow<Map<StatusFilter, Int>> = flowOf(emptyMap())
         override fun observeDistinctGenres(mediaType: MediaType?): Flow<List<String>> = flowOf(emptyList())
@@ -171,7 +169,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testThemePresetPersistenceAndUpdates() = runTest {
+    fun testThemePresetPersistenceAndUpdates() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val viewModel = SettingsViewModel(repo, prefs, tempCoversDir, tempCacheDir, testDispatcher)
@@ -201,7 +199,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testStorageMetricsAndCacheCleaning() = runTest {
+    fun testStorageMetricsAndCacheCleaning() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
 
@@ -232,7 +230,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testOrphanCoverCleaningLeavesActiveCoversIntact() = runTest {
+    fun testOrphanCoverCleaningLeavesActiveCoversIntact() = runTest(testDispatcher) {
         val activeFile1 = File(tempCoversDir, "item-1").apply { writeText("Cover 1 Data") }
         val activeFile2 = File(tempCoversDir, "item-2.jpg").apply { writeText("Cover 2 Data") }
         // item-3 has cover file named item-3.png matching ID by nameWithoutExtension even if coverImagePath is blank
@@ -325,7 +323,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testCleanOrphanCoversWithNoOrphans() = runTest {
+    fun testCleanOrphanCoversWithNoOrphans() = runTest(testDispatcher) {
         val activeFile = File(tempCoversDir, "item-1").apply { writeText("Cover") }
         val activeItems = listOf(
             MediaItem(
@@ -356,7 +354,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testClearTemporaryCacheEmptyDir() = runTest {
+    fun testClearTemporaryCacheEmptyDir() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val viewModel = SettingsViewModel(repo, prefs, tempCoversDir, tempCacheDir, testDispatcher)
@@ -373,7 +371,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testTrackingInitialStateAndLogout() = runTest {
+    fun testTrackingInitialStateAndLogout() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val fakePrefs = FakeTrackingSharedPreferences()
@@ -408,7 +406,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testTrackingBackgroundSyncAndAdultFilter() = runTest {
+    fun testTrackingBackgroundSyncAndAdultFilter() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val fakePrefs = FakeTrackingSharedPreferences()
@@ -449,7 +447,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testTrackingPreferencesOption2() = runTest {
+    fun testTrackingPreferencesOption2() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val fakePrefs = FakeTrackingSharedPreferences()
@@ -495,7 +493,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testSyncAniListForwardsProgressAndMessage() = runTest {
+    fun testSyncAniListForwardsProgressAndMessage() = runTest(testDispatcher) {
         val repo = FakeRepository()
         val prefs = FakeThemePreferences()
         val fakePrefs = FakeTrackingSharedPreferences()
@@ -536,7 +534,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testRestoreBackupMergeUsesUpsertAllAndPreservesExistingItems() = runTest {
+    fun testRestoreBackupMergeUsesUpsertAllAndPreservesExistingItems() = runTest(testDispatcher) {
         val existingCover = File(tempCoversDir, "local-1").apply { writeText("Local Cover") }
         val localItem = MediaItem(
             id = "local-1",
@@ -591,7 +589,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun testExecuteOverwriteUsesReplaceAll() = runTest {
+    fun testExecuteOverwriteUsesReplaceAll() = runTest(testDispatcher) {
         val localItem = MediaItem(
             id = "local-1",
             type = "NOVEL",
@@ -637,12 +635,14 @@ class SettingsViewModelTest {
         val progressFlow = MutableStateFlow(SyncProgress())
         var launchSyncCalled = false
 
+        override val providerId: String = "anilist"
         override val syncProgress: StateFlow<SyncProgress> = progressFlow.asStateFlow()
         override fun launchSync(): Job {
             launchSyncCalled = true
             return Job().apply { complete() }
         }
         override fun cancelSync() {}
+        override suspend fun pushDirtyItem(mediaId: String): Boolean = true
     }
 
     private class FakeTrackingSharedPreferences : SharedPreferences {

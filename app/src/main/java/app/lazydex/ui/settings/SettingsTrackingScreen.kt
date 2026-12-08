@@ -287,10 +287,10 @@ private fun AniListImportCard(
     isImporting: Boolean,
     syncCurrent: Int,
     syncTotal: Int,
-    syncMessage: String? = null,
     errorMessage: String?,
     onImportNow: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncMessage: String? = null
 ) {
     OutlinedCard(
         modifier = modifier

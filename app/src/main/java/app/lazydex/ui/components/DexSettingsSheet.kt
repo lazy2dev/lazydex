@@ -103,9 +103,9 @@ fun DexSettingsSheet(
     showScoreBadge: Boolean = true,
     onToggleScoreBadge: (Boolean) -> Unit = {},
     showItemCount: Boolean = false,
-    onToggleShowItemCount: (Boolean) -> Unit = {},
     onClearAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleShowItemCount: (Boolean) -> Unit = {},
 ) {
     val tabs = remember { listOf("Filter", "Sort", "Display") }
     val pagerState = rememberPagerState { tabs.size }

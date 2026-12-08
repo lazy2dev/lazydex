@@ -30,28 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-fun formatRelativeTime(millis: Long): String {
-    if (millis <= 0) return "Never"
-    val now = System.currentTimeMillis()
-    val diff = (now - millis).coerceAtLeast(0L)
-    val minutes = diff / (1000 * 60)
-    val hours = minutes / 60
-    val days = hours / 24
-    val weeks = days / 7
-    val months = days / 30
-
-    return when {
-        minutes < 1 -> "Just now"
-        minutes < 60 -> "${minutes}m ago"
-        hours < 24 -> "${hours}h ago"
-        days == 1L -> "Yesterday"
-        days < 7 -> "${days}d ago"
-        weeks < 5 -> "${weeks}w ago"
-        months < 12 -> "${months}mo ago"
-        else -> "${days / 365}y ago"
-    }
-}
+import app.lazydex.util.formatRelativeTime
 
 @Composable
 fun MediaActionRow(
@@ -74,7 +53,7 @@ fun MediaActionRow(
             onClick = onLibraryClick,
         )
         MediaActionButton(
-            title = formatRelativeTime(lastUpdatedMillis),
+            title = formatRelativeTime(lastUpdatedMillis) ?: "Never",
             icon = Icons.Default.HourglassEmpty,
             color = MaterialTheme.colorScheme.primary,
             onClick = onUpdatedClick,

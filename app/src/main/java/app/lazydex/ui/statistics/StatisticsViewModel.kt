@@ -7,11 +7,11 @@ import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.MediaStats
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.repository.MediaRepository
 import app.lazydex.ui.components.color
+import app.lazydex.util.combine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,14 +59,6 @@ class StatisticsViewModel(
         themePreferences?.displayPreferences?.map { it.blurAdultCovers }?.distinctUntilChanged()
             ?: flowOf(false)
 
-    // Retained for backward compatibility
-    val statsState: StateFlow<MediaStats?> = repository.observeStats()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = null
-        )
-
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<StatisticsUiState> = _dateRangeSelection.flatMapLatest { selection ->
         val resolvedRange = StatisticsCalculator.resolveDateRange(
@@ -84,18 +76,7 @@ class StatisticsViewModel(
             _selectedType,
             blurAdultCoversFlow,
             repository.observeTopLevelTypes()
-        ) { args: Array<Any?> ->
-            @Suppress("UNCHECKED_CAST")
-            val allItems = args[0] as List<MediaItem>
-            @Suppress("UNCHECKED_CAST")
-            val typeCountsMap = args[1] as Map<MediaType, Int>
-            @Suppress("UNCHECKED_CAST")
-            val activityPoints = args[2] as List<ActivityDatePoint>
-            val selectedType = args[3] as MediaType?
-            val blurAdultCovers = args[4] as Boolean
-            @Suppress("UNCHECKED_CAST")
-            val topLevelTypes = args[5] as List<TypeConfig>
-
+        ) { allItems, typeCountsMap, activityPoints, selectedType, blurAdultCovers, topLevelTypes ->
             computeUiState(
                 allItems = allItems,
                 typeCountsMap = typeCountsMap,
@@ -168,7 +149,8 @@ class StatisticsViewModel(
         val activeTotal = activeItems.size
 
         val completedCount = activeItems.count { it.userStatus == UserStatus.COMPLETED }
-        val inProgressCount = activeItems.count { it.userStatus == UserStatus.CURRENT || it.userStatus == UserStatus.REPEATING }
+        val inProgressCount = activeItems.count { it.userStatus == UserStatus.CURRENT }
+        val rereadingCount = activeItems.count { it.userStatus == UserStatus.REPEATING }
         val planToCount = activeItems.count { it.userStatus == UserStatus.PLANNING }
         val onHoldCount = activeItems.count { it.userStatus == UserStatus.PAUSED }
         val droppedCount = activeItems.count { it.userStatus == UserStatus.DROPPED }
@@ -196,6 +178,7 @@ class StatisticsViewModel(
             completedCount = completedCount,
             onHoldCount = onHoldCount,
             droppedCount = droppedCount,
+            rereadingCount = rereadingCount,
             meanRating = meanRating,
             ratedCount = ratedCount,
             unratedCount = unratedCount
@@ -267,6 +250,7 @@ class StatisticsViewModel(
         completedCount: Int,
         onHoldCount: Int,
         droppedCount: Int,
+        rereadingCount: Int,
         meanRating: Double?,
         ratedCount: Int,
         unratedCount: Int
@@ -318,7 +302,7 @@ class StatisticsViewModel(
             completedCount = completedCount,
             onHoldCount = onHoldCount,
             droppedCount = droppedCount,
-            rereadingCount = 0,
+            rereadingCount = rereadingCount,
             rereadingLabel = rereadingLabel,
             meanRating = meanRating,
             ratedCount = ratedCount,
