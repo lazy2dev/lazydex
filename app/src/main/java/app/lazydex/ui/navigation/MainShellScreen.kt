@@ -186,7 +186,7 @@ fun MainShellScreen(
         bottomBar = {
             AnimatedVisibility(
                 visible = !dexUiState.isSelectionMode || currentTab != ShellTab.DEX,
-                enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)),
+                enter = expandVertically(animationSpec = tween(200, delayMillis = 200, easing = FastOutSlowInEasing)),
                 exit = shrinkVertically(animationSpec = tween(200, easing = FastOutSlowInEasing))
             ) {
                 KomikkuNavigationBar {
