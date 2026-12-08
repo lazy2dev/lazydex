@@ -535,7 +535,7 @@ fun MediaDetailsScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             if (state.isLoading) {
-                MediaDetailsSkeleton(modifier = Modifier.padding(innerPadding))
+                MediaDetailsSkeleton(topPadding = innerPadding.calculateTopPadding())
             } else {
                 val activeMediaType = if (isEditing) draftMediaType else state.mediaType
                 val activeFormatId = if (isEditing) draftFormatId else state.formatId

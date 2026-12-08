@@ -12,17 +12,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.MoreVert
@@ -49,7 +51,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,9 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +112,8 @@ fun MediaTrackerSyncDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -325,9 +325,7 @@ fun MediaTrackerSyncDialog(
                                         Surface(
                                             color = MaterialTheme.colorScheme.surface,
                                             shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onLinkMediaId(result.id.toLong()) },
+                                            modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(8.dp),
@@ -353,10 +351,11 @@ fun MediaTrackerSyncDialog(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
+                                                    val unitLabel = if (anilistType == "anime") "eps" else "ch"
                                                     val meta = listOfNotNull(
                                                         result.format,
                                                         result.startDate?.year?.toString(),
-                                                        (result.chapters ?: result.episodes)?.let { "$it eps/ch" }
+                                                        (result.chapters ?: result.episodes)?.let { "$it $unitLabel" }
                                                     ).joinToString(" • ")
                                                     if (meta.isNotBlank()) {
                                                         Text(
@@ -418,50 +417,39 @@ fun MediaTrackerSyncDialog(
                 }
 
                 else -> {
-                    // Linked State: Komikku 1:1 Tracking Matrix
+                    // Linked State: Compact Sync Summary
+                    val snapshotSummary = buildString {
+                        append(userStatus.displayName)
+                        append(" • ")
+                        append("$currentProgress / ${totalItems.ifBlank { "—" }}")
+                        if (rating != null) {
+                            append(" • $rating ★")
+                        }
+                    }
+
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column {
-                            // Row 1: Status, Progress, Score
-                            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                                MatrixCell(
-                                    label = "STATUS",
-                                    value = userStatus.displayName,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                VerticalDivider()
-                                MatrixCell(
-                                    label = "PROGRESS",
-                                    value = "$currentProgress / ${totalItems.ifBlank { "—" }}",
-                                    modifier = Modifier.weight(1f),
-                                )
-                                VerticalDivider()
-                                MatrixCell(
-                                    label = "SCORE",
-                                    value = if (rating != null) "$rating ★" else "—",
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-
-                            HorizontalDivider()
-
-                            // Row 2: Started, Finished
-                            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                                MatrixCell(
-                                    label = "STARTED",
-                                    value = if (startDate != null) formatSyncDate(startDate) else "—",
-                                    modifier = Modifier.weight(1f),
-                                )
-                                VerticalDivider()
-                                MatrixCell(
-                                    label = "FINISHED",
-                                    value = if (endDate != null) formatSyncDate(endDate) else "—",
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "LOCAL SNAPSHOT TO SYNC",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = snapshotSummary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 
@@ -508,43 +496,5 @@ fun MediaTrackerSyncDialog(
             }
         }
     }
-}
-
-@Composable
-private fun MatrixCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .padding(vertical = 12.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-private fun formatSyncDate(millis: Long): String {
-    return SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(millis))
 }
 

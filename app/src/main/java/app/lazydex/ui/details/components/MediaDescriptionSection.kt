@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -47,6 +52,8 @@ fun MediaDescriptionSection(
     isEditing: Boolean = false,
     onDescriptionChange: (String) -> Unit = {},
 ) {
+    var hasOverflow by remember(description, isEditing) { mutableStateOf(false) }
+
     Column(modifier = modifier.animateContentSize()) {
         if (isEditing) {
             val underlineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
@@ -54,6 +61,11 @@ fun MediaDescriptionSection(
                 value = description,
                 onValueChange = onDescriptionChange,
                 maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                onTextLayout = { result ->
+                    if (!isExpanded) {
+                        hasOverflow = result.hasVisualOverflow || result.lineCount > 3
+                    }
+                },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = MaterialTheme.colorScheme.onSurface
                 ),
@@ -84,33 +96,41 @@ fun MediaDescriptionSection(
                 text = descText,
                 maxLines = if (isExpanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!isExpanded) {
+                        hasOverflow = result.hasVisualOverflow
+                    }
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (description.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .padding(horizontal = 16.dp)
-                    .clickable { onToggleExpand() }
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onToggleExpand() }
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (isExpanded) "Collapse" else "Expand",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(20.dp)
+                    .then(if (hasOverflow || isExpanded || genres.isNotEmpty() || tags.isNotEmpty()) Modifier.clickable { onToggleExpand() } else Modifier)
             )
         }
 
         val hasGenres = genres.isNotEmpty()
         val hasTags = tags.isNotEmpty()
+
+        if (isExpanded || hasOverflow || hasGenres || hasTags) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable { onToggleExpand() }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
 
         if (hasGenres || hasTags) {
             Box(

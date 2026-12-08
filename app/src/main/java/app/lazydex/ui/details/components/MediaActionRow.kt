@@ -57,7 +57,7 @@ fun MediaActionRow(
         MediaActionButton(
             title = formatRelativeTime(lastUpdatedMillis) ?: "Never",
             icon = Icons.Default.HourglassEmpty,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             onClick = onUpdatedClick,
         )
         MediaActionButton(

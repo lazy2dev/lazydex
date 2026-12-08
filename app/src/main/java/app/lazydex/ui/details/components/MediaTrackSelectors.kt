@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -406,11 +407,14 @@ fun TrackProgressSelector(
                             value = textValue,
                             onValueChange = { input ->
                                 val filtered = input.filter { it.isDigit() }
-                                textValue = filtered
                                 val parsed = filtered.toIntOrNull()
                                 if (parsed != null) {
                                     val max = parsedTotal ?: Int.MAX_VALUE
-                                    progress = parsed.coerceIn(0, max)
+                                    val clamped = parsed.coerceIn(0, max)
+                                    progress = clamped
+                                    textValue = clamped.toString()
+                                } else {
+                                    textValue = filtered
                                 }
                             },
                             label = { Text("Progress", maxLines = 1) },
@@ -501,11 +505,18 @@ fun TrackProgressSelector(
                             value = volumeTextValue,
                             onValueChange = { input ->
                                 val filtered = input.filter { it.isDigit() || it == '.' }
-                                volumeTextValue = filtered
                                 val parsed = filtered.toDoubleOrNull()
                                 if (parsed != null) {
                                     val max = parsedTotalVol ?: Double.MAX_VALUE
-                                    volume = parsed.coerceIn(0.0, max)
+                                    val clamped = parsed.coerceIn(0.0, max)
+                                    volume = clamped
+                                    volumeTextValue = if (parsed > max) {
+                                        if (clamped % 1.0 == 0.0) clamped.toInt().toString() else clamped.toString()
+                                    } else {
+                                        filtered
+                                    }
+                                } else {
+                                    volumeTextValue = filtered
                                 }
                             },
                             label = { Text(unitName, maxLines = 1) },
@@ -651,13 +662,19 @@ fun TrackScoreSelector(
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                             shape = RoundedCornerShape(8.dp),
                         ) {
-                            Text(
-                                text = "$star ★",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "$star ★",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }

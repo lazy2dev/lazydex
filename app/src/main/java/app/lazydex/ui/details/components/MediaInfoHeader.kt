@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -103,10 +102,7 @@ fun MediaInfoHeader(
     val errorUnderlineColor = MaterialTheme.colorScheme.error
 
     Box(modifier = modifier) {
-        val backdropGradientColors = listOf(
-            Color.Transparent,
-            MaterialTheme.colorScheme.background,
-        )
+        val bg = MaterialTheme.colorScheme.background
         val backdropPath = coverImagePath.trim()
         val backdropUrl = bannerUrl?.takeIf { it.isNotBlank() } ?: coverImageUrl?.takeIf { it.isNotBlank() }
 
@@ -119,18 +115,20 @@ fun MediaInfoHeader(
                 isBackdrop = true,
                 modifier = Modifier
                     .matchParentSize()
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = backdropGradientColors,
-                                startY = size.height / 2,
-                            ),
+                    .blur(12.dp)
+                    .alpha(0.28f),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to bg.copy(alpha = 0.6f),
+                            0.35f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1.0f to bg,
                         )
-                    }
-                    .background(MaterialTheme.colorScheme.surfaceTint.copy(alpha = 0.4f))
-                    .blur(8.dp)
-                    .alpha(0.25f),
+                    )
             )
         }
 

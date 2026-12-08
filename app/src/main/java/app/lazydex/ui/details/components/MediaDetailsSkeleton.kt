@@ -26,11 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun MediaDetailsSkeleton(
     modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
 ) {
     val transition = rememberInfiniteTransition(label = "SkeletonPulse")
     val alpha by transition.animateFloat(
@@ -44,11 +46,12 @@ fun MediaDetailsSkeleton(
     )
 
     val placeholderColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+    val cardPlaceholderColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(start = 16.dp, top = topPadding + 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // Hero Header Placeholder
@@ -145,7 +148,7 @@ fun MediaDetailsSkeleton(
                 .fillMaxWidth()
                 .height(120.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(placeholderColor),
+                .background(cardPlaceholderColor),
         )
 
         // Notes Box Placeholder
@@ -154,7 +157,7 @@ fun MediaDetailsSkeleton(
                 .fillMaxWidth()
                 .height(80.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(placeholderColor),
+                .background(cardPlaceholderColor),
         )
     }
 }
