@@ -564,10 +564,7 @@ fun MediaDetailsScreen(
                         modifier = Modifier.onGloballyPositioned { headerHeightPx = it.size.height },
                         title = if (isEditing) draftTitle else state.title,
                         author = if (isEditing) draftAuthor else state.author,
-                        mediaType = activeMediaType,
-                        formatName = resolvedFormatName,
                         sourceUrl = if (isEditing) draftSourceUrl else state.sourceUrl,
-                        totalItems = if (isEditing) draftTotalItems.toIntOrNull() else state.parsedTotal,
                         coverImagePath = state.coverImagePath,
                         coverImageUrl = state.coverImageUrl,
                         bannerUrl = state.bannerImage,
@@ -578,10 +575,11 @@ fun MediaDetailsScreen(
                         isEditing = isEditing,
                         onTitleChange = { draftTitle = it },
                         onAuthorChange = { draftAuthor = it },
-                        onTotalItemsChange = { draftTotalItems = it },
                         isAdult = if (isEditing) draftIsAdult else state.isAdult,
                         averageScore = if (isEditing) draftAverageScore.toIntOrNull() else state.averageScore,
                         onAverageScoreChange = { draftAverageScore = it },
+                        titleError = isEditing && titleBlank,
+                        avgScoreError = isEditing && avgScoreInvalid,
                     )
 
                     // 2. Action Row (Type/Format, Updated X, Sync, Edit)

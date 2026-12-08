@@ -44,7 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -61,8 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.R
-import app.lazydex.domain.model.MediaType
-import app.lazydex.ui.components.icon
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -73,10 +73,7 @@ import java.io.File
 fun MediaInfoHeader(
     title: String,
     author: String,
-    mediaType: MediaType,
-    formatName: String?,
     sourceUrl: String? = null,
-    totalItems: Int? = null,
     coverImagePath: String,
     coverImageUrl: String?,
     bannerUrl: String?,
@@ -88,20 +85,22 @@ fun MediaInfoHeader(
     isEditing: Boolean = false,
     onTitleChange: (String) -> Unit = {},
     onAuthorChange: (String) -> Unit = {},
-    onTotalItemsChange: (String) -> Unit = {},
     isAdult: Boolean = false,
     averageScore: Int? = null,
     onAverageScoreChange: (String) -> Unit = {},
+    titleError: Boolean = false,
+    avgScoreError: Boolean = false,
 ) {
-    var draftTotalInput by remember(totalItems) { mutableStateOf(totalItems?.toString() ?: "") }
     var draftAverageScoreInput by remember(averageScore) { mutableStateOf(averageScore?.toString() ?: "") }
 
     LaunchedEffect(isEditing) {
         if (!isEditing) {
-            draftTotalInput = totalItems?.toString() ?: ""
             draftAverageScoreInput = averageScore?.toString() ?: ""
         }
     }
+
+    val underlineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val errorUnderlineColor = MaterialTheme.colorScheme.error
 
     Box(modifier = modifier) {
         val backdropGradientColors = listOf(
@@ -195,13 +194,20 @@ fun MediaInfoHeader(
                         BasicTextField(
                             value = title,
                             onValueChange = onTitleChange,
+                            maxLines = 3,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawBehind {
+                                    val stroke = 1.dp.toPx()
+                                    val color = if (titleError) errorUnderlineColor else underlineColor
+                                    drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke)
+                                },
                             decorationBox = { innerTextField ->
                                 if (title.isBlank()) {
                                     Text(
@@ -245,7 +251,12 @@ fun MediaInfoHeader(
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .drawBehind {
+                                        val stroke = 1.dp.toPx()
+                                        drawLine(underlineColor, Offset(0f, size.height), Offset(size.width, size.height), stroke)
+                                    },
                                 decorationBox = { innerTextField ->
                                     if (author.isBlank()) {
                                         Text(
@@ -280,211 +291,123 @@ fun MediaInfoHeader(
                         }
                     }
 
-                    // Format Display (display-only; edited via Action Row Classification selector)
-                    val formatDisplayText = when {
-                        !formatName.isNullOrBlank() &&
-                            !formatName.equals(mediaType.displayName, ignoreCase = true) &&
-                            !formatName.startsWith("typ_", ignoreCase = true) -> formatName
-                        else -> mediaType.displayName
-                    }
-
-                    val unitName = when (mediaType) {
-                        MediaType.NOVEL, MediaType.MANGA -> "Chapters"
-                        MediaType.ANIME, MediaType.TV -> "Episodes"
-                        MediaType.GAME -> "Hours"
-                        MediaType.MOVIE -> "Parts"
-                    }
-
                     val sourceHost = sourceUrl?.takeIf { it.isNotBlank() }?.let { parseSourceHost(it) }
 
-                    // Metadata Row: Format, Source Host, Total Items, 18+ Badge
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        // Format label (display-only)
-                        Row(
-                            modifier = Modifier.alpha(0.78f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    // Metadata Row: Source Host, Average Score, 18+ Badge
+                    if (sourceHost != null || averageScore != null || isAdult || isEditing) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
-                                imageVector = mediaType.icon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = formatDisplayText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Source Host (if present)
-                        if (sourceHost != null) {
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                            Text(
-                                text = sourceHost,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Total Units (editable inline, zero box)
-                        if (isEditing) {
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                BasicTextField(
-                                    value = draftTotalInput,
-                                    onValueChange = { input ->
-                                        val digits = input.filter { it.isDigit() }
-                                        draftTotalInput = digits
-                                        onTotalItemsChange(digits)
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = if (draftTotalInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                    decorationBox = { innerTextField ->
-                                        if (draftTotalInput.isBlank()) {
-                                            Text(
-                                                text = "—",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                )
+                            // Source Host (if present)
+                            if (sourceHost != null) {
                                 Text(
-                                    text = " $unitName",
+                                    text = sourceHost,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        } else if (totalItems != null && totalItems > 0) {
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                            Text(
-                                text = "$totalItems $unitName",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
 
-                        // Average Score / Community Rating
-                        if (isEditing) {
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "★",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                                BasicTextField(
-                                    value = draftAverageScoreInput,
-                                    onValueChange = { input ->
-                                        val digits = input.filter { it.isDigit() }.take(3)
-                                        draftAverageScoreInput = digits
-                                        onAverageScoreChange(digits)
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = if (draftAverageScoreInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                    decorationBox = { innerTextField ->
-                                        if (draftAverageScoreInput.isBlank()) {
-                                            Text(
-                                                text = "—",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                            // Average Score / Community Rating
+                            if (isEditing) {
+                                if (sourceHost != null) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "★",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                    BasicTextField(
+                                        value = draftAverageScoreInput,
+                                        onValueChange = { input ->
+                                            val digits = input.filter { it.isDigit() }.take(3)
+                                            draftAverageScoreInput = digits
+                                            onAverageScoreChange(digits)
+                                        },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                            color = if (avgScoreError) MaterialTheme.colorScheme.error else if (draftAverageScoreInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                                        modifier = Modifier.drawBehind {
+                                            val stroke = 1.dp.toPx()
+                                            val color = if (avgScoreError) errorUnderlineColor else underlineColor
+                                            drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke)
+                                        },
+                                        decorationBox = { innerTextField ->
+                                            if (draftAverageScoreInput.isBlank()) {
+                                                Text(
+                                                    text = "—",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            innerTextField()
                                         }
-                                        innerTextField()
-                                    }
-                                )
-                                Text(
-                                    text = "%",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                )
+                                    )
+                                    Text(
+                                        text = "%",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                    )
+                                }
+                            } else if (averageScore != null) {
+                                if (sourceHost != null) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "★",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                    Text(
+                                        text = "$averageScore%",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                        } else if (averageScore != null) {
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "★",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                                Text(
-                                    text = "$averageScore%",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
 
-                        // 18+ Adult Badge (display-only; toggled via Classification selector or overflow menu)
-                        if (isAdult) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFEF5350).copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, Color(0xFFEF5350)),
-                            ) {
-                                Text(
-                                    text = "18+",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEF5350),
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
+                            // 18+ Adult Badge (display-only; toggled via Classification selector)
+                            if (isAdult) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFFEF5350).copy(alpha = 0.15f),
+                                    border = BorderStroke(1.dp, Color(0xFFEF5350)),
+                                ) {
+                                    Text(
+                                        text = "18+",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFEF5350),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
                             }
                         }
                     }
