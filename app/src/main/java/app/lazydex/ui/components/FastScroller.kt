@@ -288,9 +288,15 @@ fun VerticalGridFastScroller(
         val scrollerConstraints = constraints.copy(minWidth = 0, minHeight = 0)
         val scrollerPlaceable = subcompose("scroller") {
             val layoutInfo = state.layoutInfo
-            if (layoutInfo.visibleItemsInfo.isEmpty() || layoutInfo.totalItemsCount == 0) return@subcompose
+            if (
+                layoutInfo.visibleItemsInfo.isEmpty() ||
+                layoutInfo.totalItemsCount == 0 ||
+                layoutInfo.visibleItemsInfo.size >= layoutInfo.totalItemsCount
+            ) {
+                return@subcompose
+            }
 
-            val columnCount = slotSizesSums(constraints).size
+            val columnCount = slotSizesSums(constraints).size.coerceAtLeast(1)
             val thumbTopPadding = with(LocalDensity.current) { topContentPadding.toPx() }
             var thumbOffsetY by remember(thumbTopPadding) { mutableFloatStateOf(thumbTopPadding) }
 
@@ -318,17 +324,21 @@ fun VerticalGridFastScroller(
 
             // When thumb dragged
             LaunchedEffect(thumbOffsetY) {
-                if (layoutInfo.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
-                val scrollRange = computeGridScrollRange(state, columnCount)
-                val proportion = (thumbOffsetY - thumbTopPadding) / trackHeightPx
-                val targetOffset = (proportion * scrollRange).roundToInt()
+                if (layoutInfo.totalItemsCount == 0 || !isThumbDragged || trackHeightPx <= 0f) return@LaunchedEffect
                 val visibleItems = state.layoutInfo.visibleItemsInfo
-                val avgItemHeight = if (visibleItems.isNotEmpty()) {
-                    visibleItems.map { it.size.height }.average().toFloat()
-                } else 1f
-                val targetRow = (targetOffset / avgItemHeight).toInt()
-                val targetIndex = (targetRow * columnCount).coerceIn(0, layoutInfo.totalItemsCount - 1)
-                state.scrollToItem(index = targetIndex, scrollOffset = 0)
+                val startChild = visibleItems.firstOrNull() ?: return@LaunchedEffect
+                val endChild = visibleItems.lastOrNull() ?: return@LaunchedEffect
+                val laidOutArea = (endChild.offset.y + endChild.size.height) - startChild.offset.y
+                val laidOutRows = 1 + abs(endChild.index - startChild.index) / columnCount
+                val avgSizePerRow = (laidOutArea.toFloat() / laidOutRows.coerceAtLeast(1)).coerceAtLeast(1f)
+
+                val scrollRange = computeGridScrollRange(state, columnCount)
+                val proportion = ((thumbOffsetY - thumbTopPadding) / trackHeightPx).coerceIn(0f, 1f)
+                val scrollAmt = proportion * (scrollRange.toFloat() - heightPx).coerceAtLeast(1f)
+                val rowNumber = (scrollAmt / avgSizePerRow).toInt()
+                val rowOffset = scrollAmt - rowNumber * avgSizePerRow
+                val targetIndex = (columnCount * rowNumber).coerceIn(0, layoutInfo.totalItemsCount - 1)
+                state.scrollToItem(index = targetIndex, scrollOffset = rowOffset.roundToInt())
                 scrolled.tryEmit(Unit)
             }
 
@@ -338,7 +348,7 @@ fun VerticalGridFastScroller(
                     if (isThumbDragged) return@collectLatest
                     val scrollOffset = computeGridScrollOffset(state, columnCount)
                     val scrollRange = computeGridScrollRange(state, columnCount)
-                    val proportion = if (scrollRange > 0) scrollOffset.toFloat() / scrollRange else 0f
+                    val proportion = computeGridScrollProportion(scrollOffset, scrollRange, heightPx)
                     thumbOffsetY = (thumbTopPadding + trackHeightPx * proportion)
                         .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
                 }
@@ -399,6 +409,15 @@ fun VerticalGridFastScroller(
             }
         }
     }
+}
+
+internal fun computeGridScrollProportion(
+    scrollOffset: Int,
+    scrollRange: Int,
+    viewportHeightPx: Float,
+): Float {
+    val extraScrollRange = (scrollRange.toFloat() - viewportHeightPx).coerceAtLeast(1f)
+    return (scrollOffset.toFloat() / extraScrollRange).coerceIn(0f, 1f)
 }
 
 private fun computeGridScrollOffset(state: LazyGridState, columnCount: Int): Int {
