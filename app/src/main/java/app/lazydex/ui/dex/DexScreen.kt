@@ -175,6 +175,17 @@ fun DexScreen(
         "${uiState.selectedStatus.displayName} $count"
     }
 
+    val activeTab = tabs.getOrNull(pagerState.currentPage)
+    val activeTabItemsCount = activeTab?.let { itemsByTabId[it.id]?.size } ?: 0
+    val isCurrentTabEmpty = activeTabItemsCount == 0
+    val isDefaultFilter = uiState.selectedStatus == StatusFilter.ALL
+
+    val shouldShowQuickFilter = !uiState.isSelectionMode &&
+        uiState.totalCount > 0 &&
+        tabs.isNotEmpty() &&
+        (!isCurrentTabEmpty || !isDefaultFilter)
+    val fabBottomClearance = if (shouldShowQuickFilter) 80.dp else 0.dp
+
     Scaffold(
         topBar = {
             if (uiState.isSelectionMode) {
@@ -314,16 +325,6 @@ fun DexScreen(
             }
         },
         floatingActionButton = {
-            val activeTab = tabs.getOrNull(pagerState.currentPage)
-            val activeTabItemsCount = activeTab?.let { itemsByTabId[it.id]?.size } ?: 0
-            val isCurrentTabEmpty = activeTabItemsCount == 0
-            val isDefaultFilter = uiState.selectedStatus == StatusFilter.ALL
-
-            val shouldShowQuickFilter = !uiState.isSelectionMode && 
-                uiState.totalCount > 0 && 
-                tabs.isNotEmpty() && 
-                (!isCurrentTabEmpty || !isDefaultFilter)
-
             if (shouldShowQuickFilter) {
                 Surface(
                     onClick = { showQuickFilterSheet = true },
@@ -482,7 +483,10 @@ fun DexScreen(
                                 ) {
                                     LazyColumn(
                                         state = pageListState,
-                                        contentPadding = PaddingValues(vertical = 4.dp),
+                                        contentPadding = PaddingValues(
+                                            top = 4.dp,
+                                            bottom = 4.dp + fabBottomClearance
+                                        ),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
                                         items(
@@ -516,7 +520,12 @@ fun DexScreen(
                                     else -> GridCells.Adaptive(minSize = 128.dp)
                                 }
                                 val horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                val gridContentPadding = PaddingValues(8.dp)
+                                val gridContentPadding = PaddingValues(
+                                    start = 8.dp,
+                                    top = 8.dp,
+                                    end = 8.dp,
+                                    bottom = 8.dp + fabBottomClearance
+                                )
 
                                 VerticalGridFastScroller(
                                     state = pageGridState,
