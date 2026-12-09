@@ -745,5 +745,22 @@ class DexViewModelTest {
         assertEquals(StatusFilter.ALL, viewModel.uiState.value.selectedStatus)
         assertEquals(setOf("m1", "m2"), viewModel.uiState.value.items.map { it.id }.toSet())
     }
+
+    @Test
+    fun `deleteSelected removes selected items and clears selection`() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.toggleSelection("1")
+        viewModel.toggleSelection("3")
+        advanceUntilIdle()
+        assertEquals(setOf("1", "3"), viewModel.uiState.value.selectedIds)
+
+        viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(emptySet<String>(), viewModel.uiState.value.selectedIds)
+        assertEquals(listOf("2"), viewModel.uiState.value.items.map { it.id })
+    }
 }
 

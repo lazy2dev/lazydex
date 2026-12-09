@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.ui.components.ChangeStatusDialog
+import app.lazydex.ui.components.DeleteDexItemsDialog
 import app.lazydex.ui.components.DexBottomActionMenu
 import app.lazydex.ui.components.DexSettingsSheet
 import app.lazydex.ui.components.EmptyState
@@ -123,6 +124,7 @@ fun DexScreen(
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showQuickFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showChangeStatusDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var progressDialogItem by remember { mutableStateOf<MediaItem?>(null) }
     val haptic = LocalHapticFeedback.current
     val filterSheetState = rememberModalBottomSheetState()
@@ -358,7 +360,8 @@ fun DexScreen(
         bottomBar = {
             DexBottomActionMenu(
                 visible = uiState.isSelectionMode,
-                onChangeStatusClicked = { showChangeStatusDialog = true }
+                onChangeStatusClicked = { showChangeStatusDialog = true },
+                onDeleteClicked = { showDeleteDialog = true }
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -645,6 +648,17 @@ fun DexScreen(
                 showChangeStatusDialog = false
             },
             onDismissRequest = { showChangeStatusDialog = false }
+        )
+    }
+
+    if (showDeleteDialog) {
+        DeleteDexItemsDialog(
+            selectedCount = uiState.selectedIds.size,
+            onConfirm = {
+                viewModel.deleteSelected()
+                showDeleteDialog = false
+            },
+            onDismissRequest = { showDeleteDialog = false }
         )
     }
 

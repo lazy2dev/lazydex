@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +58,7 @@ import kotlin.time.Duration.Companion.seconds
 fun DexBottomActionMenu(
     visible: Boolean,
     onChangeStatusClicked: () -> Unit,
+    onDeleteClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -77,7 +79,7 @@ fun DexBottomActionMenu(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             val haptic = LocalHapticFeedback.current
-            val confirm = remember { mutableStateListOf(false) }
+            val confirm = remember { mutableStateListOf(false, false) }
             var resetJob by remember { mutableStateOf<Job?>(null) }
             val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -96,7 +98,7 @@ fun DexBottomActionMenu(
                         WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 KomikkuActionButton(
                     title = "Change Status",
@@ -104,6 +106,13 @@ fun DexBottomActionMenu(
                     toConfirm = confirm[0],
                     onLongClick = { onLongClickItem(0) },
                     onClick = onChangeStatusClicked,
+                )
+                KomikkuActionButton(
+                    title = "Delete",
+                    icon = Icons.Outlined.Delete,
+                    toConfirm = confirm[1],
+                    onLongClick = { onLongClickItem(1) },
+                    onClick = onDeleteClicked,
                 )
             }
         }
