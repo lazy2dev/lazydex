@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.details.components.DuplicateMediaDialog
 import app.lazydex.ui.details.components.EditCoverAction
 import app.lazydex.ui.details.components.MediaActionRow
 import app.lazydex.ui.details.components.MediaCoverDialog
@@ -148,6 +149,7 @@ fun MediaDetailsScreen(
     initialUrl: String? = null,
     onBack: () -> Unit,
     onNavigateToTracking: (() -> Unit)? = null,
+    onOpenExistingItem: (String) -> Unit = {},
     viewModel: MediaDetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -716,6 +718,20 @@ fun MediaDetailsScreen(
         // =========================================================================
         // MODAL DIALOGS (1:1 KOMIKKU TRACK SELECTORS)
         // =========================================================================
+
+        if (state.duplicateCandidates.isNotEmpty()) {
+            DuplicateMediaDialog(
+                targetTitle = state.title.trim().ifBlank { draftTitle.trim() },
+                duplicates = state.duplicateCandidates,
+                blurAdultCovers = state.blurAdultCovers,
+                onDismissRequest = { viewModel.dismissDuplicateDialog() },
+                onConfirm = { viewModel.confirmSaveAnyway() },
+                onOpenMedia = { existingItem ->
+                    viewModel.dismissDuplicateDialog()
+                    onOpenExistingItem(existingItem.id)
+                },
+            )
+        }
 
         when (activeDialog) {
             ActiveDialog.Classification -> {

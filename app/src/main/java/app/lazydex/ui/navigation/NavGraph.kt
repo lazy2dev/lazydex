@@ -139,6 +139,11 @@ fun LazyDexNavGraph(
                 },
                 onNavigateToTracking = {
                     navController.navigate(TrackingRoute())
+                },
+                onOpenExistingItem = { existingId ->
+                    navController.navigate(MediaDetailsRoute(itemId = existingId)) {
+                        popUpTo<MediaDetailsRoute> { inclusive = true }
+                    }
                 }
             )
         }

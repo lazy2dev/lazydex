@@ -19,10 +19,10 @@ import app.lazydex.domain.model.ResolvedTypeConfig
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.toTopLevelId
-import app.lazydex.domain.repository.DuplicateUrlException
 import app.lazydex.domain.repository.MediaRepository
 import app.lazydex.scraper.MetadataScraper
 import app.lazydex.ui.components.formatProgress
+import app.lazydex.util.UrlNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -112,6 +112,7 @@ data class MediaDetailsUiState(
     val blurAdultCovers: Boolean = false,
     val seedColor: Color? = null,
     val coverTheming: Boolean = true,
+    val duplicateCandidates: List<MediaItem> = emptyList(),
 ) {
     val isObscured: Boolean get() = isAdult && blurAdultCovers
     val parsedSecondaryProgress: Double? get() = secondaryProgress.trim().toDoubleOrNull()
@@ -751,7 +752,7 @@ class MediaDetailsViewModel(
         else -> if (formatId.startsWith("typ_", ignoreCase = true)) "" else formatId.uppercase()
     }
 
-    fun save(exitOnSuccess: Boolean = true) {
+    fun save(exitOnSuccess: Boolean = true, allowDuplicate: Boolean = false) {
         notesFlow.value = null
         val state = _uiState.value
         val validationError = validateMetadata(state)
@@ -764,6 +765,24 @@ class MediaDetailsViewModel(
         _uiState.value = _uiState.value.copy(isSaving = true, errorMsg = null)
 
         viewModelScope.launch {
+            if (state.isNew && !allowDuplicate) {
+                val duplicates = findDuplicateCandidates(
+                    title = state.title,
+                    alternativeTitles = state.alternativeTitles + listOfNotNull(
+                        state.titleRomaji.trim().takeIf { it.isNotEmpty() },
+                        state.titleNative.trim().takeIf { it.isNotEmpty() },
+                    ),
+                    sourceUrl = state.sourceUrl,
+                    existingItems = repository.getAll(),
+                )
+                if (duplicates.isNotEmpty()) {
+                    _uiState.value = _uiState.value.copy(
+                        duplicateCandidates = duplicates,
+                        isSaving = false,
+                    )
+                    return@launch
+                }
+            }
             val totalVal = state.parsedTotal
             val progressVal = state.parsedProgress ?: 0
 
@@ -930,11 +949,6 @@ class MediaDetailsViewModel(
                 if (wasNew && tokenStore?.isLoggedIn == true && tokenStore.trackOnAdd && savedItem.title.isNotBlank()) {
                     autoTrackMedia(savedItem.id, savedItem.title, savedItem.mediaType)
                 }
-            } catch (e: DuplicateUrlException) {
-                _uiState.value = _uiState.value.copy(
-                    errorMsg = "A media tracker with this URL already exists.",
-                    isSaving = false,
-                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     errorMsg = e.message ?: "Failed to save media item.",
@@ -942,6 +956,15 @@ class MediaDetailsViewModel(
                 )
             }
         }
+    }
+
+    fun dismissDuplicateDialog() {
+        _uiState.update { it.copy(duplicateCandidates = emptyList()) }
+    }
+
+    fun confirmSaveAnyway() {
+        _uiState.update { it.copy(duplicateCandidates = emptyList()) }
+        save(exitOnSuccess = true, allowDuplicate = true)
     }
 
     fun autoSave() {
@@ -1272,6 +1295,42 @@ class MediaDetailsViewModel(
             lower.contains("steamcharts.com") || lower.contains("steampowered.com") || lower.contains("gog.com") -> MediaType.GAME
             else -> null
         }
+    }
+}
+
+/**
+ * Matches [existingItems] across all media types by normalized source URL or
+ * case-insensitive title / alternative title (matching Komikku's cross-source duplicate check).
+ */
+internal fun findDuplicateCandidates(
+    title: String,
+    alternativeTitles: List<String> = emptyList(),
+    sourceUrl: String? = null,
+    existingItems: List<MediaItem>,
+): List<MediaItem> {
+    val targetTitles = (listOf(title) + alternativeTitles)
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    val targetUrl = sourceUrl
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let(UrlNormalizer::normalize)
+
+    if (targetTitles.isEmpty() && targetUrl == null) return emptyList()
+
+    return existingItems.filter { existing ->
+        val urlMatch = targetUrl != null &&
+            existing.sourceUrl
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(UrlNormalizer::normalize) == targetUrl
+        if (urlMatch) return@filter true
+
+        val existingTitles = (listOf(existing.title) + existing.alternativeTitles)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        existingTitles.any { it in targetTitles }
     }
 }
 
