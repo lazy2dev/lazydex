@@ -51,7 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.lazydex.ui.components.EmptyState
+import app.lazydex.ui.components.EmptyScreen
 
 enum class SettingsDestination {
     APPEARANCE,
@@ -352,14 +352,10 @@ private fun SettingsSearchResults(
     onItemClick: (SettingsSearchResult) -> Unit
 ) {
     if (searchQuery.isBlank()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            EmptyState(message = "Search across Appearance, Tracking, Data and About")
-        }
+        EmptyScreen(
+            message = "Search across Appearance, Tracking, Data and About",
+            modifier = Modifier.padding(contentPadding)
+        )
         return
     }
 
@@ -372,14 +368,10 @@ private fun SettingsSearchResults(
         when {
             currentResults == null -> Unit
             currentResults.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(contentPadding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyState(message = "No results found")
-                }
+                EmptyScreen(
+                    message = "No results found",
+                    modifier = Modifier.padding(contentPadding)
+                )
             }
             else -> {
                 LazyColumn(

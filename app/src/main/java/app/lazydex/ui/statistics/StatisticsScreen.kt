@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -71,7 +72,8 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
-import app.lazydex.ui.components.EmptyState
+import app.lazydex.ui.components.EmptyScreen
+import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.statistics.components.ActivityHeatmapBlock
@@ -227,31 +229,29 @@ fun StatisticsScreen(
             val hasBoundedFilter = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
 
             if (tabs.isEmpty() || (overview.totalCount == 0 && !uiState.isLoading)) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 64.dp, start = 24.dp, end = 24.dp)
-                ) {
-                    EmptyState(
-                        message = when {
-                            hasBoundedFilter && uiState.selectedType != null ->
-                                "No ${uiState.selectedType?.displayName?.lowercase()} matched ${uiState.dateRange.displayLabel}"
-                            hasBoundedFilter ->
-                                "No dated entries matched ${uiState.dateRange.displayLabel}"
-                            uiState.selectedType != null ->
-                                "No ${uiState.selectedType?.displayName?.lowercase()} in library yet"
-                            else ->
-                                "No media in library yet"
-                        }
-                    )
-                    if (hasBoundedFilter) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { viewModel.selectDateRangePreset(StatsDateRangePreset.ALL_TIME) }) {
-                            Text("Show all time")
-                        }
+                EmptyScreen(
+                    message = when {
+                        hasBoundedFilter && uiState.selectedType != null ->
+                            "No ${uiState.selectedType?.displayName?.lowercase()} matched ${uiState.dateRange.displayLabel}"
+                        hasBoundedFilter ->
+                            "No dated entries matched ${uiState.dateRange.displayLabel}"
+                        uiState.selectedType != null ->
+                            "No ${uiState.selectedType?.displayName?.lowercase()} in library yet"
+                        else ->
+                            "No media in library yet"
+                    },
+                    actions = if (hasBoundedFilter) {
+                        listOf(
+                            EmptyScreenAction(
+                                label = "Show all time",
+                                icon = Icons.Outlined.Refresh,
+                                onClick = { viewModel.selectDateRangePreset(StatsDateRangePreset.ALL_TIME) }
+                            )
+                        )
+                    } else {
+                        emptyList()
                     }
-                }
+                )
             } else {
                 HorizontalPager(
                     state = pagerState,

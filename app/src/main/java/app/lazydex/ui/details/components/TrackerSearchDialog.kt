@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -85,7 +86,8 @@ import androidx.compose.ui.window.DialogProperties
 import app.lazydex.data.tracker.anilist.dto.AniListMedia
 import app.lazydex.domain.model.MediaType
 import app.lazydex.ui.components.CoverImage
-import app.lazydex.ui.components.EmptyState
+import app.lazydex.ui.components.EmptyScreen
+import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.VerticalFastScroller
 import java.util.Locale
 
@@ -250,29 +252,24 @@ fun TrackerSearchDialog(
                 }
 
                 searchError != null -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EmptyState(
-                            message = searchError,
-                            actionLabel = "Retry",
-                            onActionClick = { dispatchQueryAndClearFocus() },
-                        )
-                    }
+                    EmptyScreen(
+                        message = searchError,
+                        actions = listOf(
+                            EmptyScreenAction(
+                                label = "Retry",
+                                icon = Icons.Outlined.Refresh,
+                                onClick = { dispatchQueryAndClearFocus() },
+                            )
+                        ),
+                        modifier = Modifier.padding(innerPadding),
+                    )
                 }
 
                 hasSearched && results.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EmptyState(message = "No results found")
-                    }
+                    EmptyScreen(
+                        message = "No results found",
+                        modifier = Modifier.padding(innerPadding),
+                    )
                 }
 
                 else -> {

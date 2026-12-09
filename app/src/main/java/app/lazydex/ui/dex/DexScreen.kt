@@ -43,6 +43,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,7 +94,8 @@ import app.lazydex.ui.components.ChangeStatusDialog
 import app.lazydex.ui.components.DeleteDexItemsDialog
 import app.lazydex.ui.components.DexBottomActionMenu
 import app.lazydex.ui.components.DexSettingsSheet
-import app.lazydex.ui.components.EmptyState
+import app.lazydex.ui.components.EmptyScreen
+import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
 import app.lazydex.domain.model.MediaType
@@ -430,18 +433,10 @@ fun DexScreen(
                 }
             }
             uiState.totalCount == 0 && searchQuery.isNullOrEmpty() && !isFilterActive -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyState(
-                        message = "Nothing here yet. Tap [+] to add your first tracking item.",
-                        actionLabel = null,
-                        onActionClick = null
-                    )
-                }
+                EmptyScreen(
+                    message = "Nothing here yet. Tap [+] to add your first tracking item.",
+                    modifier = Modifier.padding(innerPadding)
+                )
             }
             else -> {
                 val layoutDirection = LocalLayoutDirection.current
@@ -481,24 +476,28 @@ fun DexScreen(
                                 isFilterActive -> "No ${tab.name} match your filters"
                                 else -> "No ${tab.name} in your library yet."
                             }
-                            val actionLabel = when {
-                                isSearchActive -> "Clear Search"
-                                isFilterActive -> "Clear Filters"
-                                else -> null
-                            }
-                            val actionCallback = when {
-                                isSearchActive -> { { viewModel.setSearchQuery("") } }
-                                isFilterActive -> { { viewModel.clearFilters() } }
-                                else -> null
+                            val actions = when {
+                                isSearchActive -> listOf(
+                                    EmptyScreenAction(
+                                        label = "Clear Search",
+                                        icon = Icons.Outlined.Close,
+                                        onClick = { viewModel.setSearchQuery("") }
+                                    )
+                                )
+                                isFilterActive -> listOf(
+                                    EmptyScreenAction(
+                                        label = "Clear Filters",
+                                        icon = Icons.Outlined.FilterListOff,
+                                        onClick = { viewModel.clearFilters() }
+                                    )
+                                )
+                                else -> emptyList()
                             }
 
-                            EmptyState(
+                            EmptyScreen(
                                 message = message,
-                                actionLabel = actionLabel,
-                                onActionClick = actionCallback,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = bottomBarPadding)
+                                actions = actions,
+                                modifier = Modifier.padding(bottom = bottomBarPadding)
                             )
                         } else {
                             if (uiState.displayMode == LibraryDisplayMode.LIST) {
