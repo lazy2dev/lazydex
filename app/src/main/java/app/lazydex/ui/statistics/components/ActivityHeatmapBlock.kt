@@ -82,12 +82,7 @@ fun ActivityHeatmapBlock(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
             // 3-column Komikku summary row
             Row(
                 modifier = Modifier
@@ -273,7 +268,6 @@ fun ActivityHeatmapBlock(
                 }
             }
         }
-    }
 }
 
 @Composable

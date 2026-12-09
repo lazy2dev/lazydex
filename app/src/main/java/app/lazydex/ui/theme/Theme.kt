@@ -29,7 +29,10 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = Color(0xFF9EA4B0),
+    surfaceContainerLow = DarkSurface,
     surfaceContainer = DarkToolbar,
+    surfaceContainerHigh = DarkToolbar,
+    surfaceContainerHighest = DarkSurfaceVariant,
     outline = DarkOutline
 )
 
@@ -49,7 +52,10 @@ private val LightColorScheme = lightColorScheme(
     onSurface = LightOnSurface,
     surfaceVariant = Color(0xFFE6E9ED),
     onSurfaceVariant = Color(0xFF495057),
+    surfaceContainerLow = LightSurface,
     surfaceContainer = Color(0xFFE9ECEF),
+    surfaceContainerHigh = Color(0xFFE9ECEF),
+    surfaceContainerHighest = Color(0xFFE6E9ED),
     outline = LightOutline
 )
 
@@ -90,7 +96,10 @@ private fun presetScheme(
         onSurface = Color(onDark),
         surfaceVariant = Color(surfaceVariantDark),
         onSurfaceVariant = Color(onDark).copy(alpha = 0.72f),
+        surfaceContainerLow = Color(surfaceDark),
         surfaceContainer = Color(surfaceContainerDark),
+        surfaceContainerHigh = Color(surfaceContainerDark),
+        surfaceContainerHighest = Color(surfaceVariantDark),
         outline = Color(onDark).copy(alpha = 0.14f)
     )
 } else {
@@ -111,7 +120,10 @@ private fun presetScheme(
         onSurface = Color(0xFF1A1C1E),
         surfaceVariant = Color(surfaceContainerLight),
         onSurfaceVariant = Color(0xFF49454F),
+        surfaceContainerLow = Color(bgLight),
         surfaceContainer = Color(surfaceContainerLight),
+        surfaceContainerHigh = Color(surfaceContainerLight),
+        surfaceContainerHighest = Color(surfaceContainerLight),
         outline = Color(0xFF79747E).copy(alpha = 0.35f)
     )
 }

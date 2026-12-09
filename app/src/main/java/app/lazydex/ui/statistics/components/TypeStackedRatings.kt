@@ -63,12 +63,7 @@ fun TypeStackedRatings(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
             if (overview.ratedCount == 0) {
                 Text(
                     text = "Rate entries to see your score distribution",
@@ -164,7 +159,6 @@ fun TypeStackedRatings(
                 }
             }
         }
-    }
 }
 
 @Composable

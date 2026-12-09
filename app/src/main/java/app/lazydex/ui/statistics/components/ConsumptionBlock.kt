@@ -39,12 +39,7 @@ fun ConsumptionBlock(
     val rows = remember(items) { items.chunked(2) }
     val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
             rows.forEachIndexed { rowIndex, rowItems ->
                 Row(
                     modifier = Modifier
@@ -76,7 +71,6 @@ fun ConsumptionBlock(
                 }
             }
         }
-    }
 }
 
 @Composable

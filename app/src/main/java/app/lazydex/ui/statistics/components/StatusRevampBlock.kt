@@ -48,12 +48,7 @@ fun StatusRevampBlock(
 
     val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -137,7 +132,6 @@ fun StatusRevampBlock(
                 }
             }
         }
-    }
 }
 
 @Composable

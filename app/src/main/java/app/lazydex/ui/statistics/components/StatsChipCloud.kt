@@ -55,28 +55,6 @@ fun StatsChipCloud(
             .fillMaxWidth()
             .animateContentSize()
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = resolvedColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (items.isNotEmpty()) {
-                Pill(
-                    text = "${items.size}",
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
         if (items.isEmpty()) {
             Text(
                 text = "No ${title.lowercase()} recorded",
@@ -123,7 +101,7 @@ fun StatsChipCloud(
                     onClick = { isExpanded = !isExpanded },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .defaultMinSize(minHeight = 44.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

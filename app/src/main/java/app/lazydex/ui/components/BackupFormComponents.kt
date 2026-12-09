@@ -73,14 +73,33 @@ fun LazyColumnWithAction(
 @Composable
 fun LazyItemScope.SectionCard(
     title: String? = null,
+    trailing: String? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (title != null) {
-        Text(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-        )
+    if (title != null || trailing != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            if (trailing != null) {
+                Text(
+                    text = trailing,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 
     ElevatedCard(
@@ -92,7 +111,7 @@ fun LazyItemScope.SectionCard(
             ),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(contentPadding)) {
             content()
         }
     }
