@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -112,12 +113,12 @@ import app.lazydex.ui.details.components.MediaCoverDialog
 import app.lazydex.ui.details.components.MediaDescriptionSection
 import app.lazydex.ui.details.components.MediaDetailsSkeleton
 import app.lazydex.ui.details.components.MediaInfoHeader
+import app.lazydex.ui.details.components.MediaNotesScreen
 import app.lazydex.ui.details.components.MediaTrackerSyncDialog
 import app.lazydex.ui.details.components.TrackerSearchDialog
 import app.lazydex.ui.details.components.MediaTrackingSection
 import app.lazydex.ui.details.components.TrackClassificationSelector
 import app.lazydex.ui.details.components.TrackDateSelector
-import app.lazydex.ui.details.components.TrackNotesSelector
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.details.components.TrackScoreSelector
 import app.lazydex.ui.details.components.TrackStatusSelector
@@ -511,6 +512,20 @@ fun MediaDetailsScreen(
                                         )
                                     }
                                     DropdownMenuItem(
+                                        text = { Text("Edit notes") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.EditNote,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            activeDialog = ActiveDialog.Notes
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Edit Source URL") },
                                         leadingIcon = {
                                             Icon(
@@ -887,15 +902,19 @@ fun MediaDetailsScreen(
                 )
             }
             ActiveDialog.Notes -> {
-                TrackNotesSelector(
-                    currentNotes = state.notes,
-                    onNotesConfirmed = { updatedNotes ->
+                MediaNotesScreen(
+                    title = if (isEditing) draftTitle else state.title,
+                    initialNotes = state.notes,
+                    onUpdate = { updatedNotes ->
                         if (updatedNotes != state.notes) {
                             viewModel.updateNotes(updatedNotes)
-                            viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onFlush = {
+                        viewModel.flushNotes()
+                        viewModel.autoSave()
+                    },
+                    onDismissRequest = { activeDialog = null },
                 )
             }
             ActiveDialog.CoverViewer -> {
