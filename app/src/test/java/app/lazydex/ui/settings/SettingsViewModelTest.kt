@@ -184,14 +184,19 @@ class SettingsViewModelTest {
 
         assertEquals(ThemePreset.DEFAULT, viewModel.uiState.value.themePreset)
 
-        viewModel.setThemePreset(ThemePreset.MANGA)
-        assertEquals(ThemePreset.MANGA, viewModel.uiState.value.themePreset)
+        viewModel.setThemePreset(ThemePreset.GREEN_APPLE)
+        assertEquals(ThemePreset.GREEN_APPLE, viewModel.uiState.value.themePreset)
 
-        viewModel.setThemePreset(ThemePreset.GAME)
-        assertEquals(ThemePreset.GAME, viewModel.uiState.value.themePreset)
+        viewModel.setThemePreset(ThemePreset.LAVENDER)
+        assertEquals(ThemePreset.LAVENDER, viewModel.uiState.value.themePreset)
 
-        viewModel.setThemePreset(ThemePreset.MOVIE)
-        assertEquals(ThemePreset.MOVIE, viewModel.uiState.value.themePreset)
+        viewModel.setThemePreset(ThemePreset.TAKO)
+        assertEquals(ThemePreset.TAKO, viewModel.uiState.value.themePreset)
+
+        assertEquals(ThemePreset.GREEN_APPLE, ThemePreset.fromNameOrDefault("MANGA"))
+        assertEquals(ThemePreset.LAVENDER, ThemePreset.fromNameOrDefault("GAME"))
+        assertEquals(ThemePreset.TAKO, ThemePreset.fromNameOrDefault("MOVIE"))
+        assertEquals(ThemePreset.DYNAMIC, ThemePreset.fromNameOrDefault("MONET"))
 
         viewModel.setThemeMode("LIGHT")
         assertEquals("LIGHT", viewModel.uiState.value.themeMode)

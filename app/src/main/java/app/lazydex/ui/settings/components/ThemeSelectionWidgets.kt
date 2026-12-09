@@ -2,6 +2,7 @@
 
 package app.lazydex.ui.settings.components
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,13 +85,16 @@ fun AppThemesList(
     onItemClick: (ThemePreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visiblePresets = ThemePreset.entries.filter { preset ->
+        preset != ThemePreset.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(
-            items = ThemePreset.entries,
+            items = visiblePresets,
             key = { "theme-${it.name}" },
         ) { preset ->
             Column(
@@ -112,7 +116,7 @@ fun AppThemesList(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = preset.displayLabel(),
+                    text = preset.displayName,
                     modifier = Modifier
                         .fillMaxWidth()
                         .alpha(0.78f),
@@ -254,12 +258,4 @@ private fun AppThemePreviewItem(
             }
         }
     }
-}
-
-private fun ThemePreset.displayLabel(): String = when (this) {
-    ThemePreset.DEFAULT -> "Default"
-    ThemePreset.DYNAMIC -> "Dynamic"
-    ThemePreset.MANGA -> "Manga"
-    ThemePreset.GAME -> "Game"
-    ThemePreset.MOVIE -> "Movie"
 }

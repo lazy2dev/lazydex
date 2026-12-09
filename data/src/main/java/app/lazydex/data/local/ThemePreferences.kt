@@ -16,12 +16,38 @@ import kotlinx.coroutines.flow.map
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings_prefs")
 
-enum class ThemePreset {
-    DEFAULT,
-    DYNAMIC,
-    MANGA,
-    GAME,
-    MOVIE
+enum class ThemePreset(val displayName: String) {
+    DEFAULT("Default"),
+    DYNAMIC("Dynamic"),
+    GREEN_APPLE("Green Apple"),
+    LAVENDER("Lavender"),
+    MIDNIGHT_DUSK("Midnight Dusk"),
+    NORD("Nord"),
+    STRAWBERRY_DAIQUIRI("Strawberry Daiquiri"),
+    TAKO("Tako"),
+    TEALTURQUOISE("Teal & Turquoise"),
+    TIDAL_WAVE("Tidal Wave"),
+    YINYANG("Yin & Yang"),
+    YOTSUBA("Yotsuba"),
+    CLOUDFLARE("Cloudflare"),
+    COTTONCANDY("Cotton Candy"),
+    DOOM("Doom"),
+    MATRIX("Matrix"),
+    MOCHA("Mocha"),
+    SAPPHIRE("Sapphire");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): ThemePreset {
+            return when (name?.uppercase()) {
+                null -> DEFAULT
+                "MONET" -> DYNAMIC
+                "MANGA" -> GREEN_APPLE
+                "GAME" -> LAVENDER
+                "MOVIE" -> TAKO
+                else -> entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: DEFAULT
+            }
+        }
+    }
 }
 
 enum class LibraryDisplayMode {
@@ -105,12 +131,7 @@ open class ThemePreferences(
 
     open val themePreset: Flow<ThemePreset> by lazy {
         dataStore.data.map { preferences ->
-            val presetStr = preferences[THEME_PRESET_KEY] ?: ThemePreset.DEFAULT.name
-            try {
-                ThemePreset.valueOf(presetStr)
-            } catch (_: Exception) {
-                ThemePreset.DEFAULT
-            }
+            ThemePreset.fromNameOrDefault(preferences[THEME_PRESET_KEY])
         }
     }
 
