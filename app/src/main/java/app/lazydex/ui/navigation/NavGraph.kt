@@ -23,6 +23,7 @@ import app.lazydex.ui.settings.AboutScreen
 import app.lazydex.ui.settings.AppearanceScreen
 import app.lazydex.ui.settings.CreateBackupScreen
 import app.lazydex.ui.settings.DataAndStorageScreen
+import app.lazydex.ui.settings.RestoreBackupScreen
 import app.lazydex.ui.settings.SettingsDestination
 import app.lazydex.ui.settings.SettingsSearchScreen
 import app.lazydex.ui.settings.SettingsTrackingScreen
@@ -55,6 +56,9 @@ data class DataAndStorageRoute(val highlightKey: String? = null)
 
 @Serializable
 object CreateBackupRoute
+
+@Serializable
+data class RestoreBackupRoute(val uriString: String)
 
 @Serializable
 data class AboutRoute(val highlightKey: String? = null)
@@ -90,6 +94,9 @@ fun LazyDexNavGraph(
                     navController.navigate(MainShellRoute) {
                         popUpTo<OnboardingRoute> { inclusive = true }
                     }
+                },
+                onNavigateToRestoreBackup = { uri ->
+                    navController.navigate(RestoreBackupRoute(uri.toString()))
                 }
             )
         }
@@ -184,6 +191,9 @@ fun LazyDexNavGraph(
                 },
                 onNavigateToCreateBackup = {
                     navController.navigate(CreateBackupRoute)
+                },
+                onNavigateToRestoreBackup = { uri ->
+                    navController.navigate(RestoreBackupRoute(uri.toString()))
                 }
             )
         }
@@ -199,6 +209,23 @@ fun LazyDexNavGraph(
                 onCreateBackup = { uri, options ->
                     settingsViewModel.exportBackup(context, uri, options)
                 }
+            )
+        }
+
+        composable<RestoreBackupRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<RestoreBackupRoute>()
+            val parentEntry = navController.previousBackStackEntry
+            val settingsViewModel: SettingsViewModel = if (parentEntry != null) {
+                koinViewModel(viewModelStoreOwner = parentEntry)
+            } else {
+                koinViewModel()
+            }
+            RestoreBackupScreen(
+                uriString = route.uriString,
+                onBack = {
+                    navController.popBackStack()
+                },
+                viewModel = settingsViewModel
             )
         }
 

@@ -1,5 +1,6 @@
 package app.lazydex.ui.onboarding
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,7 +37,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.lazydex.ui.components.InfoScreen
-import app.lazydex.ui.components.RestoreBackupDialog
 import app.lazydex.ui.settings.SettingsViewModel
 import org.koin.androidx.compose.koinViewModel
 
@@ -48,6 +48,7 @@ import org.koin.androidx.compose.koinViewModel
 fun OnboardingScreen(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToRestoreBackup: (Uri) -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -58,7 +59,7 @@ fun OnboardingScreen(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri != null) {
-                viewModel.importBackup(context, uri)
+                onNavigateToRestoreBackup(uri)
             }
         },
     )
@@ -135,14 +136,5 @@ fun OnboardingScreen(
                 steps[stepIndex].Content()
             }
         }
-    }
-
-    state.importedBackup?.let { backup ->
-        RestoreBackupDialog(
-            backup = backup,
-            onOverwrite = { viewModel.executeOverwrite() },
-            onMerge = { viewModel.restoreBackup() },
-            onDismiss = { viewModel.cancelImport() },
-        )
     }
 }

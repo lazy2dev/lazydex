@@ -64,6 +64,7 @@ data class SettingsUiState(
     val coverTheming: Boolean = true,
     val storageStats: StorageStats = StorageStats(),
     val importedBackup: ImportedBackup? = null,
+    val importError: String? = null,
     val isExporting: Boolean = false,
     val isImporting: Boolean = false,
     val errorMsg: String? = null,
@@ -347,19 +348,27 @@ class SettingsViewModel(
     }
 
     fun importBackup(context: Context, uri: Uri) {
-        _uiState.value = _uiState.value.copy(isImporting = true, errorMsg = null, successMsg = null)
+        _uiState.value = _uiState.value.copy(
+            isImporting = true,
+            importedBackup = null,
+            importError = null,
+            errorMsg = null,
+            successMsg = null,
+        )
         viewModelScope.launch {
             try {
                 val imported = BackupManager.readZipContent(context, uri)
 
                 _uiState.value = _uiState.value.copy(
                     isImporting = false,
-                    importedBackup = imported
+                    importedBackup = imported,
+                    importError = null,
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isImporting = false,
-                    errorMsg = "Import failed: ${e.message}"
+                    importedBackup = null,
+                    importError = e.message ?: "Failed to read backup file",
                 )
             }
         }
@@ -370,7 +379,7 @@ class SettingsViewModel(
         if (imported != null) {
             BackupManager.cleanTempDir(imported.tempCoversDir)
         }
-        _uiState.value = _uiState.value.copy(importedBackup = null)
+        _uiState.value = _uiState.value.copy(importedBackup = null, importError = null)
     }
 
     @androidx.annotation.VisibleForTesting
@@ -378,7 +387,7 @@ class SettingsViewModel(
         _uiState.value = _uiState.value.copy(importedBackup = imported)
     }
 
-    fun restoreBackup() {
+    fun restoreBackup(restoreCovers: Boolean = true) {
         val imported = _uiState.value.importedBackup ?: return
         _uiState.value = _uiState.value.copy(isImporting = true)
         viewModelScope.launch {
@@ -387,7 +396,7 @@ class SettingsViewModel(
                     val local = repository.getAll()
                     val mergeResult = BackupProcessor.merge(local, imported.items, imported.schemaVersion)
 
-                    if (!localCoversDir.exists()) localCoversDir.mkdirs()
+                    if (restoreCovers && !localCoversDir.exists()) localCoversDir.mkdirs()
 
                     val finalItems = mergeResult.mergedItems.map { mergedItem ->
                         val matchedImported = imported.items.firstOrNull {
@@ -395,7 +404,7 @@ class SettingsViewModel(
                             (it.sourceUrl != null && it.sourceUrl == mergedItem.sourceUrl) ||
                             (it.title.trim().equals(mergedItem.title.trim(), ignoreCase = true) && it.type.equals(mergedItem.type, ignoreCase = true))
                         }
-                        if (matchedImported != null && mergeResult.coverIdsToRestore.contains(matchedImported.id)) {
+                        if (restoreCovers && matchedImported != null && mergeResult.coverIdsToRestore.contains(matchedImported.id)) {
                             val srcFile = File(imported.tempCoversDir, matchedImported.id)
                             if (srcFile.exists()) {
                                 val destFile = File(localCoversDir, mergedItem.id)
@@ -435,7 +444,7 @@ class SettingsViewModel(
 
     fun executeMerge() = restoreBackup()
 
-    fun executeOverwrite() {
+    fun executeOverwrite(restoreCovers: Boolean = true) {
         val imported = _uiState.value.importedBackup ?: return
         _uiState.value = _uiState.value.copy(isImporting = true)
         viewModelScope.launch {
@@ -446,11 +455,13 @@ class SettingsViewModel(
                             dir.deleteRecursively()
                         }
                     }
-                    localCoversDir.mkdirs()
+                    if (restoreCovers) {
+                        localCoversDir.mkdirs()
+                    }
 
                     val finalItems = imported.items.map { item ->
                         val srcFile = File(imported.tempCoversDir, item.id)
-                        if (srcFile.exists()) {
+                        if (restoreCovers && srcFile.exists()) {
                             val destFile = File(localCoversDir, item.id)
                             srcFile.copyTo(destFile, overwrite = true)
                             item.copy(coverImagePath = destFile.absolutePath)

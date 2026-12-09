@@ -59,7 +59,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.lazydex.ui.components.RestoreBackupDialog
 import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
@@ -73,6 +72,7 @@ fun DataAndStorageScreen(
     modifier: Modifier = Modifier,
     highlightKey: String? = null,
     onNavigateToCreateBackup: () -> Unit = {},
+    onNavigateToRestoreBackup: (Uri) -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -85,7 +85,7 @@ fun DataAndStorageScreen(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri != null) {
-                viewModel.importBackup(context, uri)
+                onNavigateToRestoreBackup(uri)
             }
         }
     )
@@ -255,15 +255,5 @@ fun DataAndStorageScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
         }
-    }
-
-    // Restore Dialog
-    state.importedBackup?.let { backup ->
-        RestoreBackupDialog(
-            backup = backup,
-            onOverwrite = { viewModel.executeOverwrite() },
-            onMerge = { viewModel.restoreBackup() },
-            onDismiss = { viewModel.cancelImport() },
-        )
     }
 }
