@@ -1,13 +1,5 @@
 package app.lazydex.ui.statistics
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -41,16 +31,13 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -64,39 +51,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
+import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.SectionCard
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.komikkuTopAppBarColors
-import kotlinx.coroutines.launch
 import app.lazydex.ui.statistics.components.ActivityHeatmapBlock
-import app.lazydex.ui.statistics.components.ChartSlice
 import app.lazydex.ui.statistics.components.ChartStyleSwitcher
 import app.lazydex.ui.statistics.components.ConsumptionBlock
-import app.lazydex.ui.statistics.components.NotionChartPalette
 import app.lazydex.ui.statistics.components.StatsChartBlock
 import app.lazydex.ui.statistics.components.StatsChartStyle
 import app.lazydex.ui.statistics.components.StatusRevampBlock
 import app.lazydex.ui.statistics.components.TopRatedGallery
 import app.lazydex.ui.statistics.components.TypeStackedRatings
-import app.lazydex.ui.theme.getRatingColor
+import app.lazydex.ui.statistics.components.formatInt
+import app.lazydex.ui.statistics.components.toChartSlices
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
-import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -205,35 +189,10 @@ fun StatisticsScreen(
                 title = {
                     val activeIndex = pagerState.currentPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
                     val activeTab = tabs.getOrNull(activeIndex)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Statistics",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (activeTab != null && tabs.size > 1) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ) {
-                                Text(
-                                    text = activeTab.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
+                    KomikkuBadgeTitle(
+                        title = "Statistics",
+                        badge = if (tabs.size > 1) activeTab?.name else null,
+                    )
                 },
                 actions = {
                     val isDateFiltered = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
@@ -415,55 +374,25 @@ fun StatisticsScreen(
                     }
 
                     // 7. Genres & Tags Unified Notion-Style Charts
-                    item(key = "genre_cloud") {
-                        val genreSlices = remember(uiState.genreBars) {
-                            val sum = uiState.genreBars.sumOf { it.count }.coerceAtLeast(1)
-                            uiState.genreBars.mapIndexed { idx, item ->
-                                ChartSlice(
-                                    label = item.name,
-                                    value = item.count,
-                                    percentage = (item.count.toFloat() / sum) * 100f,
-                                    color = NotionChartPalette.colorAt(idx)
+                    listOf(
+                        Triple("genre_cloud", "Top genres", Triple(uiState.genreBars, genresChartStyle, "No top genres recorded")),
+                        Triple("tag_cloud", "Top tags", Triple(uiState.tagBars, tagsChartStyle, "No top tags recorded")),
+                    ).forEach { (itemKey, sectionTitle, payload) ->
+                        val (bars, chartStyle, emptyMsg) = payload
+                        item(key = itemKey) {
+                            val slices = remember(bars) { bars.toChartSlices() }
+                            SectionCard(
+                                title = sectionTitle,
+                                trailing = if (bars.isNotEmpty()) formatInt(bars.size) else null
+                            ) {
+                                StatsChartBlock(
+                                    slices = slices,
+                                    totalCount = overview.totalCount,
+                                    centerLabel = if (overview.totalCount == 1) "entry" else "entries",
+                                    style = chartStyle,
+                                    emptyMessage = emptyMsg
                                 )
                             }
-                        }
-                        SectionCard(
-                            title = "Top genres",
-                            trailing = if (uiState.genreBars.isNotEmpty()) "${uiState.genreBars.size}" else null
-                        ) {
-                            StatsChartBlock(
-                                slices = genreSlices,
-                                totalCount = overview.totalCount,
-                                centerLabel = if (overview.totalCount == 1) "entry" else "entries",
-                                style = genresChartStyle,
-                                emptyMessage = "No top genres recorded"
-                            )
-                        }
-                    }
-
-                    item(key = "tag_cloud") {
-                        val tagSlices = remember(uiState.tagBars) {
-                            val sum = uiState.tagBars.sumOf { it.count }.coerceAtLeast(1)
-                            uiState.tagBars.mapIndexed { idx, item ->
-                                ChartSlice(
-                                    label = item.name,
-                                    value = item.count,
-                                    percentage = (item.count.toFloat() / sum) * 100f,
-                                    color = NotionChartPalette.colorAt(idx)
-                                )
-                            }
-                        }
-                        SectionCard(
-                            title = "Top tags",
-                            trailing = if (uiState.tagBars.isNotEmpty()) "${uiState.tagBars.size}" else null
-                        ) {
-                            StatsChartBlock(
-                                slices = tagSlices,
-                                totalCount = overview.totalCount,
-                                centerLabel = if (overview.totalCount == 1) "entry" else "entries",
-                                style = tagsChartStyle,
-                                emptyMessage = "No top tags recorded"
-                            )
                         }
                     }
                 }
@@ -720,8 +649,7 @@ private fun KomikkuOverviewBlock(
             value = "${overview.totalCount}",
             label = "In library",
             sublabel = if (selectedType != null && overview.totalProgressUnits > 0) {
-                val formattedUnits = NumberFormat.getIntegerInstance(Locale.getDefault())
-                    .format(overview.totalProgressUnits)
+                val formattedUnits = formatInt(overview.totalProgressUnits)
                 val unitWord = overview.progressUnitLabel.substringBefore(" ").lowercase()
                 "$formattedUnits $unitWord"
             } else {

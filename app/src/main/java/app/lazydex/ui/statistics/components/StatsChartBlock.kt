@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lazydex.ui.statistics.StatBarItem
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.atan2
@@ -108,6 +109,24 @@ object NotionChartPalette {
 
     fun colorAt(index: Int): Color = colors[index % colors.size]
 }
+
+fun List<StatBarItem>.toChartSlices(): List<ChartSlice> {
+    val sum = sumOf { it.count }.coerceAtLeast(1)
+    return mapIndexed { idx, item ->
+        ChartSlice(
+            label = item.name,
+            value = item.count,
+            percentage = (item.count.toFloat() / sum) * 100f,
+            color = NotionChartPalette.colorAt(idx)
+        )
+    }
+}
+
+private fun ChartSlice.tintedForSelection(index: Int, selectedIndex: Int?): Color =
+    if (selectedIndex != null && selectedIndex != index) color.copy(alpha = 0.35f) else color
+
+fun formatInt(value: Int): String =
+    NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
 
 @Composable
 fun StatsChartBlock(
@@ -367,9 +386,8 @@ private fun DonutChartView(
                 displaySlices.forEachIndexed { index, slice ->
                     val sweep = sweeps.getOrElse(index) { 0f }
                     if (sweep > 0f) {
-                        val isDimmed = selectedIndex != null && selectedIndex != index
                         drawArc(
-                            color = if (isDimmed) slice.color.copy(alpha = 0.35f) else slice.color,
+                            color = slice.tintedForSelection(index, selectedIndex),
                             startAngle = startAngle,
                             sweepAngle = sweep,
                             useCenter = false,
@@ -526,7 +544,6 @@ private fun HorizontalBarChartView(
     ) {
         visibleSlices.forEachIndexed { index, slice ->
             val fraction = (slice.value.toFloat() / maxVal).coerceIn(0.03f, 1f)
-            val isDimmed = selectedIndex != null && selectedIndex != index
 
             Row(
                 modifier = Modifier
@@ -559,7 +576,7 @@ private fun HorizontalBarChartView(
                             .fillMaxWidth(fraction)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(5.dp))
-                            .background(if (isDimmed) slice.color.copy(alpha = 0.35f) else slice.color)
+                            .background(slice.tintedForSelection(index, selectedIndex))
                     )
                 }
 
@@ -623,7 +640,6 @@ private fun VerticalBarChartView(
         ) {
             visibleSlices.forEachIndexed { index, slice ->
                 val fraction = (slice.value.toFloat() / maxVal).coerceIn(0.05f, 1f)
-                val isDimmed = selectedIndex != null && selectedIndex != index
 
                 Column(
                     modifier = Modifier
@@ -651,7 +667,7 @@ private fun VerticalBarChartView(
                             .weight(1f, fill = false)
                             .fillMaxHeight(fraction)
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (isDimmed) slice.color.copy(alpha = 0.35f) else slice.color)
+                            .background(slice.tintedForSelection(index, selectedIndex))
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -792,9 +808,6 @@ private fun LineAreaChartView(
         }
     }
 }
-
-private fun formatInt(value: Int): String =
-    NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
 
 private fun formatPct(pct: Float): String {
     return if (pct < 10f && pct > 0f && (pct * 10f).roundToInt() % 10 != 0) {

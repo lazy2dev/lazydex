@@ -2,7 +2,6 @@ package app.lazydex.ui.details.components
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,24 +47,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.lazydex.R
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import java.io.File
+import app.lazydex.ui.components.CoverImage
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,12 +97,12 @@ fun MediaInfoHeader(
         val backdropUrl = bannerUrl?.takeIf { it.isNotBlank() } ?: coverImageUrl?.takeIf { it.isNotBlank() }
 
         if (!isObscured && (backdropPath.isNotBlank() || backdropUrl != null)) {
-            DetailCoverImage(
+            CoverImage(
                 coverImagePath = backdropPath,
                 title = title,
                 coverImageUrl = backdropUrl,
                 shape = RectangleShape,
-                isBackdrop = true,
+                requestSizePx = 180,
                 modifier = Modifier
                     .matchParentSize()
                     .blur(12.dp)
@@ -147,10 +137,11 @@ fun MediaInfoHeader(
                         .clip(MaterialTheme.shapes.extraSmall)
                         .clickable(onClick = onCoverClick)
                 ) {
-                    DetailCoverImage(
+                    CoverImage(
                         coverImagePath = coverImagePath,
                         title = title,
                         coverImageUrl = coverImageUrl,
+                        shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxSize(),
                         isObscured = isObscured,
                     )
@@ -432,74 +423,4 @@ private fun parseSourceHost(url: String): String? {
     }
 }
 
-@Composable
-fun DetailCoverImage(
-    coverImagePath: String,
-    title: String,
-    coverImageUrl: String?,
-    modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraSmall,
-    isObscured: Boolean = false,
-    isBackdrop: Boolean = false,
-) {
-    if (isObscured) {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(Color(0xFF2B1414)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
-                contentDescription = "Adult Content Hidden",
-                colorFilter = ColorFilter.tint(Color(0xFFEF5350)),
-                modifier = Modifier.size(36.dp)
-            )
-        }
-        return
-    }
 
-    val model = remember(coverImagePath, coverImageUrl) {
-        if (coverImagePath.isNotBlank() || !coverImageUrl.isNullOrBlank()) {
-            app.lazydex.data.coil.CoverModel(
-                url = coverImageUrl?.trim()?.takeIf { it.isNotBlank() },
-                localPath = coverImagePath.trim().takeIf { it.isNotBlank() },
-            )
-        } else {
-            null
-        }
-    }
-
-    if (model != null) {
-        val context = LocalContext.current
-        val request = remember(model, isBackdrop) {
-            ImageRequest.Builder(context)
-                .data(model)
-                .apply {
-                    if (isBackdrop) {
-                        size(180)
-                    }
-                }
-                .build()
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = "Cover for $title",
-            contentScale = ContentScale.Crop,
-            modifier = modifier.clip(shape)
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = title.take(1).uppercase(),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}

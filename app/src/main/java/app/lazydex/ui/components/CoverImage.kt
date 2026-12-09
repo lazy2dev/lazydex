@@ -39,6 +39,7 @@ fun CoverImage(
     coverImageUrl: String? = null,
     shape: Shape = RoundedCornerShape(4.dp),
     isObscured: Boolean = false,
+    requestSizePx: Int? = null,
 ) {
     val imageModel = remember(coverImagePath, coverImageUrl) {
         if (coverImagePath.isNotBlank() || !coverImageUrl.isNullOrBlank()) {
@@ -73,9 +74,14 @@ fun CoverImage(
             }
         } else if (imageModel != null) {
             val context = LocalContext.current
-            val request = remember(imageModel) {
+            val request = remember(imageModel, requestSizePx) {
                 ImageRequest.Builder(context)
                     .data(imageModel)
+                    .apply {
+                        if (requestSizePx != null) {
+                            size(requestSizePx)
+                        }
+                    }
                     .build()
             }
             AsyncImage(
