@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -44,8 +43,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import app.lazydex.ui.components.WheelNumberPicker
+import app.lazydex.ui.components.WheelTextPicker
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -283,7 +283,6 @@ fun TrackProgressSelector(
     onDismissRequest: () -> Unit
 ) {
     var progress by remember { mutableIntStateOf(currentProgress.coerceAtLeast(0)) }
-    var textValue by remember { mutableStateOf(progress.toString()) }
     var totalTextValue by remember { mutableStateOf(total?.toString() ?: "") }
 
     var volume by remember { mutableDoubleStateOf(currentVolume.coerceAtLeast(0.0)) }
@@ -338,104 +337,30 @@ fun TrackProgressSelector(
                 }
 
                 if (selectedTab == 0 || !hasSecondaryProgress) {
-                    // --- 1. PRIMARY PROGRESS (CHAPTERS / EPISODES) ---
-                    val parsedTotal = totalTextValue.trim().toIntOrNull()
-                    Text(
-                        text = if (parsedTotal != null && parsedTotal > 0) "$progress / $parsedTotal" else "$progress",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                    // --- 1. PRIMARY PROGRESS (KOMIKKU WHEEL NUMBER PICKER) ---
+                    val parsedTotal = totalTextValue.trim().toIntOrNull()?.takeIf { it > 0 }
+                    val maxProgress = parsedTotal ?: maxOf(currentProgress + 500, 1000)
+                    val progressItems = remember(maxProgress) { (0..maxProgress).toList() }
+
+                    WheelNumberPicker(
+                        items = progressItems,
+                        startIndex = progress.coerceIn(0, maxProgress),
+                        onSelectionChanged = { progress = it },
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val next = (progress - 5).coerceAtLeast(0)
-                                progress = next
-                                textValue = next.toString()
-                            }
-                        ) {
-                            Text("-5")
-                        }
-
-                        FilledTonalIconButton(
-                            onClick = {
-                                val next = (progress - 1).coerceAtLeast(0)
-                                progress = next
-                                textValue = next.toString()
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.Remove, contentDescription = "Decrease 1")
-                        }
-
-                        FilledTonalIconButton(
-                            onClick = {
-                                val max = parsedTotal ?: Int.MAX_VALUE
-                                val next = (progress + 1).coerceAtMost(max)
-                                progress = next
-                                textValue = next.toString()
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.Add, contentDescription = "Increase 1")
-                        }
-
-                        FilledTonalButton(
-                            onClick = {
-                                val max = parsedTotal ?: Int.MAX_VALUE
-                                val next = (progress + 5).coerceAtMost(max)
-                                progress = next
-                                textValue = next.toString()
-                            }
-                        ) {
-                            Text("+5")
-                        }
-                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = textValue,
-                            onValueChange = { input ->
-                                val filtered = input.filter { it.isDigit() }
-                                val parsed = filtered.toIntOrNull()
-                                if (parsed != null) {
-                                    val max = parsedTotal ?: Int.MAX_VALUE
-                                    val clamped = parsed.coerceIn(0, max)
-                                    progress = clamped
-                                    textValue = clamped.toString()
-                                } else {
-                                    textValue = filtered
-                                }
-                            },
-                            label = { Text("Progress", maxLines = 1) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        OutlinedTextField(
-                            value = totalTextValue,
-                            onValueChange = { input ->
-                                val filtered = input.filter { it.isDigit() }
-                                totalTextValue = filtered
-                            },
-                            label = { Text("Total", maxLines = 1) },
-                            placeholder = { Text("—") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    OutlinedTextField(
+                        value = totalTextValue,
+                        onValueChange = { input ->
+                            totalTextValue = input.filter { it.isDigit() }
+                        },
+                        label = { Text("Total", maxLines = 1) },
+                        placeholder = { Text("Unknown") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 } else {
                     // --- 2. SECONDARY VOLUME PROGRESS ---
                     Text(
@@ -611,107 +536,36 @@ fun TrackProgressSelector(
     )
 }
 
+private val SCORE_WHEEL_ITEMS: List<String> by lazy {
+    listOf("No Rating") + (1..50).map { String.format(Locale.US, "%.1f ★", it / 10.0) }
+}
+
+internal fun scoreToWheelIndex(score: Double?): Int =
+    ((score ?: 0.0) * 10.0).roundToInt().coerceIn(0, 50)
+
+internal fun wheelIndexToScore(index: Int): Double? =
+    if (index <= 0) null else index.coerceIn(1, 50) / 10.0
+
 @Composable
 fun TrackScoreSelector(
     currentScore: Double?,
     onScoreConfirmed: (Double?) -> Unit,
     onDismissRequest: () -> Unit
 ) {
-    var score by remember { mutableDoubleStateOf(currentScore ?: 0.0) }
+    var selectedIndex by remember { mutableIntStateOf(scoreToWheelIndex(currentScore)) }
 
     BaseSelector(
-        title = "Rating (5-Star Scale)",
+        title = "Score",
         content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    Text(
-                        text = if (score > 0.0) String.format(Locale.US, "%.1f / 5.0", score) else "No Rating",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 5-Star Preset Chips
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    (1..5).forEach { star ->
-                        val isSelected = score == star.toDouble()
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { score = star.toDouble() },
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "$star ★",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Slider(
-                    value = score.toFloat(),
-                    onValueChange = {
-                        val rounded = (it * 10f).roundToInt() / 10.0
-                        score = rounded.coerceIn(0.0, 5.0)
-                    },
-                    valueRange = 0f..5f,
-                    steps = 49,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "0.0", style = MaterialTheme.typography.bodySmall)
-                    Text(text = "2.5", style = MaterialTheme.typography.bodySmall)
-                    Text(text = "5.0", style = MaterialTheme.typography.bodySmall)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                TextButton(
-                    onClick = { score = 0.0 }
-                ) {
-                    Text("Clear Rating")
-                }
-            }
+            WheelTextPicker(
+                items = SCORE_WHEEL_ITEMS,
+                modifier = Modifier.align(Alignment.Center),
+                startIndex = selectedIndex,
+                onSelectionChanged = { selectedIndex = it },
+            )
         },
         onConfirm = {
-            onScoreConfirmed(if (score > 0.0) score else null)
+            onScoreConfirmed(wheelIndexToScore(selectedIndex))
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest
