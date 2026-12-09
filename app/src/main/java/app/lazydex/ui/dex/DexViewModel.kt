@@ -54,10 +54,11 @@ data class DexUiState(
     val sortField: SortField = SortField.DATE_ADDED,
     val sortDirection: SortDirection = SortDirection.DESCENDING,
     val selectedGenres: Set<String> = emptySet(),
+    val excludedGenres: Set<String> = emptySet(),
     val availableGenres: List<String> = emptyList(),
     val selectedTags: Set<String> = emptySet(),
+    val excludedTags: Set<String> = emptySet(),
     val availableTags: List<String> = emptyList(),
-    val authorQuery: String = "",
     val minRating: Double? = null,
     val maxRating: Double? = null,
     val dateRangeStart: Long? = null,
@@ -83,19 +84,22 @@ private data class MutableFilterState(
     val mediaType: MediaType? = null,
     val status: StatusFilter = StatusFilter.ALL,
     val genres: Set<String> = emptySet(),
-    val tags: Set<String> = emptySet()
+    val excludedGenres: Set<String> = emptySet(),
+    val tags: Set<String> = emptySet(),
+    val excludedTags: Set<String> = emptySet(),
 )
 
 private data class FilterBundle(
     val mediaType: MediaType?,
     val status: StatusFilter,
     val selectedGenres: Set<String>,
+    val excludedGenres: Set<String>,
     val selectedTags: Set<String>,
+    val excludedTags: Set<String>,
     val perStatusCounts: Map<StatusFilter, Int> = emptyMap()
 )
 
 private data class AdvancedFilterBundle(
-    val authorQuery: String,
     val minRating: Double?,
     val maxRating: Double?,
     val dateRangeStart: Long?,
@@ -192,7 +196,6 @@ class DexViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SortDirection.DESCENDING)
     private val randomSeed = MutableStateFlow(System.currentTimeMillis())
 
-    private val authorQuery = MutableStateFlow("")
     private val minRating = MutableStateFlow<Double?>(null)
     private val maxRating = MutableStateFlow<Double?>(null)
     private val dateRangeStart = MutableStateFlow<Long?>(null)
@@ -237,33 +240,42 @@ class DexViewModel(
         mutableFilterState,
         perStatusCounts
     ) { type, stat, mfs, sc ->
-        FilterBundle(type, stat, mfs.genres, mfs.tags, sc)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilterBundle(null, StatusFilter.ALL, emptySet(), emptySet(), emptyMap()))
+        FilterBundle(type, stat, mfs.genres, mfs.excludedGenres, mfs.tags, mfs.excludedTags, sc)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilterBundle(null, StatusFilter.ALL, emptySet(), emptySet(), emptySet(), emptySet(), emptyMap()))
 
-    @OptIn(FlowPreview::class)
     private val advancedFilterState = combine(
-        authorQuery.debounce { if (it.isBlank()) 0L else 300L },
         minRating,
         maxRating,
         dateRangeStart,
         dateRangeEnd
-    ) { aq, min, max, ds, de -> AdvancedFilterBundle(aq, min, max, ds, de) }
+    ) { min, max, ds, de -> AdvancedFilterBundle(min, max, ds, de) }
 
     private val metadataState = combine(
         availableGenres, availableTags, typeCounts
     ) { genres, tags, tc -> MetadataBundle(genres, tags, tc) }
 
+    private data class GenreTagFilters(
+        val includedGenres: Set<String>,
+        val excludedGenres: Set<String>,
+        val includedTags: Set<String>,
+        val excludedTags: Set<String>,
+    )
+
     private val sortedItems: Flow<List<MediaItem>> = combine(
         dbFiltered,
         tabStatusFilters,
         tabFormatFilters,
-        mutableFilterState.map { it.genres to it.tags }.distinctUntilChanged(),
+        mutableFilterState.map {
+            GenreTagFilters(it.genres, it.excludedGenres, it.tags, it.excludedTags)
+        }.distinctUntilChanged(),
         advancedFilterState,
         debouncedSearchQuery,
         combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) }
-    ) { items, statusFilters, formatFilters, genresAndTags, afs, search, ss ->
-        val selectedGenres = genresAndTags.first
-        val selectedTags = genresAndTags.second
+    ) { items, statusFilters, formatFilters, gtFilters, afs, search, ss ->
+        val selectedGenres = gtFilters.includedGenres
+        val excludedGenres = gtFilters.excludedGenres
+        val selectedTags = gtFilters.includedTags
+        val excludedTags = gtFilters.excludedTags
         val q = search?.trim()
         val filtered = items.filter { item ->
             val itemTabId = item.mediaType.name.uppercase()
@@ -273,9 +285,12 @@ class DexViewModel(
 
             val targetFormat = formatFilters[itemTabId] ?: formatFilters["ALL"]
             if (targetFormat != null && !item.matchesFormat(targetFormat)) return@filter false
-            (selectedGenres.isEmpty() || item.genres.any { it.lowercase() in selectedGenres }) &&
-            (selectedTags.isEmpty() || item.tags.any { it.lowercase() in selectedTags }) &&
-            (afs.authorQuery.isBlank() || item.author.contains(afs.authorQuery, ignoreCase = true)) &&
+            val itemGenresLower = item.genres.map { it.lowercase() }
+            val itemTagsLower = item.tags.map { it.lowercase() }
+            (selectedGenres.isEmpty() || itemGenresLower.any { it in selectedGenres }) &&
+            (excludedGenres.isEmpty() || itemGenresLower.none { it in excludedGenres }) &&
+            (selectedTags.isEmpty() || itemTagsLower.any { it in selectedTags }) &&
+            (excludedTags.isEmpty() || itemTagsLower.none { it in excludedTags }) &&
             (afs.minRating == null || (item.rating ?: 0.0) >= afs.minRating) &&
             (afs.maxRating == null || (item.rating ?: 0.0) <= afs.maxRating) &&
             (afs.dateRangeStart == null || (item.startDate?.let { it >= afs.dateRangeStart } == true)) &&
@@ -312,10 +327,11 @@ class DexViewModel(
             sortField = sortPair.first,
             sortDirection = sortPair.second,
             selectedGenres = fs.selectedGenres,
+            excludedGenres = fs.excludedGenres,
             availableGenres = meta.genres,
             selectedTags = fs.selectedTags,
+            excludedTags = fs.excludedTags,
             availableTags = meta.tags,
-            authorQuery = afs.authorQuery,
             minRating = afs.minRating,
             maxRating = afs.maxRating,
             dateRangeStart = afs.dateRangeStart,
@@ -350,7 +366,15 @@ class DexViewModel(
     fun selectTypeId(typeId: String?) {
         selectedTypeId.value = typeId
         val resolvedType = typeId?.let { resolveMediaType(it) }
-        mutableFilterState.update { it.copy(mediaType = resolvedType, genres = emptySet(), tags = emptySet()) }
+        mutableFilterState.update {
+            it.copy(
+                mediaType = resolvedType,
+                genres = emptySet(),
+                excludedGenres = emptySet(),
+                tags = emptySet(),
+                excludedTags = emptySet(),
+            )
+        }
         if (typeId != null) {
             if ("ALL" in tabStatusFilters.value) {
                 tabStatusFilters.update { it - "ALL" }
@@ -606,32 +630,22 @@ class DexViewModel(
         }
     }
 
-    fun selectGenres(genres: Set<String>) {
-        mutableFilterState.update { it.copy(genres = genres.map { g -> g.lowercase() }.toSet()) }
-    }
-
-    fun selectTags(tags: Set<String>) {
-        mutableFilterState.update { it.copy(tags = tags.map { t -> t.lowercase() }.toSet()) }
-    }
-
-    fun toggleGenre(genre: String) {
-        val lower = genre.lowercase()
-        mutableFilterState.update { state ->
-            val updated = if (lower in state.genres) state.genres - lower else state.genres + lower
-            state.copy(genres = updated)
+    fun setGenreFilters(included: Set<String>, excluded: Set<String>) {
+        mutableFilterState.update {
+            it.copy(
+                genres = included.map { g -> g.lowercase() }.toSet(),
+                excludedGenres = excluded.map { g -> g.lowercase() }.toSet(),
+            )
         }
     }
 
-    fun toggleTag(tag: String) {
-        val lower = tag.lowercase()
-        mutableFilterState.update { state ->
-            val updated = if (lower in state.tags) state.tags - lower else state.tags + lower
-            state.copy(tags = updated)
+    fun setTagFilters(included: Set<String>, excluded: Set<String>) {
+        mutableFilterState.update {
+            it.copy(
+                tags = included.map { t -> t.lowercase() }.toSet(),
+                excludedTags = excluded.map { t -> t.lowercase() }.toSet(),
+            )
         }
-    }
-
-    fun setAuthorQuery(query: String) {
-        authorQuery.value = query
     }
 
     fun setRatingRange(min: Double?, max: Double?) {
@@ -661,10 +675,17 @@ class DexViewModel(
 
     fun clearFilters() {
         val currentType = selectedTypeId.value?.let { resolveMediaType(it) }
-        mutableFilterState.update { it.copy(mediaType = currentType, genres = emptySet(), tags = emptySet()) }
+        mutableFilterState.update {
+            it.copy(
+                mediaType = currentType,
+                genres = emptySet(),
+                excludedGenres = emptySet(),
+                tags = emptySet(),
+                excludedTags = emptySet(),
+            )
+        }
         tabStatusFilters.value = emptyMap()
         tabFormatFilters.value = emptyMap()
-        authorQuery.value = ""
         minRating.value = null
         maxRating.value = null
         dateRangeStart.value = null

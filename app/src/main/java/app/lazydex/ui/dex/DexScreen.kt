@@ -149,8 +149,9 @@ fun DexScreen(
 
     val isFilterActive = uiState.selectedFormatId != null ||
             uiState.selectedGenres.isNotEmpty() ||
+            uiState.excludedGenres.isNotEmpty() ||
             uiState.selectedTags.isNotEmpty() ||
-            uiState.authorQuery.isNotBlank() ||
+            uiState.excludedTags.isNotEmpty() ||
             uiState.minRating != null ||
             uiState.maxRating != null ||
             uiState.dateRangeStart != null
@@ -589,15 +590,15 @@ fun DexScreen(
             availableFormats = uiState.formatsForSelectedType,
             onSelectFormatId = { viewModel.selectFormatId(it) },
             selectedGenres = uiState.selectedGenres,
+            excludedGenres = uiState.excludedGenres,
             availableGenres = uiState.availableGenres,
             selectedTags = uiState.selectedTags,
+            excludedTags = uiState.excludedTags,
             availableTags = uiState.availableTags,
-            authorQuery = uiState.authorQuery,
             sortField = uiState.sortField,
             sortDirection = uiState.sortDirection,
-            onToggleGenre = { viewModel.toggleGenre(it) },
-            onToggleTag = { viewModel.toggleTag(it) },
-            onSetAuthorQuery = { viewModel.setAuthorQuery(it) },
+            onSetGenreFilters = { inc, exc -> viewModel.setGenreFilters(inc, exc) },
+            onSetTagFilters = { inc, exc -> viewModel.setTagFilters(inc, exc) },
             onSelectSortField = { viewModel.selectSortField(it) },
             onSelectSortDirection = { viewModel.selectSortDirection(it) },
             displayMode = uiState.displayMode,

@@ -24,18 +24,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
@@ -43,7 +41,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +60,6 @@ import app.lazydex.domain.model.SortDirection
 import app.lazydex.domain.model.SortField
 import app.lazydex.domain.model.TypeConfig
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private object SettingsItemsPaddings {
@@ -79,15 +75,15 @@ fun DexSettingsSheet(
     availableFormats: List<TypeConfig>,
     onSelectFormatId: (String?) -> Unit,
     selectedGenres: Set<String>,
+    excludedGenres: Set<String> = emptySet(),
     availableGenres: List<String>,
     selectedTags: Set<String>,
+    excludedTags: Set<String> = emptySet(),
     availableTags: List<String>,
-    authorQuery: String,
     sortField: SortField,
     sortDirection: SortDirection,
-    onToggleGenre: (String) -> Unit,
-    onToggleTag: (String) -> Unit,
-    onSetAuthorQuery: (String) -> Unit,
+    onSetGenreFilters: (Set<String>, Set<String>) -> Unit = { _, _ -> },
+    onSetTagFilters: (Set<String>, Set<String>) -> Unit = { _, _ -> },
     onSelectSortField: (SortField) -> Unit,
     onSelectSortDirection: (SortDirection) -> Unit,
     displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
@@ -162,13 +158,13 @@ fun DexSettingsSheet(
                         availableFormats = availableFormats,
                         onSelectFormatId = onSelectFormatId,
                         selectedGenres = selectedGenres,
+                        excludedGenres = excludedGenres,
                         availableGenres = availableGenres,
                         selectedTags = selectedTags,
+                        excludedTags = excludedTags,
                         availableTags = availableTags,
-                        authorQuery = authorQuery,
-                        onToggleGenre = onToggleGenre,
-                        onToggleTag = onToggleTag,
-                        onSetAuthorQuery = onSetAuthorQuery,
+                        onSetGenreFilters = onSetGenreFilters,
+                        onSetTagFilters = onSetTagFilters,
                         onClearAll = onClearAll,
                     )
                     1 -> SortPage(
@@ -199,36 +195,30 @@ fun DexSettingsSheet(
     }
 }
 
+private data class TriStateFilterDialogConfig(
+    val title: String,
+    val items: List<String>,
+    val includedLower: Set<String>,
+    val excludedLower: Set<String>,
+    val onApply: (Set<String>, Set<String>) -> Unit,
+)
+
 @Composable
 private fun FilterPage(
     selectedFormatId: String?,
     availableFormats: List<TypeConfig>,
     onSelectFormatId: (String?) -> Unit,
     selectedGenres: Set<String>,
+    excludedGenres: Set<String>,
     availableGenres: List<String>,
     selectedTags: Set<String>,
+    excludedTags: Set<String>,
     availableTags: List<String>,
-    authorQuery: String,
-    onToggleGenre: (String) -> Unit,
-    onToggleTag: (String) -> Unit,
-    onSetAuthorQuery: (String) -> Unit,
+    onSetGenreFilters: (Set<String>, Set<String>) -> Unit,
+    onSetTagFilters: (Set<String>, Set<String>) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    var showAllTags by rememberSaveable { mutableStateOf(false) }
-    var localAuthorQuery by rememberSaveable { mutableStateOf(authorQuery) }
-
-    LaunchedEffect(authorQuery) {
-        if (authorQuery != localAuthorQuery) {
-            localAuthorQuery = authorQuery
-        }
-    }
-
-    LaunchedEffect(localAuthorQuery) {
-        if (localAuthorQuery != authorQuery) {
-            delay(300L)
-            onSetAuthorQuery(localAuthorQuery)
-        }
-    }
+    var activeTriStateDialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -257,74 +247,72 @@ private fun FilterPage(
             }
         }
 
-        // Genres if present
+        // Genres summary row -> TriStateListDialog
         if (availableGenres.isNotEmpty()) {
-            SettingsChipRow(title = "Genres") {
-                availableGenres.forEach { genre ->
-                    val isSelected = genre.lowercase() in selectedGenres
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onToggleGenre(genre) },
-                        label = { Text(genre) }
-                    )
-                }
-            }
+            TriStateFilterRow(
+                title = "Genres",
+                includedCount = selectedGenres.size,
+                excludedCount = excludedGenres.size,
+                onClick = { activeTriStateDialog = "genres" },
+            )
         }
 
-        // Tags if present
+        // Tags summary row -> TriStateListDialog
         if (availableTags.isNotEmpty()) {
-            val displayedTags = remember(availableTags, showAllTags) {
-                if (showAllTags || availableTags.size <= 15) availableTags else availableTags.take(15)
-            }
-            SettingsChipRow(title = "Tags") {
-                displayedTags.forEach { tag ->
-                    val isSelected = tag.lowercase() in selectedTags
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onToggleTag(tag) },
-                        label = { Text(tag) }
-                    )
-                }
-                if (availableTags.size > 15) {
-                    FilterChip(
-                        selected = showAllTags,
-                        onClick = { showAllTags = !showAllTags },
-                        label = { Text(if (showAllTags) "Show less" else "+${availableTags.size - 15} more") }
-                    )
-                }
-            }
+            TriStateFilterRow(
+                title = "Tags",
+                includedCount = selectedTags.size,
+                excludedCount = excludedTags.size,
+                onClick = { activeTriStateDialog = "tags" },
+            )
         }
 
-        // Author input
-        OutlinedTextField(
-            value = localAuthorQuery,
-            onValueChange = { localAuthorQuery = it },
-            label = { Text("Filter by author") },
-            trailingIcon = {
-                if (localAuthorQuery.isNotEmpty()) {
-                    IconButton(onClick = {
-                        localAuthorQuery = ""
-                        onSetAuthorQuery("")
-                    }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = SettingsItemsPaddings.Horizontal,
-                    vertical = 4.dp
-                )
-        )
+        val dialogConfig = when (activeTriStateDialog) {
+            "genres" -> TriStateFilterDialogConfig(
+                title = "Genres",
+                items = availableGenres,
+                includedLower = selectedGenres,
+                excludedLower = excludedGenres,
+                onApply = onSetGenreFilters,
+            )
+            "tags" -> TriStateFilterDialogConfig(
+                title = "Tags",
+                items = availableTags,
+                includedLower = selectedTags,
+                excludedLower = excludedTags,
+                onApply = onSetTagFilters,
+            )
+            else -> null
+        }
+
+        if (dialogConfig != null) {
+            val initialChecked = remember(dialogConfig.items, dialogConfig.includedLower) {
+                dialogConfig.items.filter { it.lowercase() in dialogConfig.includedLower }
+            }
+            val initialInversed = remember(dialogConfig.items, dialogConfig.excludedLower) {
+                dialogConfig.items.filter { it.lowercase() in dialogConfig.excludedLower }
+            }
+            TriStateListDialog(
+                title = dialogConfig.title,
+                message = "Tap to cycle: Include / Exclude",
+                items = dialogConfig.items,
+                initialChecked = initialChecked,
+                initialInversed = initialInversed,
+                itemLabel = { it },
+                onDismissRequest = { activeTriStateDialog = null },
+                onValueChanged = { included, excluded ->
+                    dialogConfig.onApply(
+                        included.map { it.lowercase() }.toSet(),
+                        excluded.map { it.lowercase() }.toSet(),
+                    )
+                    activeTriStateDialog = null
+                },
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
         TextButton(
-            onClick = {
-                localAuthorQuery = ""
-                onClearAll()
-            },
+            onClick = onClearAll,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = SettingsItemsPaddings.Horizontal)
@@ -623,4 +611,56 @@ private fun SortItem(
         icon = arrowIcon,
         onClick = onClick
     )
+}
+
+@Composable
+private fun TriStateFilterRow(
+    title: String,
+    includedCount: Int,
+    excludedCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val summary = remember(includedCount, excludedCount) {
+        buildList {
+            if (includedCount > 0) add("+$includedCount included")
+            if (excludedCount > 0) add("-$excludedCount excluded")
+        }.joinToString(", ").ifEmpty { "Any" }
+    }
+    val hasActive = includedCount > 0 || excludedCount > 0
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = SettingsItemsPaddings.Horizontal,
+                vertical = 12.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (hasActive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }

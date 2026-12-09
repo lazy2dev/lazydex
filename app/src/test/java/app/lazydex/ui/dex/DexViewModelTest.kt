@@ -622,7 +622,7 @@ class DexViewModelTest {
     }
 
     @Test
-    fun `clearFilters resets format, authorQuery, ratings, dates, genres and tags`() = runTest(testDispatcher) {
+    fun `clearFilters resets format, ratings, dates, genres and tags`() = runTest(testDispatcher) {
         val testItem = MediaItem(
             id = "m1",
             type = "MANGA",
@@ -653,15 +653,13 @@ class DexViewModelTest {
         advanceUntilIdle()
 
         viewModel.selectFormatId("MANGA")
-        viewModel.setAuthorQuery("Oda")
-        viewModel.toggleGenre("Action")
-        viewModel.toggleTag("Pirates")
+        viewModel.setGenreFilters(included = setOf("Action"), excluded = emptySet())
+        viewModel.setTagFilters(included = setOf("Pirates"), excluded = emptySet())
         viewModel.setRatingRange(8.0, 10.0)
         viewModel.setDateRange(100L, 200L)
         advanceUntilIdle()
 
         assertEquals("MANGA", viewModel.uiState.value.selectedFormatId)
-        assertEquals("Oda", viewModel.uiState.value.authorQuery)
         assertTrue(viewModel.uiState.value.selectedGenres.contains("action"))
         assertTrue(viewModel.uiState.value.selectedTags.contains("pirates"))
         assertTrue(viewModel.uiState.value.items.isEmpty())
@@ -670,7 +668,6 @@ class DexViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.selectedFormatId)
-        assertEquals("", viewModel.uiState.value.authorQuery)
         assertTrue(viewModel.uiState.value.selectedGenres.isEmpty())
         assertTrue(viewModel.uiState.value.selectedTags.isEmpty())
         assertNull(viewModel.uiState.value.minRating)
@@ -761,6 +758,48 @@ class DexViewModelTest {
 
         assertEquals(emptySet<String>(), viewModel.uiState.value.selectedIds)
         assertEquals(listOf("2"), viewModel.uiState.value.items.map { it.id })
+    }
+
+    @Test
+    fun `setGenreFilters supports tri-state include and exclude case-insensitively`() = runTest(testDispatcher) {
+        val a = MediaItem(id = "a", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "A", genres = listOf("Action", "Fantasy"), lastUpdated = 1L, dateAdded = 1L)
+        val b = MediaItem(id = "b", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "B", genres = listOf("Action", "Horror"), lastUpdated = 2L, dateAdded = 2L)
+        val c = MediaItem(id = "c", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "C", genres = listOf("Comedy"), lastUpdated = 3L, dateAdded = 3L)
+        repository.itemsFlow.value = listOf(a, b, c)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        // Include Action, exclude Horror -> only "a"
+        viewModel.setGenreFilters(included = setOf("Action"), excluded = setOf("HORROR"))
+        advanceUntilIdle()
+        assertEquals(listOf("a"), viewModel.uiState.value.items.map { it.id })
+        assertEquals(setOf("action"), viewModel.uiState.value.selectedGenres)
+        assertEquals(setOf("horror"), viewModel.uiState.value.excludedGenres)
+
+        // Exclude-only -> "a" and "c"
+        viewModel.setGenreFilters(included = emptySet(), excluded = setOf("Horror"))
+        advanceUntilIdle()
+        assertEquals(setOf("a", "c"), viewModel.uiState.value.items.map { it.id }.toSet())
+
+        // clearFilters resets both included and excluded
+        viewModel.clearFilters()
+        advanceUntilIdle()
+        assertEquals(emptySet<String>(), viewModel.uiState.value.selectedGenres)
+        assertEquals(emptySet<String>(), viewModel.uiState.value.excludedGenres)
+        assertEquals(3, viewModel.uiState.value.items.size)
+    }
+
+    @Test
+    fun `setTagFilters supports tri-state include and exclude`() = runTest(testDispatcher) {
+        val a = MediaItem(id = "a", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "A", tags = listOf("Isekai", "Magic"), lastUpdated = 1L, dateAdded = 1L)
+        val b = MediaItem(id = "b", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "B", tags = listOf("Isekai", "Harem"), lastUpdated = 2L, dateAdded = 2L)
+        repository.itemsFlow.value = listOf(a, b)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.setTagFilters(included = setOf("Isekai"), excluded = setOf("Harem"))
+        advanceUntilIdle()
+        assertEquals(listOf("a"), viewModel.uiState.value.items.map { it.id })
     }
 }
 
