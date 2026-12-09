@@ -105,7 +105,9 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.details.components.EditCoverAction
 import app.lazydex.ui.details.components.MediaActionRow
+import app.lazydex.ui.details.components.MediaCoverDialog
 import app.lazydex.ui.details.components.MediaDescriptionSection
 import app.lazydex.ui.details.components.MediaDetailsSkeleton
 import app.lazydex.ui.details.components.MediaInfoHeader
@@ -117,6 +119,8 @@ import app.lazydex.ui.details.components.TrackNotesSelector
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.details.components.TrackScoreSelector
 import app.lazydex.ui.details.components.TrackStatusSelector
+import app.lazydex.ui.details.components.saveCoverToGallery
+import app.lazydex.ui.details.components.shareCover
 import app.lazydex.ui.theme.coverColorScheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -129,6 +133,7 @@ private sealed interface ActiveDialog {
     data object StartDate : ActiveDialog
     data object FinishDate : ActiveDialog
     data object Notes : ActiveDialog
+    data object CoverViewer : ActiveDialog
     data object Cover : ActiveDialog
     data object SourceUrl : ActiveDialog
     data object Sync : ActiveDialog
@@ -568,7 +573,7 @@ fun MediaDetailsScreen(
                         coverImagePath = state.coverImagePath,
                         coverImageUrl = state.coverImageUrl,
                         bannerUrl = state.bannerImage,
-                        onCoverClick = { if (!state.isObscured) activeDialog = ActiveDialog.Cover },
+                        onCoverClick = { if (!state.isObscured) activeDialog = ActiveDialog.CoverViewer },
                         isUpdatingCover = state.isUpdatingArtwork,
                         isObscured = state.isObscured,
                         topPadding = innerPadding.calculateTopPadding(),
@@ -860,6 +865,49 @@ fun MediaDetailsScreen(
                         }
                     },
                     onDismissRequest = { activeDialog = null }
+                )
+            }
+            ActiveDialog.CoverViewer -> {
+                MediaCoverDialog(
+                    title = state.title,
+                    coverImagePath = state.coverImagePath,
+                    coverImageUrl = state.coverImageUrl,
+                    snackbarHostState = snackbarHostState,
+                    onShareClick = {
+                        scope.launch {
+                            shareCover(
+                                context = context,
+                                title = state.title,
+                                coverImagePath = state.coverImagePath,
+                                coverImageUrl = state.coverImageUrl,
+                            ).onFailure { err ->
+                                snackbarHostState.showSnackbar(err.message ?: "Failed to share cover")
+                            }
+                        }
+                    },
+                    onSaveClick = {
+                        scope.launch {
+                            saveCoverToGallery(
+                                context = context,
+                                title = state.title,
+                                coverImagePath = state.coverImagePath,
+                                coverImageUrl = state.coverImageUrl,
+                            ).fold(
+                                onSuccess = { msg -> snackbarHostState.showSnackbar(msg) },
+                                onFailure = { err -> snackbarHostState.showSnackbar(err.message ?: "Failed to save cover") },
+                            )
+                        }
+                    },
+                    onEditClick = { action ->
+                        when (action) {
+                            EditCoverAction.EDIT -> activeDialog = ActiveDialog.Cover
+                            EditCoverAction.DELETE -> {
+                                viewModel.updateArtwork("", state.bannerImage)
+                                activeDialog = null
+                            }
+                        }
+                    },
+                    onDismissRequest = { activeDialog = null },
                 )
             }
             ActiveDialog.Cover -> {
