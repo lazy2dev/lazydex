@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,14 +61,14 @@ fun CoverImage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF2B1414)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
+                Icon(
+                    imageVector = Icons.Outlined.VisibilityOff,
                     contentDescription = "Adult Content Hidden",
-                    colorFilter = ColorFilter.tint(Color(0xFFEF5350)),
-                    modifier = Modifier.size(28.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(24.dp)
                 )
             }
         } else if (imageModel != null) {

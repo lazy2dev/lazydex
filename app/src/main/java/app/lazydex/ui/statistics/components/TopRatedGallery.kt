@@ -67,14 +67,14 @@ private fun TopRatedCompactCard(
         modifier = modifier
             .width(104.dp)
             .aspectRatio(2f / 3f)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         CoverImage(
             coverImagePath = item.coverImagePath,
             coverImageUrl = item.coverImageUrl,
             title = item.title,
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(12.dp),
             isObscured = item.isObscured,
             modifier = Modifier.fillMaxSize()
         )
@@ -97,7 +97,7 @@ private fun TopRatedCompactCard(
         BadgeGroup(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(4.dp)
+                .padding(6.dp)
         ) {
             Badge(
                 text = String.format(Locale.US, "★ %.1f", item.rating),

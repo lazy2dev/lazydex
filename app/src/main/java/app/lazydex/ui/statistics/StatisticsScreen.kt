@@ -30,13 +30,13 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -709,7 +709,6 @@ private fun KomikkuOverviewBlock(
         (overview.completedCount.toFloat() / overview.totalCount * 100f).roundToInt()
     } else 0
     val meanRatingText = overview.meanRating?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-    val ratingTint = overview.meanRating?.let { getRatingColor(it) } ?: MaterialTheme.colorScheme.primary
 
     Row(
         modifier = modifier
@@ -728,7 +727,7 @@ private fun KomikkuOverviewBlock(
             } else {
                 null
             },
-            icon = selectedType?.icon() ?: Icons.AutoMirrored.Rounded.LibraryBooks,
+            icon = selectedType?.icon() ?: Icons.Outlined.CollectionsBookmark,
             iconTint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f)
         )
@@ -736,7 +735,7 @@ private fun KomikkuOverviewBlock(
             value = "${overview.completedCount}",
             label = "Completed",
             sublabel = if (overview.totalCount > 0) "$completedPct% finished" else null,
-            icon = Icons.Rounded.CheckCircle,
+            icon = Icons.Outlined.CheckCircle,
             iconTint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f)
         )
@@ -744,8 +743,8 @@ private fun KomikkuOverviewBlock(
             value = meanRatingText,
             label = "Mean rating",
             sublabel = "${overview.ratedCount} rated",
-            icon = Icons.Rounded.Star,
-            iconTint = ratingTint,
+            icon = Icons.Outlined.StarOutline,
+            iconTint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f)
         )
     }
