@@ -200,6 +200,7 @@ query (${'$'}search: String, ${'$'}type: MediaType, ${'$'}perPage: Int) {
       volumes
       averageScore
       startDate { year month day }
+      description(asHtml: false)
     }
   }
 }

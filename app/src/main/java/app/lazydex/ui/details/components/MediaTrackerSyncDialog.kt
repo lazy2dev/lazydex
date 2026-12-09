@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
@@ -33,22 +32,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import app.lazydex.data.tracker.anilist.dto.AniListMedia
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,14 +78,11 @@ fun MediaTrackerSyncDialog(
     startDate: Long?,
     endDate: Long?,
     onSyncNow: () -> Unit,
-    onLinkMediaId: (Long) -> Unit,
+    onOpenSearch: () -> Unit,
     onUnlink: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    searchResults: List<AniListMedia> = emptyList(),
-    isSearching: Boolean = false,
-    onSearch: (String) -> Unit = {},
     inLibrary: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -191,6 +179,14 @@ fun MediaTrackerSyncDialog(
                                 )
                             }
                             DropdownMenuItem(
+                                text = { Text("Change linked entry") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenSearch()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Unlink", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = {
@@ -265,10 +261,6 @@ fun MediaTrackerSyncDialog(
                 }
 
                 anilistMediaId == null -> {
-                    var searchQuery by remember(title) { mutableStateOf(title) }
-                    var showManualId by remember { mutableStateOf(false) }
-                    var manualIdText by remember { mutableStateOf("") }
-
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
@@ -277,140 +269,21 @@ fun MediaTrackerSyncDialog(
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "Link to AniList",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "Link this entry to AniList to sync progress, status, and scores.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                             )
-
-                            // Search bar
-                            Row(
+                            Button(
+                                onClick = onOpenSearch,
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    label = { Text("Search title") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Button(
-                                    onClick = { onSearch(searchQuery) },
-                                    enabled = searchQuery.isNotBlank() && !isSearching,
-                                ) {
-                                    if (isSearching) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                    } else {
-                                        Icon(Icons.Default.Search, contentDescription = "Search")
-                                    }
-                                }
-                            }
-
-                            // Search Results
-                            if (searchResults.isNotEmpty()) {
-                                Text(
-                                    text = "Select matching entry:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    searchResults.take(5).forEach { result ->
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface,
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            ) {
-                                                AsyncImage(
-                                                    model = ImageRequest.Builder(LocalContext.current)
-                                                        .data(result.coverImage?.best)
-                                                        .crossfade(true)
-                                                        .build(),
-                                                    contentDescription = null,
-                                                    modifier = Modifier
-                                                        .size(40.dp, 56.dp)
-                                                        .clip(RoundedCornerShape(4.dp))
-                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                                )
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = result.title?.best ?: "Untitled",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    val unitLabel = if (anilistType == "anime") "eps" else "ch"
-                                                    val meta = listOfNotNull(
-                                                        result.format,
-                                                        result.startDate?.year?.toString(),
-                                                        (result.chapters ?: result.episodes)?.let { "$it $unitLabel" }
-                                                    ).joinToString(" • ")
-                                                    if (meta.isNotBlank()) {
-                                                        Text(
-                                                            text = meta,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
-                                                }
-                                                Button(
-                                                    onClick = { onLinkMediaId(result.id.toLong()) },
-                                                    modifier = Modifier.height(36.dp),
-                                                ) {
-                                                    Text("Link")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                            // Manual ID option toggle
-                            if (!showManualId) {
-                                OutlinedButton(
-                                    onClick = { showManualId = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("Enter AniList ID manually")
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = manualIdText,
-                                        onValueChange = { manualIdText = it.filter { char -> char.isDigit() } },
-                                        label = { Text("AniList Media ID") },
-                                        placeholder = { Text("e.g. 140101") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Button(
-                                        onClick = {
-                                            val id = manualIdText.toLongOrNull()
-                                            if (id != null) onLinkMediaId(id)
-                                        },
-                                        enabled = manualIdText.isNotBlank(),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Icon(Icons.Default.CloudSync, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Link by ID")
-                                    }
-                                }
+                                Icon(Icons.Default.Search, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Search & Link AniList")
                             }
                         }
                     }

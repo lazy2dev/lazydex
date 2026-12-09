@@ -247,6 +247,7 @@ class MediaDetailsViewModelTest {
         syncEngine: AnilistSyncEngine? = null,
         tokenStore: AnilistTokenStore? = null,
         coverCache: app.lazydex.data.cache.CoverCache? = null,
+        client: AnilistApi? = null,
     ): MediaDetailsViewModel {
         val instance = MediaDetailsViewModel(
             savedStateHandle = savedStateHandle,
@@ -257,6 +258,7 @@ class MediaDetailsViewModelTest {
             mediaLinkDao = mediaLinkDao,
             syncEngine = syncEngine,
             tokenStore = tokenStore,
+            client = client,
             ioDispatcher = testDispatcher,
             coverCache = coverCache,
         )
@@ -1439,6 +1441,71 @@ class MediaDetailsViewModelTest {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun searchAniListTracker_success_updatesResultsAndClearsError() = runTest {
+        val jsonBody = """
+            {"data":{"Page":{"media":[{
+                "id": 105398,
+                "title": {"userPreferred": "Solo Leveling", "english": "Solo Leveling"},
+                "format": "MANGA",
+                "status": "FINISHED",
+                "averageScore": 86,
+                "description": "In a world where hunters battle monsters."
+            }]}}}
+        """.trimIndent()
+        val fakeOkHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(okhttp3.ResponseBody.create(null, jsonBody))
+                    .build()
+            }
+            .build()
+        val api = AnilistApi(
+            okHttpClient = fakeOkHttp,
+            tokenStore = AnilistTokenStore(FakeSharedPreferences()),
+            limiter = TokenBucketLimiter(),
+            ioDispatcher = testDispatcher,
+        )
+        val vm = createViewModel(client = api)
+
+        vm.searchAniListTracker("Solo Leveling")
+
+        val state = vm.uiState.value
+        assertFalse(state.isSearchingTracker)
+        assertNull(state.trackerSearchError)
+        assertEquals(1, state.trackerSearchResults.size)
+        assertEquals(105398, state.trackerSearchResults.first().id)
+        assertEquals("In a world where hunters battle monsters.", state.trackerSearchResults.first().description)
+    }
+
+    @Test
+    fun searchAniListTracker_failure_setsError_andClearResets() = runTest {
+        val fakeOkHttp = OkHttpClient.Builder()
+            .addInterceptor { throw java.io.IOException("Network unavailable") }
+            .build()
+        val api = AnilistApi(
+            okHttpClient = fakeOkHttp,
+            tokenStore = AnilistTokenStore(FakeSharedPreferences()),
+            limiter = TokenBucketLimiter(),
+            ioDispatcher = testDispatcher,
+        )
+        val vm = createViewModel(client = api)
+
+        vm.searchAniListTracker("Solo Leveling")
+
+        assertFalse(vm.uiState.value.isSearchingTracker)
+        assertEquals("Network unavailable", vm.uiState.value.trackerSearchError)
+        assertTrue(vm.uiState.value.trackerSearchResults.isEmpty())
+
+        vm.clearTrackerSearchResults()
+        assertNull(vm.uiState.value.trackerSearchError)
+        assertTrue(vm.uiState.value.trackerSearchResults.isEmpty())
     }
 }
 

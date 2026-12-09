@@ -105,6 +105,7 @@ data class MediaDetailsUiState(
     val suggestedTracker: SuggestedTracker? = null,
     val trackerSearchResults: List<AniListMedia> = emptyList(),
     val isSearchingTracker: Boolean = false,
+    val trackerSearchError: String? = null,
     val lastUpdated: Long = System.currentTimeMillis(),
     val isAdult: Boolean = false,
     val averageScore: Int? = null,
@@ -1010,31 +1011,44 @@ class MediaDetailsViewModel(
     fun searchAniListTracker(query: String) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) {
-            _uiState.value = _uiState.value.copy(trackerSearchResults = emptyList())
+            _uiState.value = _uiState.value.copy(
+                trackerSearchResults = emptyList(),
+                trackerSearchError = null,
+            )
             return
         }
         val anilistClient = client ?: return
         val mediaType = if (_uiState.value.mediaType == MediaType.ANIME || _uiState.value.mediaType == MediaType.TV || _uiState.value.mediaType == MediaType.MOVIE) "ANIME" else "MANGA"
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSearchingTracker = true)
+            _uiState.value = _uiState.value.copy(
+                isSearchingTracker = true,
+                trackerSearchError = null,
+            )
             try {
                 val results = withContext(ioDispatcher) {
-                    anilistClient.searchMedia(cleanQuery, mediaType, perPage = 8)
+                    anilistClient.searchMedia(cleanQuery, mediaType, perPage = 10)
                 }
-                _uiState.value = _uiState.value.copy(trackerSearchResults = results, isSearchingTracker = false)
+                _uiState.value = _uiState.value.copy(
+                    trackerSearchResults = results,
+                    isSearchingTracker = false,
+                    trackerSearchError = null,
+                )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     trackerSearchResults = emptyList(),
                     isSearchingTracker = false,
-                    errorMsg = "Search failed: ${e.message}"
+                    trackerSearchError = e.message ?: "Search failed",
                 )
             }
         }
     }
 
     fun clearTrackerSearchResults() {
-        _uiState.value = _uiState.value.copy(trackerSearchResults = emptyList())
+        _uiState.value = _uiState.value.copy(
+            trackerSearchResults = emptyList(),
+            trackerSearchError = null,
+        )
     }
 
     fun linkAniListId(remoteId: Long) {

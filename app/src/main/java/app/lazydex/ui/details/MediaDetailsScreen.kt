@@ -112,6 +112,7 @@ import app.lazydex.ui.details.components.MediaDescriptionSection
 import app.lazydex.ui.details.components.MediaDetailsSkeleton
 import app.lazydex.ui.details.components.MediaInfoHeader
 import app.lazydex.ui.details.components.MediaTrackerSyncDialog
+import app.lazydex.ui.details.components.TrackerSearchDialog
 import app.lazydex.ui.details.components.MediaTrackingSection
 import app.lazydex.ui.details.components.TrackClassificationSelector
 import app.lazydex.ui.details.components.TrackDateSelector
@@ -137,6 +138,7 @@ private sealed interface ActiveDialog {
     data object Cover : ActiveDialog
     data object SourceUrl : ActiveDialog
     data object Sync : ActiveDialog
+    data object TrackerSearch : ActiveDialog
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -603,7 +605,11 @@ fun MediaDetailsScreen(
                         },
                         isSynced = state.anilistSyncStatus == "SYNCED",
                         onSyncClick = {
-                            activeDialog = ActiveDialog.Sync
+                            activeDialog = if (!state.isNew && state.isAnilistLoggedIn && state.anilistMediaId == null) {
+                                ActiveDialog.TrackerSearch
+                            } else {
+                                ActiveDialog.Sync
+                            }
                         },
                         onEditClick = {
                             enterEditMode()
@@ -1068,18 +1074,35 @@ fun MediaDetailsScreen(
                     startDate = state.startDate,
                     endDate = state.endDate,
                     onSyncNow = { viewModel.syncWithAniList() },
-                    onLinkMediaId = { id -> viewModel.linkAniListId(id) },
+                    onOpenSearch = {
+                        viewModel.clearTrackerSearchResults()
+                        activeDialog = ActiveDialog.TrackerSearch
+                    },
                     onUnlink = { viewModel.unlinkAniList() },
                     onOpenSettings = {
                         onNavigateToTracking?.invoke()
                     },
-                    searchResults = state.trackerSearchResults,
+                    onDismissRequest = {
+                        activeDialog = null
+                    }
+                )
+            }
+            ActiveDialog.TrackerSearch -> {
+                TrackerSearchDialog(
+                    initialQuery = state.title,
+                    mediaType = state.mediaType,
+                    results = state.trackerSearchResults,
                     isSearching = state.isSearchingTracker,
+                    searchError = state.trackerSearchError,
                     onSearch = { query -> viewModel.searchAniListTracker(query) },
+                    onConfirmSelection = { id ->
+                        viewModel.linkAniListId(id)
+                        activeDialog = null
+                    },
                     onDismissRequest = {
                         viewModel.clearTrackerSearchResults()
                         activeDialog = null
-                    }
+                    },
                 )
             }
             null -> {}
