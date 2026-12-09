@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -79,7 +81,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.LibraryDisplayMode
@@ -89,6 +93,7 @@ import app.lazydex.ui.components.DexBottomActionMenu
 import app.lazydex.ui.components.DexSettingsSheet
 import app.lazydex.ui.components.EmptyState
 import app.lazydex.ui.components.MediaCard
+import app.lazydex.ui.components.Pill
 import app.lazydex.domain.model.MediaType
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.components.VerticalFastScroller
@@ -258,10 +263,10 @@ fun DexScreen(
                                     text = "Dex",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                val activeIndex = pagerState.currentPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
-                                val activeTab = tabs.getOrNull(activeIndex)
                                 if (activeTab != null && tabs.size > 1) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -272,9 +277,17 @@ fun DexScreen(
                                             text = activeTab.name,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
+                                }
+                                if (uiState.showItemCount && tabs.isNotEmpty()) {
+                                    Pill(
+                                        text = "$activeTabItemsCount",
+                                        fontSize = 14.sp,
+                                    )
                                 }
                             }
                         }
@@ -428,10 +441,16 @@ fun DexScreen(
                 }
             }
             else -> {
+                val layoutDirection = LocalLayoutDirection.current
+                val bottomBarPadding = innerPadding.calculateBottomPadding()
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            start = innerPadding.calculateStartPadding(layoutDirection),
+                            end = innerPadding.calculateEndPadding(layoutDirection),
+                        )
                 ) {
                     HorizontalPager(
                         state = pagerState,
@@ -474,20 +493,25 @@ fun DexScreen(
                                 message = message,
                                 actionLabel = actionLabel,
                                 onActionClick = actionCallback,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = bottomBarPadding)
                             )
                         } else {
                             if (uiState.displayMode == LibraryDisplayMode.LIST) {
+                                val listContentPadding = PaddingValues(
+                                    top = 4.dp,
+                                    bottom = 4.dp + fabBottomClearance + bottomBarPadding
+                                )
                                 VerticalFastScroller(
                                     listState = pageListState,
+                                    topContentPadding = listContentPadding.calculateTopPadding(),
+                                    endContentPadding = listContentPadding.calculateEndPadding(layoutDirection),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     LazyColumn(
                                         state = pageListState,
-                                        contentPadding = PaddingValues(
-                                            top = 4.dp,
-                                            bottom = 4.dp + fabBottomClearance
-                                        ),
+                                        contentPadding = listContentPadding,
                                         modifier = Modifier.fillMaxSize()
                                     ) {
                                         items(
@@ -525,7 +549,7 @@ fun DexScreen(
                                     start = 8.dp,
                                     top = 8.dp,
                                     end = 8.dp,
-                                    bottom = 8.dp + fabBottomClearance
+                                    bottom = 8.dp + fabBottomClearance + bottomBarPadding
                                 )
 
                                 VerticalGridFastScroller(
@@ -533,6 +557,8 @@ fun DexScreen(
                                     columns = gridCells,
                                     arrangement = horizontalArrangement,
                                     contentPadding = gridContentPadding,
+                                    topContentPadding = gridContentPadding.calculateTopPadding(),
+                                    endContentPadding = gridContentPadding.calculateEndPadding(layoutDirection),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     LazyVerticalGrid(

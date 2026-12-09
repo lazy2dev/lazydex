@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -887,11 +886,15 @@ private fun DetailedListMediaItem(
     val rating = item.rating
     val avgScore = item.averageScore
 
+    val cardShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 14.dp, bottomEnd = 14.dp)
+    val coverShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(cardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -901,14 +904,14 @@ private fun DetailedListMediaItem(
                 .width(72.dp)
                 .fillMaxHeight()
                 .heightIn(min = 104.dp)
-                .shadow(3.dp, RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 2.dp, bottomEnd = 2.dp))
+                .shadow(3.dp, coverShape)
                 .zIndex(1f)
         ) {
             CoverImage(
                 coverImagePath = item.coverImagePath,
                 title = item.title,
                 coverImageUrl = item.coverImageUrl,
-                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 2.dp, bottomEnd = 2.dp),
+                shape = coverShape,
                 isObscured = isAdultObscured,
                 modifier = Modifier
                     .fillMaxSize()
@@ -948,7 +951,6 @@ private fun DetailedListMediaItem(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .offset(x = (-2).dp)
                 .zIndex(0f)
         ) {
             Row(

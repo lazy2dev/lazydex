@@ -161,23 +161,20 @@ fun VerticalFastScroller(
             }
 
             // When list scrolled
-            LaunchedEffect(scrolled) {
-                scrolled.sample(100).collectLatest {
-                    if (isThumbDragged) return@collectLatest
-                    val scrollProportion = (maxRemainingSections - remainingSections) / maxRemainingSections
-                    thumbOffsetY = (thumbTopPadding + trackHeightPx * scrollProportion)
-                        .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
-                }
-            }
-
-            if (anyScrollInProgress) {
-                scrolled.tryEmit(Unit)
+            if (layoutInfo.totalItemsCount != 0 && !isThumbDragged && trackHeightPx > 0f) {
+                val scrollProportion = computeListScrollProportion(remainingSections, maxRemainingSections)
+                thumbOffsetY = (thumbTopPadding + trackHeightPx * scrollProportion)
+                    .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
+                if (stableScrollInProgress) scrolled.tryEmit(Unit)
             }
 
             val alpha = remember { Animatable(0f) }
             val isThumbVisible = alpha.value > 0f
             LaunchedEffect(isThumbDragged, anyScrollInProgress) {
-                if (!thumbAllowed()) return@LaunchedEffect
+                if (!thumbAllowed()) {
+                    alpha.animateTo(0f, animationSpec = ImmediateFadeOutAnimationSpec)
+                    return@LaunchedEffect
+                }
                 if (isThumbDragged || anyScrollInProgress) {
                     alpha.snapTo(1f)
                 } else {
@@ -189,16 +186,22 @@ fun VerticalFastScroller(
             Box(
                 modifier = Modifier
                     .offset { IntOffset(x = 0, y = thumbOffsetY.roundToInt()) }
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            val newOffsetY = (thumbOffsetY + delta)
-                                .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
-                            if (newOffsetY != thumbOffsetY) {
-                                thumbOffsetY = newOffsetY
-                            }
+                    .then(
+                        if (isThumbVisible && !listState.isScrollInProgress) {
+                            Modifier.draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    val newOffsetY = (thumbOffsetY + delta)
+                                        .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
+                                    if (newOffsetY != thumbOffsetY) {
+                                        thumbOffsetY = newOffsetY
+                                    }
+                                },
+                                interactionSource = dragInteractionSource,
+                            )
+                        } else {
+                            Modifier
                         },
-                        interactionSource = dragInteractionSource,
                     )
                     .then(
                         if (isThumbVisible && !isThumbDragged && !listState.isScrollInProgress) {
@@ -208,6 +211,7 @@ fun VerticalFastScroller(
                         },
                     )
                     .height(ThumbLength)
+                    .padding(horizontal = 8.dp)
                     .padding(end = endContentPadding)
                     .width(ThumbThickness)
                     .alpha(alpha.value)
@@ -343,25 +347,22 @@ fun VerticalGridFastScroller(
             }
 
             // When list scrolled
-            LaunchedEffect(scrolled) {
-                scrolled.sample(100).collectLatest {
-                    if (isThumbDragged) return@collectLatest
-                    val scrollOffset = computeGridScrollOffset(state, columnCount)
-                    val scrollRange = computeGridScrollRange(state, columnCount)
-                    val proportion = computeGridScrollProportion(scrollOffset, scrollRange, heightPx)
-                    thumbOffsetY = (thumbTopPadding + trackHeightPx * proportion)
-                        .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
-                }
-            }
-
-            if (anyScrollInProgress) {
-                scrolled.tryEmit(Unit)
+            if (layoutInfo.totalItemsCount != 0 && !isThumbDragged && trackHeightPx > 0f) {
+                val scrollOffset = computeGridScrollOffset(state, columnCount)
+                val scrollRange = computeGridScrollRange(state, columnCount)
+                val proportion = computeGridScrollProportion(scrollOffset, scrollRange, heightPx)
+                thumbOffsetY = (thumbTopPadding + trackHeightPx * proportion)
+                    .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
+                if (stableScrollInProgress) scrolled.tryEmit(Unit)
             }
 
             val alpha = remember { Animatable(0f) }
             val isThumbVisible = alpha.value > 0f
             LaunchedEffect(isThumbDragged, anyScrollInProgress) {
-                if (!thumbAllowed()) return@LaunchedEffect
+                if (!thumbAllowed()) {
+                    alpha.animateTo(0f, animationSpec = ImmediateFadeOutAnimationSpec)
+                    return@LaunchedEffect
+                }
                 if (isThumbDragged || anyScrollInProgress) {
                     alpha.snapTo(1f)
                 } else {
@@ -373,16 +374,22 @@ fun VerticalGridFastScroller(
             Box(
                 modifier = Modifier
                     .offset { IntOffset(x = 0, y = thumbOffsetY.roundToInt()) }
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { delta ->
-                            val newOffsetY = (thumbOffsetY + delta)
-                                .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
-                            if (newOffsetY != thumbOffsetY) {
-                                thumbOffsetY = newOffsetY
-                            }
+                    .then(
+                        if (isThumbVisible && !state.isScrollInProgress) {
+                            Modifier.draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    val newOffsetY = (thumbOffsetY + delta)
+                                        .coerceIn(thumbTopPadding, thumbTopPadding + trackHeightPx)
+                                    if (newOffsetY != thumbOffsetY) {
+                                        thumbOffsetY = newOffsetY
+                                    }
+                                },
+                                interactionSource = dragInteractionSource,
+                            )
+                        } else {
+                            Modifier
                         },
-                        interactionSource = dragInteractionSource,
                     )
                     .then(
                         if (isThumbVisible && !isThumbDragged && !state.isScrollInProgress) {
@@ -392,6 +399,7 @@ fun VerticalGridFastScroller(
                         },
                     )
                     .height(ThumbLength)
+                    .padding(horizontal = 8.dp)
                     .padding(end = endContentPadding)
                     .width(ThumbThickness)
                     .alpha(alpha.value)
@@ -409,6 +417,14 @@ fun VerticalGridFastScroller(
             }
         }
     }
+}
+
+internal fun computeListScrollProportion(
+    remainingSections: Float,
+    maxRemainingSections: Float,
+): Float {
+    if (maxRemainingSections <= 0f) return 0f
+    return (1f - remainingSections / maxRemainingSections).coerceIn(0f, 1f)
 }
 
 internal fun computeGridScrollProportion(
