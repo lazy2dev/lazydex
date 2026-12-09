@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -41,34 +45,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.ThemePreset
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
+import app.lazydex.ui.theme.LazyDexTheme
 import org.koin.androidx.compose.koinViewModel
-
-private data class PresetPreviewInfo(
-    val preset: ThemePreset,
-    val title: String,
-    val darkPrimary: Color,
-    val darkBg: Color,
-    val darkSurface: Color,
-    val lightPrimary: Color,
-    val lightBg: Color,
-    val lightSurface: Color
-)
-
-private val PresetsList = listOf(
-    PresetPreviewInfo(ThemePreset.DEFAULT, "Default", Color(0xFF5795D9), Color(0xFF1B1D23), Color(0xFF23272C), Color(0xFF2F6DB5), Color(0xFFF8F9FA), Color(0xFFE2E8F0)),
-    PresetPreviewInfo(ThemePreset.DYNAMIC, "Dynamic", Color(0xFF8AB4F8), Color(0xFF1F1F1F), Color(0xFF2B2B2B), Color(0xFF1972E8), Color(0xFFF8F9FA), Color(0xFFE2E8F0)),
-    PresetPreviewInfo(ThemePreset.MANGA, "Manga", Color(0xFF22C55E), Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF16A34A), Color(0xFFF8F9FA), Color(0xFFE2E8F0)),
-    PresetPreviewInfo(ThemePreset.GAME, "Game", Color(0xFFA855F7), Color(0xFF15102A), Color(0xFF281E52), Color(0xFF9333EA), Color(0xFFF8F9FA), Color(0xFFE2E8F0)),
-    PresetPreviewInfo(ThemePreset.MOVIE, "Movie", Color(0xFFF97316), Color(0xFF1C1310), Color(0xFF32231E), Color(0xFFEA580C), Color(0xFFF8F9FA), Color(0xFFE2E8F0))
-)
 
 @Composable
 fun AppearanceScreen(
@@ -147,20 +134,12 @@ fun AppearanceScreen(
             // ==================== COLOR SCHEME PRESETS ====================
             PreferenceGroupHeader(title = "Color preset")
 
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(PresetsList, key = { it.preset.name }) { info ->
-                    AppThemePreviewItem(
-                        info = info,
-                        isSelected = state.themePreset == info.preset,
-                        isDark = isDark,
-                        onClick = { viewModel.setThemePreset(info.preset) }
-                    )
-                }
-            }
+            AppThemesList(
+                currentPreset = state.themePreset,
+                isDark = isDark,
+                amoled = state.amoledMode,
+                onItemClick = { viewModel.setThemePreset(it) },
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -188,108 +167,189 @@ fun AppearanceScreen(
 }
 
 @Composable
-private fun AppThemePreviewItem(
-    info: PresetPreviewInfo,
-    isSelected: Boolean,
+private fun AppThemesList(
+    currentPreset: ThemePreset,
     isDark: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    amoled: Boolean,
+    onItemClick: (ThemePreset) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val primaryColor = if (isDark) info.darkPrimary else info.lightPrimary
-    val backgroundColor = if (isDark) info.darkBg else info.lightBg
-    val surfaceColor = if (isDark) info.darkSurface else info.lightSurface
-
-    Column(
-        modifier = modifier
-            .width(80.dp)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 76.dp, height = 120.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(backgroundColor)
-                .border(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Header bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(18.dp)
-                        .background(primaryColor)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                // Content mock lines
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .fillMaxWidth(0.7f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(surfaceColor)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(surfaceColor)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+        items(
+            items = ThemePreset.entries,
+            key = { "theme-${it.name}" },
+        ) { preset ->
+            Column(
+                modifier = Modifier
+                    .width(114.dp)
+                    .padding(top = 8.dp),
+            ) {
+                LazyDexTheme(
+                    darkTheme = isDark,
+                    themePreset = preset,
+                    amoledMode = amoled,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(primaryColor.copy(alpha = 0.6f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(surfaceColor)
+                    AppThemePreviewItem(
+                        selected = currentPreset == preset,
+                        onClick = { onItemClick(preset) },
                     )
                 }
-            }
 
-            if (isSelected) {
-                Box(
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = preset.displayLabel(),
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
+                        .fillMaxWidth()
+                        .alpha(0.78f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    minLines = 2,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppThemePreviewItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(9f / 16f)
+            .border(
+                width = 4.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    DividerDefaults.color
+                },
+                shape = RoundedCornerShape(17.dp),
+            )
+            .padding(4.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(onClick = onClick),
+    ) {
+        // App Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight(0.8f)
+                    .weight(0.7f)
+                    .padding(end = 4.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        shape = MaterialTheme.shapes.small,
+                    ),
+            )
+
+            Box(
+                modifier = Modifier.weight(0.3f),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (selected) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.Filled.CheckCircle,
                         contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(14.dp)
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        // Cover
+        Box(
+            modifier = Modifier
+                .padding(start = 8.dp, top = 2.dp)
+                .background(
+                    color = DividerDefaults.color,
+                    shape = MaterialTheme.shapes.small,
+                )
+                .fillMaxWidth(0.5f)
+                .aspectRatio(2f / 3f),
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .size(width = 24.dp, height = 16.dp)
+                    .clip(RoundedCornerShape(5.dp)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(12.dp)
+                        .background(MaterialTheme.colorScheme.tertiary),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(12.dp)
+                        .background(MaterialTheme.colorScheme.secondary),
+                )
+            }
+        }
 
-        Text(
-            text = info.title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        // Bottom bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(17.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = CircleShape,
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .alpha(0.6f)
+                            .height(17.dp)
+                            .weight(1f)
+                            .background(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                shape = MaterialTheme.shapes.small,
+                            ),
+                    )
+                }
+            }
+        }
     }
+}
+
+private fun ThemePreset.displayLabel(): String = when (this) {
+    ThemePreset.DEFAULT -> "Default"
+    ThemePreset.DYNAMIC -> "Dynamic"
+    ThemePreset.MANGA -> "Manga"
+    ThemePreset.GAME -> "Game"
+    ThemePreset.MOVIE -> "Movie"
 }
