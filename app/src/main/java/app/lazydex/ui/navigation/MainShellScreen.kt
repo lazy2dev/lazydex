@@ -340,6 +340,7 @@ fun MainShellScreen(
 
     if (showQuickAddSheet) {
         QuickAddBottomSheet(
+            initialMediaType = dexActiveType ?: MediaType.NOVEL,
             onDismiss = { showQuickAddSheet = false },
             onQuickAdd = { title, type, format, status, progress, total, coverPath, coverUrl ->
                 showQuickAddSheet = false

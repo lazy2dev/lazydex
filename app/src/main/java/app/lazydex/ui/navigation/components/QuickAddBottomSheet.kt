@@ -3,16 +3,26 @@ package app.lazydex.ui.navigation.components
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -22,25 +32,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -49,14 +60,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,24 +78,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.domain.model.resolveMediaType
+import app.lazydex.ui.components.CoverImage
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
-import coil3.compose.AsyncImage
+import app.lazydex.ui.theme.StatusPaused
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickAddBottomSheet(
     onDismiss: () -> Unit,
@@ -109,46 +127,85 @@ fun QuickAddBottomSheet(
     onNavigateToBrowse: (query: String) -> Unit,
     onNavigateToExisting: (id: String) -> Unit,
     existingItems: List<MediaItem>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialMediaType: MediaType = MediaType.NOVEL
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
     var title by rememberSaveable { mutableStateOf("") }
-    var selectedType by rememberSaveable { mutableStateOf(MediaType.NOVEL) }
+    var selectedType by rememberSaveable { mutableStateOf(initialMediaType) }
     var selectedFormat by rememberSaveable { mutableStateOf("") }
     var selectedStatus by rememberSaveable { mutableStateOf(UserStatus.CURRENT) }
     var currentProgressText by rememberSaveable { mutableStateOf("") }
     var totalUnitsText by rememberSaveable { mutableStateOf("") }
     var coverUriOrUrl by rememberSaveable { mutableStateOf("") }
-    var showCoverDialog by rememberSaveable { mutableStateOf(false) }
+    var coverUrlDraft by rememberSaveable { mutableStateOf("") }
+    var showCoverEditor by rememberSaveable { mutableStateOf(false) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
     var isClipboardDismissed by rememberSaveable { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
-    // Device Image Picker with safe caching to internal app storage
+    fun deleteTempCoverIfOwned(path: String) {
+        if (path.isNotBlank() && !path.startsWith("http", ignoreCase = true)) {
+            val file = File(path)
+            if (file.name.startsWith("quick_add_")) {
+                file.delete()
+            }
+        }
+    }
+
+    // Clean up orphaned temp cover file if sheet is dismissed without submitting
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!isSubmitting) {
+                deleteTempCoverIfOwned(coverUriOrUrl)
+            }
+        }
+    }
+
+    // Device Image Picker with off-main-thread caching to internal cacheDir
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val tempFile = File(context.cacheDir, "quick_add_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    tempFile.outputStream().use { output -> input.copyTo(output) }
+            val previousCover = coverUriOrUrl
+            scope.launch {
+                val cachedPath = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val tempFile = File(context.cacheDir, "quick_add_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tempFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (tempFile.exists() && tempFile.length() > 0L) {
+                            deleteTempCoverIfOwned(previousCover)
+                            tempFile.absolutePath
+                        } else {
+                            tempFile.delete()
+                            null
+                        }
+                    }.getOrNull()
                 }
-                coverUriOrUrl = tempFile.absolutePath
+                if (cachedPath != null) {
+                    coverUriOrUrl = cachedPath
+                    coverUrlDraft = ""
+                    showCoverEditor = false
+                }
             }
-            showCoverDialog = false
         }
     }
 
-    // Smart clipboard URL detection
+    // Smart clipboard detection: URL vs short plain-text title
     val clipboardText = remember {
         clipboardManager.getText()?.text?.toString()?.trim()
     }
     val clipboardUrl = remember(clipboardText) {
         if (!clipboardText.isNullOrBlank() &&
-            (clipboardText.startsWith("http://", ignoreCase = true) || clipboardText.startsWith("https://", ignoreCase = true))
+            (clipboardText.startsWith("http://", ignoreCase = true) ||
+                clipboardText.startsWith("https://", ignoreCase = true))
         ) {
             clipboardText
         } else null
@@ -161,28 +218,76 @@ fun QuickAddBottomSheet(
             clipboardUrl
         }
     }
-
-    // Duplicate detection against current library
-    val matchingItem = remember(title, existingItems) {
-        val trimmed = title.trim()
-        if (trimmed.length >= 2) {
-            existingItems.firstOrNull { it.title.equals(trimmed, ignoreCase = true) }
+    val clipboardTitleCandidate = remember(clipboardText, clipboardUrl) {
+        if (clipboardUrl == null && !clipboardText.isNullOrBlank() && clipboardText.length <= 80) {
+            clipboardText.replace('\n', ' ').trim()
         } else null
     }
 
-    // Dynamic formats and unit labels aligned with TypeConfig schema
+    // Type-aware duplicate detection (exact match on title + type first, then cross-type)
+    val matchingEntry = remember(title, selectedType, existingItems) {
+        val trimmed = title.trim()
+        if (trimmed.length >= 2) {
+            val exact = existingItems.firstOrNull {
+                it.title.equals(trimmed, ignoreCase = true) && resolveMediaType(it.type) == selectedType
+            }
+            if (exact != null) {
+                exact to true
+            } else {
+                existingItems.firstOrNull { it.title.equals(trimmed, ignoreCase = true) }?.let { it to false }
+            }
+        } else null
+    }
+
     val formats = remember(selectedType) { getFormatsForMediaType(selectedType) }
     val unitLabel = remember(selectedType) { getUnitLabel(selectedType) }
+    val quickStatuses = remember {
+        listOf(
+            UserStatus.CURRENT,
+            UserStatus.PLANNING,
+            UserStatus.COMPLETED,
+            UserStatus.PAUSED
+        )
+    }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+    fun submit(editAfter: Boolean) {
+        if (title.isBlank() || isSubmitting) return
+        isSubmitting = true
+        val trimmedCover = coverUriOrUrl.trim()
+        val isRemote = trimmedCover.startsWith("http://", ignoreCase = true) ||
+            trimmedCover.startsWith("https://", ignoreCase = true)
+        val finalCoverImagePath = if (!isRemote && trimmedCover.isNotBlank()) trimmedCover else ""
+        val finalCoverImageUrl = if (isRemote && trimmedCover.isNotBlank()) trimmedCover else null
+        val totalInt = totalUnitsText.toIntOrNull()
+        val rawProgress = if (selectedStatus == UserStatus.PLANNING) 0 else (currentProgressText.toIntOrNull() ?: 0)
+        val clampedProgress = if (totalInt != null && totalInt > 0) rawProgress.coerceAtMost(totalInt) else rawProgress
+
+        val callback = if (editAfter) onAddAndEdit else onQuickAdd
+        callback(
+            title.trim(),
+            selectedType,
+            selectedFormat,
+            selectedStatus,
+            clampedProgress,
+            totalInt,
+            finalCoverImagePath,
+            finalCoverImageUrl
+        )
+    }
+
+    // Skip auto-focusing IME when a clipboard URL is waiting so Import stays unobstructed
+    LaunchedEffect(clipboardUrl) {
+        if (clipboardUrl == null) {
+            focusRequester.requestFocus()
+        }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = { WindowInsets.ime.union(WindowInsets.navigationBars) },
         modifier = modifier
     ) {
@@ -190,61 +295,77 @@ fun QuickAddBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            // Header (No close X button, consistent with Komikku & LazyDex bottom sheets)
-            Text(
-                text = "Quick Add",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+            // 1. Header Row (Quiet Browse action, no X close button per Komikku style)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Quick Add",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = { onNavigateToBrowse(title.trim()) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Browse",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
 
-            // Smart Clipboard Detected Card (with dismiss X button)
-            if (clipboardUrl != null && !isClipboardDismissed) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    shape = RoundedCornerShape(12.dp),
+            // 2. Smart Clipboard Strip (1-line URL import OR short title paste)
+            if (!isClipboardDismissed && (clipboardUrl != null || (clipboardTitleCandidate != null && title.isBlank()))) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 12.dp)
+                        .let { mod ->
+                            if (clipboardUrl == null && clipboardTitleCandidate != null) {
+                                mod.clickable {
+                                    title = clipboardTitleCandidate
+                                    isClipboardDismissed = true
+                                }
+                            } else mod
+                        }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Link,
+                            imageVector = if (clipboardUrl != null) Icons.Default.Link else Icons.Default.ContentPaste,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Link in clipboard",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                            )
-                            Text(
-                                text = clipboardDomain,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = { onImportUrl(clipboardUrl) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            Text("Import")
+                        Text(
+                            text = if (clipboardUrl != null) clipboardDomain else "Paste: \"$clipboardTitleCandidate\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (clipboardUrl != null) {
+                            TextButton(
+                                onClick = { onImportUrl(clipboardUrl) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("Import", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                         IconButton(
                             onClick = { isClipboardDismissed = true },
@@ -253,116 +374,360 @@ fun QuickAddBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Dismiss clipboard suggestion",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
                 }
             }
 
-            // 1. Hero Block: Cover Thumbnail + Title Input & Formats
+            Spacer(Modifier.height(10.dp))
+
+            // 3. Hero Row: CoverImage (4dp radius) + Title OutlinedTextField
+            val isRemoteCover = coverUriOrUrl.startsWith("http://", ignoreCase = true) ||
+                coverUriOrUrl.startsWith("https://", ignoreCase = true)
+
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.Top
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Cover Thumbnail (56x80dp standard 2:3 ratio)
                 Box(
                     modifier = Modifier
-                        .size(width = 56.dp, height = 80.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { showCoverDialog = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (coverUriOrUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = coverUriOrUrl,
-                            contentDescription = "Cover Image",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddPhotoAlternate,
-                                contentDescription = "Add Cover",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text(
-                                text = "Cover",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                        .size(width = 52.dp, height = 78.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            if (!showCoverEditor && isRemoteCover) {
+                                coverUrlDraft = coverUriOrUrl
+                            }
+                            showCoverEditor = !showCoverEditor
                         }
+                ) {
+                    CoverImage(
+                        coverImagePath = if (!isRemoteCover) coverUriOrUrl else "",
+                        title = title.ifBlank { "New Item" },
+                        coverImageUrl = if (isRemoteCover) coverUriOrUrl else null,
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit cover",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(12.dp)
+                        )
                     }
                 }
 
                 Spacer(Modifier.width(12.dp))
 
-                // Title Input + Clear & Paste Buttons
-                Column(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Title") },
-                        placeholder = { Text("Enter title to add...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (title.isNotEmpty()) {
-                                    IconButton(onClick = { title = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Clear title",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val clip = clipboardManager.getText()?.text?.toString()?.trim()
-                                        if (!clip.isNullOrBlank()) {
-                                            title = clip
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentPaste,
-                                        contentDescription = "Paste from clipboard",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    placeholder = { Text("Enter title...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    trailingIcon = {
+                        if (title.isNotEmpty()) {
+                            IconButton(onClick = { title = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear title",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = if (showDetails) ImeAction.Next else ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { submit(editAfter = false) }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                )
+            }
+
+            // Inline Cover Editor Bar (replaces nested AlertDialog)
+            AnimatedVisibility(
+                visible = showCoverEditor,
+                enter = expandVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(durationMillis = 200)),
+                exit = shrinkVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(durationMillis = 150))
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                    )
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalButton(
+                                onClick = { imagePickerLauncher.launch("image/*") },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Gallery", style = MaterialTheme.typography.labelMedium)
+                            }
 
-                    // Format Sub-Chips (Dynamic based on selected MediaType from TypeConfig schema)
-                    if (formats.isNotEmpty()) {
+                            Spacer(Modifier.weight(1f))
+
+                            if (coverUriOrUrl.isNotBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        deleteTempCoverIfOwned(coverUriOrUrl)
+                                        coverUriOrUrl = ""
+                                        coverUrlDraft = ""
+                                        showCoverEditor = false
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text("Clear", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = coverUrlDraft,
+                            onValueChange = { coverUrlDraft = it },
+                            label = { Text("Cover URL") },
+                            placeholder = { Text("https://...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp),
+                            trailingIcon = {
+                                if (coverUrlDraft.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            deleteTempCoverIfOwned(coverUriOrUrl)
+                                            coverUriOrUrl = coverUrlDraft.trim()
+                                            showCoverEditor = false
+                                        }
+                                    ) {
+                                        Text("Apply")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // 4. Media Type Selector (3x2 FlowRow, zero horizontal scroll)
+            Text(
+                text = "Media Type",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 3
+            ) {
+                MediaType.entries.forEach { type ->
+                    val isSelected = selectedType == type
+                    val accent = type.color()
+                    Surface(
+                        onClick = {
+                            selectedType = type
+                            selectedFormat = ""
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                        border = if (isSelected) BorderStroke(1.dp, accent) else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                    ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = type.icon(),
+                                contentDescription = null,
+                                tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = type.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Status Selector (4-up 1 row with UserStatus.icon() & UserStatus.color())
+            Text(
+                text = "Status",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                quickStatuses.forEach { status ->
+                    val isSelected = selectedStatus == status
+                    val accent = status.color()
+                    Surface(
+                        onClick = {
+                            selectedStatus = status
+                            if (status == UserStatus.COMPLETED && totalUnitsText.isNotBlank() && currentProgressText.isBlank()) {
+                                currentProgressText = totalUnitsText
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                        border = if (isSelected) BorderStroke(1.dp, accent) else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = status.icon(),
+                                contentDescription = null,
+                                tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = status.displayName,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Collapsible Format & Progress Section
+            val detailsSummary = remember(selectedFormat, formats, currentProgressText, totalUnitsText, selectedStatus, unitLabel) {
+                val parts = mutableListOf<String>()
+                val formatLabel = formats.firstOrNull { it.first == selectedFormat }?.second
+                if (formatLabel != null) parts.add(formatLabel)
+                if (selectedStatus != UserStatus.PLANNING) {
+                    val cur = currentProgressText.toIntOrNull()
+                    val tot = totalUnitsText.toIntOrNull()
+                    if (cur != null && cur > 0) {
+                        parts.add(if (tot != null) "$cur/$tot $unitLabel" else "$cur $unitLabel")
+                    } else if (tot != null) {
+                        parts.add("0/$tot $unitLabel")
+                    }
+                }
+                if (parts.isEmpty()) "Optional" else parts.joinToString(" • ")
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showDetails = !showDetails }
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Format & Progress",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = detailsSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (showDetails) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (showDetails) "Collapse details" else "Expand details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showDetails,
+                enter = expandVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(durationMillis = 200)),
+                exit = shrinkVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(durationMillis = 150))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (formats.isNotEmpty()) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             formats.forEach { (formatKey, formatLabel) ->
                                 val isSelected = selectedFormat == formatKey
@@ -377,205 +742,169 @@ fun QuickAddBottomSheet(
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     },
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+                                        selectedContainerColor = selectedType.color().copy(alpha = 0.14f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    modifier = Modifier.height(28.dp)
+                                    modifier = Modifier.height(30.dp)
                                 )
                             }
+                        }
+                    }
+
+                    if (selectedStatus != UserStatus.PLANNING) {
+                        val totalInt = totalUnitsText.toIntOrNull()
+                        val currentInt = currentProgressText.toIntOrNull() ?: 0
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val next = (currentInt - 1).coerceAtLeast(0)
+                                    currentProgressText = if (next == 0) "" else next.toString()
+                                },
+                                enabled = currentInt > 0,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Remove,
+                                    contentDescription = "Decrease $unitLabel",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = currentProgressText,
+                                onValueChange = { raw ->
+                                    val digits = raw.filter { it.isDigit() }
+                                    val num = digits.toIntOrNull()
+                                    currentProgressText = if (num != null && totalInt != null && totalInt > 0 && num > totalInt) {
+                                        totalInt.toString()
+                                    } else {
+                                        digits
+                                    }
+                                },
+                                label = { Text(unitLabel) },
+                                placeholder = { Text("0") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val next = currentInt + 1
+                                    val clamped = if (totalInt != null && totalInt > 0) next.coerceAtMost(totalInt) else next
+                                    currentProgressText = clamped.toString()
+                                },
+                                enabled = totalInt == null || totalInt <= 0 || currentInt < totalInt,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Increase $unitLabel",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = totalUnitsText,
+                                onValueChange = { raw ->
+                                    val digits = raw.filter { it.isDigit() }
+                                    totalUnitsText = digits
+                                    val newTotal = digits.toIntOrNull()
+                                    if (newTotal != null && newTotal > 0) {
+                                        if (selectedStatus == UserStatus.COMPLETED && currentProgressText.isBlank()) {
+                                            currentProgressText = newTotal.toString()
+                                        } else if (currentInt > newTotal) {
+                                            currentProgressText = newTotal.toString()
+                                        }
+                                    }
+                                },
+                                label = { Text("Total") },
+                                placeholder = { Text("Opt") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { submit(editAfter = false) }
+                                ),
+                                modifier = Modifier.weight(0.85f)
+                            )
                         }
                     }
                 }
             }
 
-            // 2. Media Type Selection
-            Text(
-                text = "Media Type",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MediaType.entries.forEach { type ->
-                    val isSelected = selectedType == type
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selectedType = type
-                            selectedFormat = ""
-                        },
-                        label = { Text(type.displayName) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = type.icon(),
-                                contentDescription = null,
-                                tint = if (isSelected) MaterialTheme.colorScheme.primary else type.color(),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-                }
-            }
-
-            // 3. Status Selector (Aligned with UserStatus.displayName)
-            Text(
-                text = "Status",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-            )
-            val statuses = remember {
-                listOf(
-                    UserStatus.CURRENT,
-                    UserStatus.PLANNING,
-                    UserStatus.COMPLETED,
-                    UserStatus.PAUSED
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                statuses.forEach { status ->
-                    val isSelected = selectedStatus == status
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedStatus = status },
-                        label = { Text(status.displayName) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-                }
-            }
-
-            // 4. Progress & Units (Clean, single-label inputs)
-            Text(
-                text = "Progress",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = currentProgressText,
-                    onValueChange = { currentProgressText = it.filter { c -> c.isDigit() } },
-                    label = { Text(unitLabel) },
-                    placeholder = { Text("0") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-
-                OutlinedTextField(
-                    value = totalUnitsText,
-                    onValueChange = { totalUnitsText = it.filter { c -> c.isDigit() } },
-                    label = { Text("Total $unitLabel") },
-                    placeholder = { Text("Optional") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // 5. Duplicate Detection Inline Warning Card
-            if (matchingItem != null) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
+            // 7. Type-Aware Duplicate Warning
+            if (matchingEntry != null) {
+                val (matchedItem, isSameType) = matchingEntry
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, StatusPaused.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
+                        .padding(top = 10.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(20.dp)
+                            tint = StatusPaused,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Already in your Dex",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Text(
-                                text = "${matchingItem.title} (${matchingItem.type}) • ${matchingItem.userStatus.displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(onClick = { onNavigateToExisting(matchingItem.id) }) {
+                        Text(
+                            text = if (isSameType) {
+                                "Already in Dex • ${matchedItem.userStatus.displayName}"
+                            } else {
+                                "In Dex as ${resolveMediaType(matchedItem.type).displayName} • ${matchedItem.userStatus.displayName}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onNavigateToExisting(matchedItem.id) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
                             Text("View")
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // 6. Action Row: Primary Add vs Save & Edit (Dispatches normalized local vs remote cover)
+            // 8. Sticky Action Row: Dominant Primary CTA + Compact Secondary Edit
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = {
-                        if (title.isNotBlank()) {
-                            val isRemote = coverUriOrUrl.startsWith("http://", ignoreCase = true) || coverUriOrUrl.startsWith("https://", ignoreCase = true)
-                            val finalCoverImagePath = if (!isRemote && coverUriOrUrl.isNotBlank()) coverUriOrUrl else ""
-                            val finalCoverImageUrl = if (isRemote && coverUriOrUrl.isNotBlank()) coverUriOrUrl else null
-
-                            onQuickAdd(
-                                title.trim(),
-                                selectedType,
-                                selectedFormat,
-                                selectedStatus,
-                                currentProgressText.toIntOrNull() ?: 0,
-                                totalUnitsText.toIntOrNull(),
-                                finalCoverImagePath,
-                                finalCoverImageUrl
-                            )
-                        }
-                    },
-                    enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
+                    onClick = { submit(editAfter = false) },
+                    enabled = title.isNotBlank() && !isSubmitting,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -588,110 +917,21 @@ fun QuickAddBottomSheet(
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        if (title.isNotBlank()) {
-                            val isRemote = coverUriOrUrl.startsWith("http://", ignoreCase = true) || coverUriOrUrl.startsWith("https://", ignoreCase = true)
-                            val finalCoverImagePath = if (!isRemote && coverUriOrUrl.isNotBlank()) coverUriOrUrl else ""
-                            val finalCoverImageUrl = if (isRemote && coverUriOrUrl.isNotBlank()) coverUriOrUrl else null
-
-                            onAddAndEdit(
-                                title.trim(),
-                                selectedType,
-                                selectedFormat,
-                                selectedStatus,
-                                currentProgressText.toIntOrNull() ?: 0,
-                                totalUnitsText.toIntOrNull(),
-                                finalCoverImagePath,
-                                finalCoverImageUrl
-                            )
-                        }
-                    },
-                    enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    onClick = { submit(editAfter = true) },
+                    enabled = title.isNotBlank() && !isSubmitting,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Save & Edit")
+                    Text("Edit")
                 }
-            }
-
-            // 7. Browse Hand-Off Row
-            TextButton(
-                onClick = { onNavigateToBrowse(title.trim()) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-            ) {
-                Text(
-                    text = if (title.isNotBlank()) "Search \"${title.trim()}\" in online sources ➔" else "Search online sources in Browse ➔",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
-    }
-
-    // Cover Image Picker / URL Input Dialog
-    if (showCoverDialog) {
-        var tempCoverUrl by remember { mutableStateOf(coverUriOrUrl) }
-
-        AlertDialog(
-            onDismissRequest = { showCoverDialog = false },
-            title = { Text("Set Cover Image") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalButton(
-                        onClick = { imagePickerLauncher.launch("image/*") },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pick image from device")
-                    }
-
-                    OutlinedTextField(
-                        value = tempCoverUrl,
-                        onValueChange = { tempCoverUrl = it },
-                        label = { Text("Cover Image URL") },
-                        placeholder = { Text("https://example.com/cover.jpg") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        coverUriOrUrl = tempCoverUrl.trim()
-                        showCoverDialog = false
-                    }
-                ) {
-                    Text("Apply")
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (coverUriOrUrl.isNotBlank()) {
-                        TextButton(
-                            onClick = {
-                                coverUriOrUrl = ""
-                                showCoverDialog = false
-                            }
-                        ) {
-                            Text("Clear")
-                        }
-                    }
-                    TextButton(onClick = { showCoverDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            }
-        )
     }
 }
 

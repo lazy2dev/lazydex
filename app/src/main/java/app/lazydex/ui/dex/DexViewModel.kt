@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DexUiState(
     val items: List<MediaItem> = emptyList(),
@@ -457,13 +458,20 @@ class DexViewModel(
 
             if (finalImagePath.isNotBlank()) {
                 val srcFile = File(finalImagePath)
-                if (srcFile.exists()) {
-                    coverCache?.let { cache ->
+                coverCache?.let { cache ->
+                    val copiedPath = withContext(Dispatchers.IO) {
+                        if (!srcFile.exists()) return@withContext null
                         val destFile = cache.getCustomCoverFile(id)
-                        try {
+                        runCatching {
                             srcFile.copyTo(destFile, overwrite = true)
-                            finalImagePath = destFile.absolutePath
-                        } catch (_: Exception) {}
+                            if (srcFile.name.startsWith("quick_add_")) {
+                                srcFile.delete()
+                            }
+                            destFile.absolutePath
+                        }.getOrNull()
+                    }
+                    if (copiedPath != null) {
+                        finalImagePath = copiedPath
                     }
                 }
             }
