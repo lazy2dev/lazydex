@@ -30,10 +30,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Star
@@ -43,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
@@ -84,6 +86,7 @@ import app.lazydex.ui.components.komikkuTopAppBarColors
 import kotlinx.coroutines.launch
 import app.lazydex.ui.statistics.components.ActivityHeatmapBlock
 import app.lazydex.ui.statistics.components.ChartSlice
+import app.lazydex.ui.statistics.components.ChartStyleSwitcher
 import app.lazydex.ui.statistics.components.ConsumptionBlock
 import app.lazydex.ui.statistics.components.NotionChartPalette
 import app.lazydex.ui.statistics.components.StatsChartBlock
@@ -105,9 +108,21 @@ fun StatisticsScreen(
     viewModel: StatisticsViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val chartPrefs by viewModel.chartPreferences.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var showDateSheet by remember { mutableStateOf(false) }
+    var showChartSettingsSheet by remember { mutableStateOf(false) }
     var showCustomDateDialog by remember { mutableStateOf(false) }
+
+    val statusChartStyle = remember(chartPrefs.statusStyle) {
+        StatsChartStyle.fromNameOrDefault(chartPrefs.statusStyle, StatsChartStyle.DONUT)
+    }
+    val genresChartStyle = remember(chartPrefs.genresStyle) {
+        StatsChartStyle.fromNameOrDefault(chartPrefs.genresStyle, StatsChartStyle.HORIZONTAL_BAR)
+    }
+    val tagsChartStyle = remember(chartPrefs.tagsStyle) {
+        StatsChartStyle.fromNameOrDefault(chartPrefs.tagsStyle, StatsChartStyle.HORIZONTAL_BAR)
+    }
     var selectedHeatmapDay by remember(
         uiState.activityHeatmap,
         uiState.selectedType,
@@ -221,13 +236,29 @@ fun StatisticsScreen(
                     }
                 },
                 actions = {
-                    DateRangeHeaderPill(
-                        label = uiState.dateRange.displayLabel,
-                        isFiltered = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME,
-                        accentColor = accentColor,
-                        onClick = { showDateSheet = true },
-                        modifier = Modifier.padding(end = 12.dp)
-                    )
+                    val isDateFiltered = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
+                    IconButton(onClick = { showDateSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.DateRange,
+                            contentDescription = "Date range: ${uiState.dateRange.displayLabel}",
+                            tint = if (isDateFiltered) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                    IconButton(onClick = { showChartSettingsSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = "Chart settings",
+                            tint = if (!chartPrefs.isDefault) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
                 },
                 colors = komikkuTopAppBarColors(),
                 scrollBehavior = scrollBehavior
@@ -338,6 +369,7 @@ fun StatisticsScreen(
                             StatusRevampBlock(
                                 segments = uiState.statusBreakdown,
                                 typeStacks = uiState.typeStatusStacks,
+                                chartStyle = statusChartStyle,
                                 onSelectType = { targetType ->
                                     val targetIndex = tabs.indexOfFirst { resolveMediaType(it.id) == targetType }
                                     if (targetIndex != -1) {
@@ -403,7 +435,7 @@ fun StatisticsScreen(
                                 slices = genreSlices,
                                 totalCount = overview.totalCount,
                                 centerLabel = if (overview.totalCount == 1) "entry" else "entries",
-                                defaultStyle = StatsChartStyle.HORIZONTAL_BAR,
+                                style = genresChartStyle,
                                 emptyMessage = "No top genres recorded"
                             )
                         }
@@ -429,7 +461,7 @@ fun StatisticsScreen(
                                 slices = tagSlices,
                                 totalCount = overview.totalCount,
                                 centerLabel = if (overview.totalCount == 1) "entry" else "entries",
-                                defaultStyle = StatsChartStyle.HORIZONTAL_BAR,
+                                style = tagsChartStyle,
                                 emptyMessage = "No top tags recorded"
                             )
                         }
@@ -457,6 +489,26 @@ fun StatisticsScreen(
                     showDateSheet = false
                     showCustomDateDialog = true
                 }
+            )
+        }
+    }
+
+    if (showChartSettingsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showChartSettingsSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            ChartStylesSheetContent(
+                chartPrefs = chartPrefs,
+                statusStyle = statusChartStyle,
+                genresStyle = genresChartStyle,
+                tagsStyle = tagsChartStyle,
+                onSelectStyle = { sectionKey, style ->
+                    viewModel.setChartStyle(sectionKey, style.name)
+                },
+                onResetDefaults = { viewModel.resetChartStyles() }
             )
         }
     }
@@ -499,48 +551,6 @@ fun StatisticsScreen(
                 },
                 showModeToggle = false,
                 modifier = Modifier.height(460.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun DateRangeHeaderPill(
-    label: String,
-    isFiltered: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = if (isFiltered) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isFiltered) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(8.dp),
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CalendarToday,
-                contentDescription = "Date range",
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
-            )
-            Icon(
-                imageVector = Icons.Rounded.ArrowDropDown,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -608,6 +618,84 @@ private fun DateRangePresetSheetContent(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ChartStylesSheetContent(
+    chartPrefs: StatsChartPreferences,
+    statusStyle: StatsChartStyle,
+    genresStyle: StatsChartStyle,
+    tagsStyle: StatsChartStyle,
+    onSelectStyle: (sectionKey: String, style: StatsChartStyle) -> Unit,
+    onResetDefaults: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Chart styles",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!chartPrefs.isDefault) {
+                TextButton(onClick = onResetDefaults) {
+                    Text("Reset")
+                }
+            }
+        }
+
+        ChartStyleSectionRow(
+            label = "Status",
+            activeStyle = statusStyle,
+            onSelectStyle = { onSelectStyle("status", it) }
+        )
+        ChartStyleSectionRow(
+            label = "Top genres",
+            activeStyle = genresStyle,
+            onSelectStyle = { onSelectStyle("genres", it) }
+        )
+        ChartStyleSectionRow(
+            label = "Top tags",
+            activeStyle = tagsStyle,
+            onSelectStyle = { onSelectStyle("tags", it) }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ChartStyleSectionRow(
+    label: String,
+    activeStyle: StatsChartStyle,
+    onSelectStyle: (StatsChartStyle) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        ChartStyleSwitcher(
+            activeStyle = activeStyle,
+            onSelectStyle = onSelectStyle
+        )
     }
 }
 

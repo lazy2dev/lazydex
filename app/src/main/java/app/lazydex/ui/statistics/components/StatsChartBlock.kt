@@ -1,6 +1,7 @@
 package app.lazydex.ui.statistics.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,7 +83,13 @@ enum class StatsChartStyle {
     DONUT,
     HORIZONTAL_BAR,
     VERTICAL_BAR,
-    LINE,
+    LINE;
+
+    companion object {
+        fun fromNameOrDefault(name: String?, default: StatsChartStyle): StatsChartStyle {
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: default
+        }
+    }
 }
 
 /**
@@ -107,10 +114,9 @@ fun StatsChartBlock(
     slices: List<ChartSlice>,
     totalCount: Int,
     centerLabel: String,
-    defaultStyle: StatsChartStyle,
+    style: StatsChartStyle,
     emptyMessage: String,
     modifier: Modifier = Modifier,
-    allowStyleSwitch: Boolean = true,
 ) {
     if (slices.isEmpty() || totalCount <= 0) {
         Text(
@@ -125,8 +131,7 @@ fun StatsChartBlock(
         return
     }
 
-    var activeStyle by remember(defaultStyle) { mutableStateOf(defaultStyle) }
-    var selectedIndex by remember(slices, activeStyle) { mutableStateOf<Int?>(null) }
+    var selectedIndex by remember(slices, style) { mutableStateOf<Int?>(null) }
 
     Column(
         modifier = modifier
@@ -134,29 +139,12 @@ fun StatsChartBlock(
             .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (allowStyleSwitch || selectedIndex != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val selectedSlice = selectedIndex?.let { slices.getOrNull(it) }
-                if (selectedSlice != null) {
-                    SelectedSliceCallout(slice = selectedSlice)
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                if (allowStyleSwitch) {
-                    ChartStyleSwitcher(
-                        activeStyle = activeStyle,
-                        onSelectStyle = { activeStyle = it }
-                    )
-                }
-            }
+        val selectedSlice = selectedIndex?.let { slices.getOrNull(it) }
+        if (selectedSlice != null) {
+            SelectedSliceCallout(slice = selectedSlice)
         }
 
-        when (activeStyle) {
+        when (style) {
             StatsChartStyle.DONUT -> DonutChartView(
                 slices = slices,
                 totalCount = totalCount,
@@ -221,9 +209,10 @@ private fun SelectedSliceCallout(slice: ChartSlice) {
 }
 
 @Composable
-private fun ChartStyleSwitcher(
+fun ChartStyleSwitcher(
     activeStyle: StatsChartStyle,
     onSelectStyle: (StatsChartStyle) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val options = remember {
         listOf(
@@ -235,11 +224,16 @@ private fun ChartStyleSwitcher(
     }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+        )
     ) {
         Row(
-            modifier = Modifier.padding(2.dp),
+            modifier = Modifier.padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -248,8 +242,8 @@ private fun ChartStyleSwitcher(
                 Box(
                     modifier = Modifier
                         .width(40.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(
                             if (isSelected) MaterialTheme.colorScheme.primaryContainer
                             else Color.Transparent

@@ -3,7 +3,9 @@ package app.lazydex.ui.statistics
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.data.local.ThemePreferences
+import kotlinx.coroutines.launch
 import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
@@ -59,6 +61,14 @@ class StatisticsViewModel(
         themePreferences?.displayPreferences?.map { it.blurAdultCovers }?.distinctUntilChanged()
             ?: flowOf(false)
 
+    val chartPreferences: StateFlow<StatsChartPreferences> =
+        (themePreferences?.statsChartPreferences ?: flowOf(StatsChartPreferences()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = StatsChartPreferences()
+            )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<StatisticsUiState> = _dateRangeSelection.flatMapLatest { selection ->
         val resolvedRange = StatisticsCalculator.resolveDateRange(
@@ -95,6 +105,18 @@ class StatisticsViewModel(
 
     fun selectType(mediaType: MediaType?) {
         _selectedType.value = mediaType
+    }
+
+    fun setChartStyle(sectionKey: String, styleName: String) {
+        viewModelScope.launch {
+            themePreferences?.setStatsChartStyle(sectionKey, styleName)
+        }
+    }
+
+    fun resetChartStyles() {
+        viewModelScope.launch {
+            themePreferences?.resetStatsChartStyles()
+        }
     }
 
     fun selectDateRangePreset(preset: StatsDateRangePreset) {

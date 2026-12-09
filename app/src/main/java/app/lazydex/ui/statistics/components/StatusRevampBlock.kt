@@ -33,7 +33,8 @@ fun StatusRevampBlock(
     segments: List<StatusSegmentData>,
     typeStacks: List<TypeStatusStack>,
     onSelectType: (MediaType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    chartStyle: StatsChartStyle = StatsChartStyle.DONUT,
 ) {
     val activeSegments = remember(segments) { segments.filter { it.count > 0 } }
     if (activeSegments.isEmpty()) return
@@ -56,7 +57,7 @@ fun StatusRevampBlock(
             slices = chartSlices,
             totalCount = totalCount,
             centerLabel = if (totalCount == 1) "entry" else "entries",
-            defaultStyle = StatsChartStyle.DONUT,
+            style = chartStyle,
             emptyMessage = "No entries recorded",
             modifier = Modifier.padding(16.dp)
         )

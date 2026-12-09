@@ -94,6 +94,17 @@ data class DisplayPreferences(
     val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT
 )
 
+data class StatsChartPreferences(
+    val statusStyle: String = "DONUT",
+    val genresStyle: String = "HORIZONTAL_BAR",
+    val tagsStyle: String = "HORIZONTAL_BAR",
+) {
+    val isDefault: Boolean
+        get() = statusStyle == "DONUT" &&
+            genresStyle == "HORIZONTAL_BAR" &&
+            tagsStyle == "HORIZONTAL_BAR"
+}
+
 open class ThemePreferences(
     private val context: Context? = null,
     private val customDataStore: DataStore<Preferences>? = null
@@ -117,6 +128,9 @@ open class ThemePreferences(
         val LIBRARY_GROUP_MODE_KEY = stringPreferencesKey("library_group_mode")
         val LIST_VARIANT_KEY = stringPreferencesKey("library_list_variant")
         val HAS_COMPLETED_ONBOARDING_KEY = booleanPreferencesKey("has_completed_onboarding")
+        val STATS_STATUS_CHART_STYLE_KEY = stringPreferencesKey("stats_status_chart_style")
+        val STATS_GENRES_CHART_STYLE_KEY = stringPreferencesKey("stats_genres_chart_style")
+        val STATS_TAGS_CHART_STYLE_KEY = stringPreferencesKey("stats_tags_chart_style")
     }
 
     private val dataStore: DataStore<Preferences>
@@ -303,6 +317,42 @@ open class ThemePreferences(
     open suspend fun setHasCompletedOnboarding(completed: Boolean) {
         dataStore.edit { preferences ->
             preferences[HAS_COMPLETED_ONBOARDING_KEY] = completed
+        }
+    }
+
+    open val statsChartPreferences: Flow<StatsChartPreferences> by lazy {
+        if (context == null && customDataStore == null) {
+            flowOf(StatsChartPreferences())
+        } else {
+            dataStore.data.map { preferences ->
+                StatsChartPreferences(
+                    statusStyle = preferences[STATS_STATUS_CHART_STYLE_KEY] ?: "DONUT",
+                    genresStyle = preferences[STATS_GENRES_CHART_STYLE_KEY] ?: "HORIZONTAL_BAR",
+                    tagsStyle = preferences[STATS_TAGS_CHART_STYLE_KEY] ?: "HORIZONTAL_BAR",
+                )
+            }
+        }
+    }
+
+    open suspend fun setStatsChartStyle(sectionKey: String, styleName: String) {
+        if (context == null && customDataStore == null) return
+        val key = when (sectionKey) {
+            "status" -> STATS_STATUS_CHART_STYLE_KEY
+            "genres" -> STATS_GENRES_CHART_STYLE_KEY
+            "tags" -> STATS_TAGS_CHART_STYLE_KEY
+            else -> return
+        }
+        dataStore.edit { preferences ->
+            preferences[key] = styleName
+        }
+    }
+
+    open suspend fun resetStatsChartStyles() {
+        if (context == null && customDataStore == null) return
+        dataStore.edit { preferences ->
+            preferences.remove(STATS_STATUS_CHART_STYLE_KEY)
+            preferences.remove(STATS_GENRES_CHART_STYLE_KEY)
+            preferences.remove(STATS_TAGS_CHART_STYLE_KEY)
         }
     }
 }
