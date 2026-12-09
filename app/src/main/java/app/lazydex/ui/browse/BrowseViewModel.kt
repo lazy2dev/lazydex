@@ -1,37 +1,35 @@
-package app.lazydex.ui.browser
+package app.lazydex.ui.browse
 
 import androidx.lifecycle.ViewModel
-import app.lazydex.domain.model.MediaType
-import app.lazydex.scraper.source.GenericSource
 import app.lazydex.scraper.source.Source
 import app.lazydex.scraper.source.SourceRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.net.URI
 
-data class BrowserUiState(
-    val selectedType: MediaType? = null,
+data class BrowseUiState(
     val searchQuery: String = "",
     val detectedSourceForUrl: Source? = null
 )
 
-class BrowserViewModel(
+class BrowseViewModel(
     private val sourceRegistry: SourceRegistry
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(BrowserUiState())
-    val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
-
-    fun setType(mediaType: MediaType?) {
-        _uiState.update { it.copy(selectedType = mediaType) }
-    }
+    private val _uiState = MutableStateFlow(BrowseUiState())
+    val uiState: StateFlow<BrowseUiState> = _uiState.asStateFlow()
 
     fun updateSearchQuery(query: String) {
         val trimmed = query.trim()
-        val detected = if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            sourceRegistry.sources.firstOrNull { it !is GenericSource && it.urlPattern.matches(trimmed) }
-                ?: sourceRegistry.sources.firstOrNull { it is GenericSource }
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        val hasValidHost = hasHttpScheme &&
+            runCatching { URI(trimmed).host }.getOrNull()?.isNotBlank() == true
+
+        val detected = if (hasValidHost) {
+            sourceRegistry.findSourceForUrl(trimmed)
         } else {
             null
         }

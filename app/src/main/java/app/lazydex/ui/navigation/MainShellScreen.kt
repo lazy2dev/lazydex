@@ -78,8 +78,8 @@ import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.icon
-import app.lazydex.ui.browser.BrowserScreen
-import app.lazydex.ui.browser.BrowserViewModel
+import app.lazydex.ui.browse.BrowseScreen
+import app.lazydex.ui.browse.BrowseViewModel
 import app.lazydex.ui.dex.DexScreen
 import app.lazydex.ui.dex.DexViewModel
 import app.lazydex.ui.navigation.components.QuickAddBottomSheet
@@ -106,7 +106,7 @@ fun MainShellScreen(
     onNavigateToAddItemWithTitle: (String) -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
-    browserViewModel: BrowserViewModel = koinViewModel()
+    browserViewModel: BrowseViewModel = koinViewModel()
 ) {
     var currentTab by rememberSaveable { mutableStateOf(ShellTab.DEX) }
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
@@ -314,10 +314,18 @@ fun MainShellScreen(
                             )
                         }
                         ShellTab.BROWSE -> {
-                            BrowserScreen(
+                            BrowseScreen(
                                 onNavigateToCreateFromUrl = { url -> onNavigateToAddItem(url) },
                                 onNavigateToManualAdd = { showQuickAddSheet = true },
                                 onNavigateToCreateManual = onNavigateToAddItemWithTitle,
+                                onShowMessage = { message ->
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = message,
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                },
                                 viewModel = browserViewModel,
                                 modifier = Modifier.fillMaxSize()
                             )

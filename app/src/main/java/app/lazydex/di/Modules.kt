@@ -19,7 +19,7 @@ import app.lazydex.scraper.MetadataScraper
 import app.lazydex.scraper.SafeDns
 import app.lazydex.scraper.source.GenericSource
 import app.lazydex.scraper.source.SourceRegistry
-import app.lazydex.ui.browser.BrowserViewModel
+import app.lazydex.ui.browse.BrowseViewModel
 import app.lazydex.ui.details.MediaDetailsViewModel
 import app.lazydex.ui.dex.DexViewModel
 import app.lazydex.ui.settings.SettingsViewModel
@@ -159,7 +159,7 @@ val storageModule = module {
 val viewModelModule = module {
     viewModel { DexViewModel(get(), get(), syncEngine = get(), coverCache = get()) }
     viewModel { StatisticsViewModel(get(), get()) }
-    viewModel { BrowserViewModel(get()) }
+    viewModel { BrowseViewModel(get()) }
     viewModel {
         MediaDetailsViewModel(
             savedStateHandle = get(),
