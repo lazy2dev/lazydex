@@ -30,4 +30,18 @@ class ThemePreferencesTest {
         prefs.setDisplayMode(LibraryDisplayMode.COMFORTABLE_GRID)
         assertEquals(LibraryDisplayMode.COMFORTABLE_GRID, prefs.displayPreferences.first().displayMode)
     }
+
+    @Test
+    fun `hasCompletedOnboarding defaults to false and persists true`() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.root, "onboarding_prefs.preferences_pb") }
+        )
+        val prefs = ThemePreferences(customDataStore = dataStore)
+
+        assertEquals(false, prefs.hasCompletedOnboarding.first())
+
+        prefs.setHasCompletedOnboarding(true)
+        assertEquals(true, prefs.hasCompletedOnboarding.first())
+    }
 }

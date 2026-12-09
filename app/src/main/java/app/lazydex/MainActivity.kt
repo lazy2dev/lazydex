@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.ui.navigation.LazyDexNavGraph
+import app.lazydex.ui.navigation.MainShellRoute
+import app.lazydex.ui.navigation.OnboardingRoute
 import app.lazydex.ui.theme.LazyDexTheme
 import org.koin.android.ext.android.inject
 
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by themePreferences.themeMode.collectAsState(initial = "DARK")
             val themePreset by themePreferences.themePreset.collectAsState(initial = app.lazydex.data.local.ThemePreset.DEFAULT)
             val amoledMode by themePreferences.amoledMode.collectAsState(initial = false)
+            val hasCompletedOnboarding by themePreferences.hasCompletedOnboarding.collectAsState(initial = null)
 
             val isDark = when (themeMode) {
                 "LIGHT" -> false
@@ -58,9 +61,18 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val navController = rememberNavController()
-
-                    LazyDexNavGraph(navController = navController)
+                    hasCompletedOnboarding?.let { completed ->
+                        val navController = rememberNavController()
+                        LazyDexNavGraph(
+                            navController = navController,
+                            startDestination = if (completed) MainShellRoute else OnboardingRoute,
+                            onCompleteOnboarding = {
+                                lifecycleScope.launch {
+                                    themePreferences.setHasCompletedOnboarding(true)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.horizontalScroll
@@ -60,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lazydex.ui.components.RestoreBackupDialog
 import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
@@ -259,58 +259,11 @@ fun DataAndStorageScreen(
 
     // Restore Dialog
     state.importedBackup?.let { backup ->
-        AlertDialog(
-            onDismissRequest = { viewModel.cancelImport() },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Restore backup?",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Found ${backup.items.size} media items in backup.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "• Clean Overwrite: Completely replaces current library with this backup.\n• Merge: Combines backup with current library, protecting newer progress.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { viewModel.executeOverwrite() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text("Clean Overwrite", fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = { viewModel.restoreBackup() }
-                    ) {
-                        Text("Merge", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { viewModel.cancelImport() }
-                ) {
-                    Text("Cancel")
-                }
-            }
+        RestoreBackupDialog(
+            backup = backup,
+            onOverwrite = { viewModel.executeOverwrite() },
+            onMerge = { viewModel.restoreBackup() },
+            onDismiss = { viewModel.cancelImport() },
         )
     }
 }

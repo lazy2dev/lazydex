@@ -18,6 +18,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import app.lazydex.ui.details.MediaDetailsScreen
+import app.lazydex.ui.onboarding.OnboardingScreen
 import app.lazydex.ui.settings.AboutScreen
 import app.lazydex.ui.settings.AppearanceScreen
 import app.lazydex.ui.settings.CreateBackupScreen
@@ -29,6 +30,9 @@ import app.lazydex.ui.settings.SettingsViewModel
 import androidx.compose.ui.platform.LocalContext
 import org.koin.androidx.compose.koinViewModel
 import kotlinx.serialization.Serializable
+
+@Serializable
+object OnboardingRoute
 
 @Serializable
 object MainShellRoute
@@ -61,7 +65,9 @@ object SettingsSearchRoute
 @Composable
 fun LazyDexNavGraph(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startDestination: Any = MainShellRoute,
+    onCompleteOnboarding: () -> Unit = {},
 ) {
     val slideDistance = with(LocalDensity.current) { 32.dp.roundToPx() }
     val moveSpec = tween<IntOffset>(durationMillis = 300, easing = FastOutSlowInEasing)
@@ -70,13 +76,23 @@ fun LazyDexNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = MainShellRoute,
+        startDestination = startDestination,
         enterTransition = { slideInHorizontally(moveSpec) { slideDistance } + fadeIn(inFadeSpec) },
         exitTransition = { slideOutHorizontally(moveSpec) { -slideDistance } + fadeOut(outFadeSpec) },
         popEnterTransition = { slideInHorizontally(moveSpec) { -slideDistance } + fadeIn(inFadeSpec) },
         popExitTransition = { slideOutHorizontally(moveSpec) { slideDistance } + fadeOut(outFadeSpec) },
         modifier = modifier
     ) {
+        composable<OnboardingRoute> {
+            OnboardingScreen(
+                onComplete = {
+                    onCompleteOnboarding()
+                    navController.navigate(MainShellRoute) {
+                        popUpTo<OnboardingRoute> { inclusive = true }
+                    }
+                }
+            )
+        }
         composable<MainShellRoute> {
             MainShellScreen(
                 onNavigateToAppearance = {

@@ -90,6 +90,7 @@ open class ThemePreferences(
         val SORT_DIRECTION_KEY = stringPreferencesKey("sort_direction")
         val LIBRARY_GROUP_MODE_KEY = stringPreferencesKey("library_group_mode")
         val LIST_VARIANT_KEY = stringPreferencesKey("library_list_variant")
+        val HAS_COMPLETED_ONBOARDING_KEY = booleanPreferencesKey("has_completed_onboarding")
     }
 
     private val dataStore: DataStore<Preferences>
@@ -173,6 +174,12 @@ open class ThemePreferences(
             dataStore.data.map { preferences ->
                 preferences[BLUR_ADULT_COVERS_KEY] ?: false
             }
+        }
+    }
+
+    open val hasCompletedOnboarding: Flow<Boolean> by lazy {
+        dataStore.data.map { preferences ->
+            preferences[HAS_COMPLETED_ONBOARDING_KEY] ?: false
         }
     }
 
@@ -269,6 +276,12 @@ open class ThemePreferences(
     open suspend fun setListVariant(variant: ListVariant) {
         dataStore.edit { preferences ->
             preferences[LIST_VARIANT_KEY] = variant.name
+        }
+    }
+
+    open suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[HAS_COMPLETED_ONBOARDING_KEY] = completed
         }
     }
 }
