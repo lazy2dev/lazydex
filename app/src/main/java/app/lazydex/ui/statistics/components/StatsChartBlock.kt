@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.NumberFormat
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -207,7 +209,7 @@ private fun SelectedSliceCallout(slice: ChartSlice) {
                     .background(slice.color)
             )
             Text(
-                text = "${slice.label} · ${slice.value} (${formatPct(slice.percentage)})",
+                text = "${slice.label} · ${formatInt(slice.value)} (${formatPct(slice.percentage)})",
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -245,7 +247,8 @@ private fun ChartStyleSwitcher(
                 val isSelected = activeStyle == style
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .width(40.dp)
+                        .height(36.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (isSelected) MaterialTheme.colorScheme.primaryContainer
@@ -393,62 +396,70 @@ private fun DonutChartView(
                 val outerR = ringRadius + strokePx / 2f + 2.dp.toPx()
                 val radialStep = 14.dp.toPx()
                 val elbowLen = 10.dp.toPx()
-                var lastRightY = Float.NEGATIVE_INFINITY
-                var lastLeftY = Float.NEGATIVE_INFINITY
-                val minVerticalGap = 14.dp.toPx()
+                val minVerticalGap = 15.dp.toPx()
+                val minY = 10.dp.toPx()
+                val maxY = (size.height - 10.dp.toPx()).coerceAtLeast(minY)
 
-                labelAnchors.forEach { (index, midAngleDeg, pct) ->
-                    val slice = displaySlices[index]
+                val anchorsWithTrig = labelAnchors.map { (index, midAngleDeg, pct) ->
                     val rad = Math.toRadians(midAngleDeg.toDouble())
                     val cosA = cos(rad).toFloat()
                     val sinA = sin(rad).toFloat()
-
-                    val p1 = Offset(cx + cosA * outerR, cy + sinA * outerR)
-                    var elbowY = cy + sinA * (outerR + radialStep)
-                    val isRight = cosA >= 0f
-
-                    if (isRight) {
-                        if (elbowY - lastRightY < minVerticalGap) {
-                            elbowY = lastRightY + minVerticalGap
-                        }
-                        lastRightY = elbowY
-                    } else {
-                        if (elbowY - lastLeftY < minVerticalGap) {
-                            elbowY = lastLeftY + minVerticalGap
-                        }
-                        lastLeftY = elbowY
-                    }
-
-                    val p2 = Offset(cx + cosA * (outerR + radialStep), elbowY)
-                    val p3 = Offset(p2.x + if (isRight) elbowLen else -elbowLen, elbowY)
-
-                    drawLine(leaderLineColor, p1, p2, strokeWidth = 1.dp.toPx())
-                    drawLine(leaderLineColor, p2, p3, strokeWidth = 1.dp.toPx())
-
-                    val labelStr = "${slice.value} (${formatPct(pct)})"
-                    val measured = textMeasurer.measure(
-                        text = labelStr,
-                        style = labelTextStyle
-                    )
-                    val textX = if (isRight) {
-                        (p3.x + 4.dp.toPx()).coerceAtMost(size.width - measured.size.width)
-                    } else {
-                        (p3.x - 4.dp.toPx() - measured.size.width).coerceAtLeast(0f)
-                    }
-                    val textY = (elbowY - measured.size.height / 2f)
-                        .coerceIn(0f, size.height - measured.size.height)
-
-                    drawText(
-                        textLayoutResult = measured,
-                        topLeft = Offset(textX, textY)
-                    )
+                    listOf(index.toFloat(), cosA, sinA, pct)
                 }
+
+                val rightSide = anchorsWithTrig.filter { it[1] >= 0f }.sortedBy { it[2] }
+                val leftSide = anchorsWithTrig.filter { it[1] < 0f }.sortedBy { it[2] }
+
+                fun drawSideLabels(side: List<List<Float>>, isRight: Boolean) {
+                    var lastY = Float.NEGATIVE_INFINITY
+                    side.forEach { entry ->
+                        val index = entry[0].toInt()
+                        val cosA = entry[1]
+                        val sinA = entry[2]
+                        val pct = entry[3]
+                        val slice = displaySlices[index]
+
+                        val p1 = Offset(cx + cosA * outerR, cy + sinA * outerR)
+                        var elbowY = (cy + sinA * (outerR + radialStep)).coerceIn(minY, maxY)
+                        if (elbowY - lastY < minVerticalGap) {
+                            elbowY = (lastY + minVerticalGap).coerceAtMost(maxY)
+                        }
+                        lastY = elbowY
+
+                        val p2 = Offset(cx + cosA * (outerR + radialStep), elbowY)
+                        val p3 = Offset(p2.x + if (isRight) elbowLen else -elbowLen, elbowY)
+
+                        drawLine(leaderLineColor, p1, p2, strokeWidth = 1.dp.toPx())
+                        drawLine(leaderLineColor, p2, p3, strokeWidth = 1.dp.toPx())
+
+                        val labelStr = "${formatInt(slice.value)} (${formatPct(pct)})"
+                        val measured = textMeasurer.measure(
+                            text = labelStr,
+                            style = labelTextStyle
+                        )
+                        val textX = if (isRight) {
+                            (p3.x + 4.dp.toPx()).coerceAtMost(size.width - measured.size.width)
+                        } else {
+                            (p3.x - 4.dp.toPx() - measured.size.width).coerceAtLeast(0f)
+                        }
+                        val textY = (elbowY - measured.size.height / 2f)
+                            .coerceIn(0f, size.height - measured.size.height)
+
+                        drawText(
+                            textLayoutResult = measured,
+                            topLeft = Offset(textX, textY)
+                        )
+                    }
+                }
+
+                drawSideLabels(rightSide, isRight = true)
+                drawSideLabels(leftSide, isRight = false)
             }
 
             // Center metric inside the ring
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "$totalCount",
+                    text = formatInt(totalCount),
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -510,7 +521,9 @@ private fun HorizontalBarChartView(
 ) {
     var isExpanded by remember(slices) { mutableStateOf(false) }
     val maxPreview = 6
-    val visibleSlices = if (isExpanded) slices else slices.take(maxPreview)
+    val maxExpanded = 30
+    val expandedSlices = remember(slices) { slices.take(maxExpanded) }
+    val visibleSlices = if (isExpanded) expandedSlices else slices.take(maxPreview)
     val maxVal = remember(slices) { (slices.maxOfOrNull { it.value } ?: 1).coerceAtLeast(1) }
 
     Column(
@@ -557,12 +570,12 @@ private fun HorizontalBarChartView(
                 }
 
                 Text(
-                    text = "${slice.value}",
+                    text = formatInt(slice.value),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(36.dp)
+                    modifier = Modifier.width(44.dp)
                 )
             }
         }
@@ -574,8 +587,13 @@ private fun HorizontalBarChartView(
                     .align(Alignment.CenterHorizontally)
                     .defaultMinSize(minHeight = 48.dp)
             ) {
+                val expandLabel = if (slices.size > maxExpanded) {
+                    "Show top $maxExpanded of ${formatInt(slices.size)}"
+                } else {
+                    "Show all (${formatInt(slices.size)})"
+                }
                 Text(
-                    text = if (isExpanded) "Show less" else "Show all (${slices.size})",
+                    text = if (isExpanded) "Show less" else expandLabel,
                     style = MaterialTheme.typography.labelLarge
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -624,7 +642,7 @@ private fun VerticalBarChartView(
                     verticalArrangement = Arrangement.Bottom
                 ) {
                     Text(
-                        text = "${slice.value}",
+                        text = formatInt(slice.value),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             fontFeatureSettings = "tnum"
@@ -750,7 +768,7 @@ private fun LineAreaChartView(
                     radius = if (isSelected) 5.dp.toPx() else 3.dp.toPx(),
                     center = pt
                 )
-                val measured = textMeasurer.measure("${slice.value}", style = valueStyle)
+                val measured = textMeasurer.measure(formatInt(slice.value), style = valueStyle)
                 drawText(
                     textLayoutResult = measured,
                     topLeft = Offset(
@@ -781,9 +799,12 @@ private fun LineAreaChartView(
     }
 }
 
+private fun formatInt(value: Int): String =
+    NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
+
 private fun formatPct(pct: Float): String {
     return if (pct < 10f && pct > 0f && (pct * 10f).roundToInt() % 10 != 0) {
-        String.format(java.util.Locale.US, "%.1f%%", pct)
+        String.format(Locale.US, "%.1f%%", pct)
     } else {
         "${pct.roundToInt()}%"
     }
