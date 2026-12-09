@@ -20,10 +20,14 @@ import androidx.navigation.toRoute
 import app.lazydex.ui.details.MediaDetailsScreen
 import app.lazydex.ui.settings.AboutScreen
 import app.lazydex.ui.settings.AppearanceScreen
+import app.lazydex.ui.settings.CreateBackupScreen
 import app.lazydex.ui.settings.DataAndStorageScreen
 import app.lazydex.ui.settings.SettingsDestination
 import app.lazydex.ui.settings.SettingsSearchScreen
 import app.lazydex.ui.settings.SettingsTrackingScreen
+import app.lazydex.ui.settings.SettingsViewModel
+import androidx.compose.ui.platform.LocalContext
+import org.koin.androidx.compose.koinViewModel
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -44,6 +48,9 @@ data class TrackingRoute(val highlightKey: String? = null)
 
 @Serializable
 data class DataAndStorageRoute(val highlightKey: String? = null)
+
+@Serializable
+object CreateBackupRoute
 
 @Serializable
 data class AboutRoute(val highlightKey: String? = null)
@@ -158,6 +165,23 @@ fun LazyDexNavGraph(
                 highlightKey = route.highlightKey,
                 onBack = {
                     navController.popBackStack()
+                },
+                onNavigateToCreateBackup = {
+                    navController.navigate(CreateBackupRoute)
+                }
+            )
+        }
+
+        composable<CreateBackupRoute> {
+            val parentEntry = navController.getBackStackEntry<DataAndStorageRoute>()
+            val settingsViewModel: SettingsViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
+            val context = LocalContext.current
+            CreateBackupScreen(
+                onBack = {
+                    navController.popBackStack()
+                },
+                onCreateBackup = { uri, options ->
+                    settingsViewModel.exportBackup(context, uri, options)
                 }
             )
         }

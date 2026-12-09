@@ -72,33 +72,13 @@ fun DataAndStorageScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     highlightKey: String? = null,
+    onNavigateToCreateBackup: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    var exportIncludeCovers by rememberSaveable { mutableStateOf(true) }
-    var exportExcludeAniList by rememberSaveable { mutableStateOf(false) }
-    var exportSelectedTypes by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var showRestoringProgressBanner by rememberSaveable { mutableStateOf(true) }
-
-    // Launcher for exporting database (SAF CreateDocument)
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-        onResult = { uri ->
-            if (uri != null) {
-                viewModel.exportBackup(
-                    context = context,
-                    uri = uri,
-                    options = BackupExportOptions(
-                        includeCovers = exportIncludeCovers,
-                        excludeAniList = exportExcludeAniList,
-                        selectedTypes = exportSelectedTypes.toSet()
-                    )
-                )
-            }
-        }
-    )
 
     // Launcher for importing database (SAF OpenDocument)
     val importLauncher = rememberLauncherForActivityResult(
@@ -230,7 +210,7 @@ fun DataAndStorageScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = { viewModel.showExportCoversDialog(true) },
+                    onClick = onNavigateToCreateBackup,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Create backup", fontSize = 13.sp)
@@ -275,121 +255,6 @@ fun DataAndStorageScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
         }
-    }
-
-    // Export Options Dialog
-    if (state.showExportCoversDialog) {
-        val availableTypes = listOf("NOVEL", "MANGA", "ANIME", "GAME", "MOVIE", "TV")
-        AlertDialog(
-            onDismissRequest = { viewModel.showExportCoversDialog(false) },
-            title = { Text("Backup Options") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        text = "Filter Media Types:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = exportSelectedTypes.isEmpty(),
-                            onClick = { exportSelectedTypes = emptyList() },
-                            label = { Text("All") }
-                        )
-                        availableTypes.forEach { type ->
-                            val isSelected = exportSelectedTypes.contains(type)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    exportSelectedTypes = if (isSelected) {
-                                        exportSelectedTypes - type
-                                    } else {
-                                        exportSelectedTypes + type
-                                    }
-                                },
-                                label = { Text(type.lowercase().replaceFirstChar { it.uppercase() }) }
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { exportExcludeAniList = !exportExcludeAniList },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = exportExcludeAniList,
-                            onCheckedChange = { exportExcludeAniList = it }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Exclude AniList synced items",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Keeps only pure local media (e.g. novels)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { exportIncludeCovers = !exportIncludeCovers },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = exportIncludeCovers,
-                            onCheckedChange = { exportIncludeCovers = it }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Include local cover images",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Packages covers into backup file",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.showExportCoversDialog(false)
-                        exportLauncher.launch("backup_${System.currentTimeMillis()}.lazydex")
-                    }
-                ) {
-                    Text("Export", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.showExportCoversDialog(false) }) {
-                    Text("Cancel")
-                }
-            }
-        )
     }
 
     // Restore Dialog

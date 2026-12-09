@@ -68,7 +68,6 @@ data class SettingsUiState(
     val isImporting: Boolean = false,
     val errorMsg: String? = null,
     val successMsg: String? = null,
-    val showExportCoversDialog: Boolean = false,
     val tracking: TrackingSettingsUiState = TrackingSettingsUiState()
 )
 
@@ -305,16 +304,11 @@ class SettingsViewModel(
         _uiState.value = _uiState.value.copy(errorMsg = null, successMsg = null)
     }
 
-    fun showExportCoversDialog(show: Boolean) {
-        _uiState.value = _uiState.value.copy(showExportCoversDialog = show)
-    }
-
     fun exportBackup(context: Context, uri: Uri, options: BackupExportOptions = BackupExportOptions()) {
         _uiState.value = _uiState.value.copy(
             isExporting = true,
             errorMsg = null,
-            successMsg = null,
-            showExportCoversDialog = false
+            successMsg = null
         )
         viewModelScope.launch {
             try {
