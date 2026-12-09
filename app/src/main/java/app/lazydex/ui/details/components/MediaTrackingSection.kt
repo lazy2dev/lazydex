@@ -297,6 +297,6 @@ fun TrackMatrixCell(
     }
 }
 
-private fun formatTrackDate(epochMillis: Long): String {
+internal fun formatTrackDate(epochMillis: Long): String {
     return SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(epochMillis))
 }

@@ -6,22 +6,26 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import app.lazydex.util.formatRelativeTime
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,12 +41,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,8 +67,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.util.formatRelativeTime
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val UNSET_TEXT_ALPHA = 0.5f
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MediaTrackerSyncDialog(
     isLoggedIn: Boolean,
@@ -84,13 +95,30 @@ fun MediaTrackerSyncDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     inLibrary: Boolean = true,
+    onStatusClick: () -> Unit = {},
+    onProgressClick: () -> Unit = {},
+    onScoreClick: () -> Unit = {},
+    onStartDateClick: () -> Unit = {},
+    onEndDateClick: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
-    var menuExpanded by remember { mutableStateOf(false) }
 
     val anilistType = if (mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE) "anime" else "manga"
     val anilistUrl = anilistMediaId?.let { "https://anilist.co/$anilistType/$it" }
+
+    val openInBrowser: () -> Unit = {
+        if (anilistUrl != null) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(anilistUrl)))
+            } catch (_: Exception) {}
+        }
+    }
+    val copyToClipboard: (String, String) -> Unit = { label, text ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -99,109 +127,16 @@ fun MediaTrackerSyncDialog(
     ) {
         Column(
             modifier = Modifier
+                .animateContentSize()
                 .fillMaxWidth()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header Row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                // AniList brand badge
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF02A9FF)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "AL",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AniList",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = when {
-                            !isLoggedIn -> "Not connected"
-                            anilistMediaId != null -> title.ifBlank { "Linked entry #$anilistMediaId" }
-                            else -> "Not linked"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (isLoggedIn && anilistMediaId != null) {
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Tracker Options")
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            if (anilistUrl != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Open in browser") },
-                                    leadingIcon = { Icon(Icons.Default.OpenInBrowser, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(anilistUrl)))
-                                        } catch (_: Exception) {}
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Copy link") },
-                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText("AniList Link", anilistUrl))
-                                        Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Change linked entry") },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenSearch()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Unlink", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onUnlink()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Body States
             when {
                 !inLibrary -> {
+                    TrackerHeaderBrandRow(subtitle = "Add to library first")
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
@@ -229,6 +164,7 @@ fun MediaTrackerSyncDialog(
                 }
 
                 !isLoggedIn -> {
+                    TrackerHeaderBrandRow(subtitle = "Not connected")
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(12.dp),
@@ -240,7 +176,7 @@ fun MediaTrackerSyncDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "AniList account is not connected. Sign in via Settings to synchronize your reading progress, status, and scores.",
+                                text = "AniList account is not connected. Sign in via Settings to synchronize your progress, status, and scores.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -261,72 +197,124 @@ fun MediaTrackerSyncDialog(
                 }
 
                 anilistMediaId == null -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(12.dp),
+                    // 1:1 Komikku TrackInfoItemEmpty
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        AniListLogoIcon()
+                        TextButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier
+                                .padding(start = 16.dp)
+                                .weight(1f),
                         ) {
-                            Text(
-                                text = "Link this entry to AniList to sync progress, status, and scores.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                            Button(
-                                onClick = onOpenSearch,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Search & Link AniList")
-                            }
+                            Text(text = "Add tracking")
                         }
                     }
                 }
 
                 else -> {
-                    // Linked State: Compact Sync Summary
-                    val snapshotSummary = buildString {
-                        append(userStatus.displayName)
-                        append(" • ")
-                        append("$currentProgress / ${totalItems.ifBlank { "—" }}")
-                        if (rating != null) {
-                            append(" • $rating ★")
-                        }
+                    // 1:1 Komikku TrackInfoItem
+                    val displayTitle = title.ifBlank { "Linked entry #$anilistMediaId" }
+                    val progressText = if (totalItems.isNotBlank() && totalItems != "0") {
+                        "${currentProgress.ifBlank { "0" }} / $totalItems"
+                    } else {
+                        currentProgress.ifBlank { "0" }
                     }
+                    val scoreText = rating?.let { String.format(Locale.US, "%.1f ★", it) }
+                    val formattedStartDate = remember(startDate) { startDate?.let(::formatTrackDate) }
+                    val formattedEndDate = remember(endDate) { endDate?.let(::formatTrackDate) }
 
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = "LOCAL SNAPSHOT TO SYNC",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Medium,
+                            AniListLogoIcon(
+                                onClick = openInBrowser,
+                                onLongClick = { anilistUrl?.let { copyToClipboard("AniList link", it) } },
                             )
-                            Text(
-                                text = snapshotSummary,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .weight(1f)
+                                    .combinedClickable(
+                                        onClick = onOpenSearch,
+                                        onLongClick = { copyToClipboard("Title", displayTitle) },
+                                    )
+                                    .padding(start = 16.dp, end = 8.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = displayTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            VerticalDivider(modifier = Modifier.height(24.dp))
+                            TrackInfoItemMenu(
+                                hasUrl = anilistUrl != null,
+                                onOpenInBrowser = openInBrowser,
+                                onCopyLink = { anilistUrl?.let { copyToClipboard("AniList link", it) } },
+                                onChangeEntry = onOpenSearch,
+                                onUnlink = onUnlink,
                             )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 12.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                        ) {
+                            Column {
+                                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                                    TrackDetailsItem(
+                                        modifier = Modifier.weight(1f),
+                                        text = userStatus.displayName,
+                                        onClick = onStatusClick,
+                                    )
+                                    VerticalDivider()
+                                    TrackDetailsItem(
+                                        modifier = Modifier.weight(1f),
+                                        text = progressText,
+                                        onClick = onProgressClick,
+                                    )
+                                    VerticalDivider()
+                                    TrackDetailsItem(
+                                        modifier = Modifier.weight(1f),
+                                        text = scoreText,
+                                        placeholder = "Score",
+                                        onClick = onScoreClick,
+                                    )
+                                }
+
+                                HorizontalDivider()
+
+                                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                                    TrackDetailsItem(
+                                        modifier = Modifier.weight(1f),
+                                        text = formattedStartDate,
+                                        placeholder = "Start date",
+                                        onClick = onStartDateClick,
+                                    )
+                                    VerticalDivider()
+                                    TrackDetailsItem(
+                                        modifier = Modifier.weight(1f),
+                                        text = formattedEndDate,
+                                        placeholder = "Finish date",
+                                        onClick = onEndDateClick,
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // Sync status and Last Synced row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -335,7 +323,11 @@ fun MediaTrackerSyncDialog(
                         Text(
                             text = "Sync: ${anilistSyncStatus ?: "SYNCED"}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (anilistSyncStatus == "DIRTY_LOCAL") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            color = if (anilistSyncStatus == "DIRTY_LOCAL") {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
@@ -345,7 +337,6 @@ fun MediaTrackerSyncDialog(
                         )
                     }
 
-                    // Push Sync Button
                     Button(
                         onClick = onSyncNow,
                         enabled = !isSyncing,
@@ -371,3 +362,148 @@ fun MediaTrackerSyncDialog(
     }
 }
 
+@Composable
+private fun TrackerHeaderBrandRow(subtitle: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        AniListLogoIcon()
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "AniList",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AniListLogoIcon(
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val clickModifier = if (onClick != null) {
+        Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(Color(0xFF02A9FF))
+            .then(clickModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "AL",
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+@Composable
+private fun TrackDetailsItem(
+    text: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+) {
+    Box(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .fillMaxHeight()
+            .padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text ?: placeholder,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = if (text == null) UNSET_TEXT_ALPHA else 1f,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun TrackInfoItemMenu(
+    hasUrl: Boolean,
+    onOpenInBrowser: () -> Unit,
+    onCopyLink: () -> Unit,
+    onChangeEntry: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "Tracker Options",
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            if (hasUrl) {
+                DropdownMenuItem(
+                    text = { Text("Open in browser") },
+                    leadingIcon = { Icon(Icons.Default.OpenInBrowser, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onOpenInBrowser()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Copy link") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onCopyLink()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Change linked entry") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onChangeEntry()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Unlink", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onUnlink()
+                },
+            )
+        }
+    }
+}

@@ -157,6 +157,15 @@ fun MediaDetailsScreen(
     val scrollState = rememberScrollState()
 
     var activeDialog by remember { mutableStateOf<ActiveDialog?>(null) }
+    var returnToSyncAfterSelector by remember { mutableStateOf(false) }
+    val dismissSelector: () -> Unit = {
+        activeDialog = if (returnToSyncAfterSelector) {
+            returnToSyncAfterSelector = false
+            ActiveDialog.Sync
+        } else {
+            null
+        }
+    }
     var isSynopsisExpanded by remember { mutableStateOf(false) }
 
     var isEditing by rememberSaveable { mutableStateOf(state.isNew) }
@@ -761,7 +770,7 @@ fun MediaDetailsScreen(
                             viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onDismissRequest = dismissSelector
                 )
             }
             ActiveDialog.Progress -> {
@@ -820,7 +829,7 @@ fun MediaDetailsScreen(
                             viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onDismissRequest = dismissSelector
                 )
             }
             ActiveDialog.Score -> {
@@ -832,7 +841,7 @@ fun MediaDetailsScreen(
                             viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onDismissRequest = dismissSelector
                 )
             }
             ActiveDialog.StartDate -> {
@@ -845,7 +854,7 @@ fun MediaDetailsScreen(
                             viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onDismissRequest = dismissSelector
                 )
             }
             ActiveDialog.FinishDate -> {
@@ -858,7 +867,7 @@ fun MediaDetailsScreen(
                             viewModel.autoSave()
                         }
                     },
-                    onDismissRequest = { activeDialog = null }
+                    onDismissRequest = dismissSelector
                 )
             }
             ActiveDialog.Notes -> {
@@ -1075,14 +1084,37 @@ fun MediaDetailsScreen(
                     endDate = state.endDate,
                     onSyncNow = { viewModel.syncWithAniList() },
                     onOpenSearch = {
+                        returnToSyncAfterSelector = false
                         viewModel.clearTrackerSearchResults()
                         activeDialog = ActiveDialog.TrackerSearch
                     },
                     onUnlink = { viewModel.unlinkAniList() },
                     onOpenSettings = {
+                        returnToSyncAfterSelector = false
                         onNavigateToTracking?.invoke()
                     },
+                    onStatusClick = {
+                        returnToSyncAfterSelector = true
+                        activeDialog = ActiveDialog.Status
+                    },
+                    onProgressClick = {
+                        returnToSyncAfterSelector = true
+                        activeDialog = ActiveDialog.Progress
+                    },
+                    onScoreClick = {
+                        returnToSyncAfterSelector = true
+                        activeDialog = ActiveDialog.Score
+                    },
+                    onStartDateClick = {
+                        returnToSyncAfterSelector = true
+                        activeDialog = ActiveDialog.StartDate
+                    },
+                    onEndDateClick = {
+                        returnToSyncAfterSelector = true
+                        activeDialog = ActiveDialog.FinishDate
+                    },
                     onDismissRequest = {
+                        returnToSyncAfterSelector = false
                         activeDialog = null
                     }
                 )
