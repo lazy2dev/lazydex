@@ -40,7 +40,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.LabeledCheckbox
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.ui.components.LazyColumnWithAction
 import app.lazydex.ui.components.SectionCard
 
@@ -100,8 +102,8 @@ fun RestoreBackupScreen(
     }
     val canRestore = !uiState.isImporting && imported != null && uiState.importError == null && options.canRestore
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     Text(
@@ -118,12 +120,10 @@ fun RestoreBackupScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                colors = komikkuTopAppBarColors(),
+                scrollBehavior = scrollBehavior,
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { innerPadding ->
         LazyColumnWithAction(

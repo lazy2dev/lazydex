@@ -45,12 +45,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,7 +66,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,18 +76,24 @@ import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
+import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.SectionCard
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import kotlinx.coroutines.launch
 import app.lazydex.ui.statistics.components.ActivityHeatmapBlock
-import app.lazydex.ui.statistics.components.TypeStackedRatings
+import app.lazydex.ui.statistics.components.ChartSlice
 import app.lazydex.ui.statistics.components.ConsumptionBlock
-import app.lazydex.ui.statistics.components.StatsChipCloud
+import app.lazydex.ui.statistics.components.NotionChartPalette
+import app.lazydex.ui.statistics.components.StatsChartBlock
+import app.lazydex.ui.statistics.components.StatsChartStyle
 import app.lazydex.ui.statistics.components.StatusRevampBlock
 import app.lazydex.ui.statistics.components.TopRatedGallery
+import app.lazydex.ui.statistics.components.TypeStackedRatings
 import app.lazydex.ui.theme.getRatingColor
 import org.koin.androidx.compose.koinViewModel
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -180,10 +183,9 @@ fun StatisticsScreen(
     }
 
     val accentColor = uiState.selectedType?.color() ?: MaterialTheme.colorScheme.primary
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     val activeIndex = pagerState.currentPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
@@ -227,11 +229,11 @@ fun StatisticsScreen(
                         modifier = Modifier.padding(end = 12.dp)
                     )
                 },
+                colors = komikkuTopAppBarColors(),
                 scrollBehavior = scrollBehavior
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+        modifier = modifier
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -380,29 +382,55 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // 7. Genres & Tags Chip Clouds
+                    // 7. Genres & Tags Unified Notion-Style Charts
                     item(key = "genre_cloud") {
+                        val genreSlices = remember(uiState.genreBars) {
+                            val sum = uiState.genreBars.sumOf { it.count }.coerceAtLeast(1)
+                            uiState.genreBars.mapIndexed { idx, item ->
+                                ChartSlice(
+                                    label = item.name,
+                                    value = item.count,
+                                    percentage = (item.count.toFloat() / sum) * 100f,
+                                    color = NotionChartPalette.colorAt(idx)
+                                )
+                            }
+                        }
                         SectionCard(
                             title = "Top genres",
                             trailing = if (uiState.genreBars.isNotEmpty()) "${uiState.genreBars.size}" else null
                         ) {
-                            StatsChipCloud(
-                                title = "Top genres",
-                                items = uiState.genreBars,
-                                accentColor = accentColor
+                            StatsChartBlock(
+                                slices = genreSlices,
+                                totalCount = overview.totalCount,
+                                centerLabel = if (overview.totalCount == 1) "entry" else "entries",
+                                defaultStyle = StatsChartStyle.HORIZONTAL_BAR,
+                                emptyMessage = "No top genres recorded"
                             )
                         }
                     }
 
                     item(key = "tag_cloud") {
+                        val tagSlices = remember(uiState.tagBars) {
+                            val sum = uiState.tagBars.sumOf { it.count }.coerceAtLeast(1)
+                            uiState.tagBars.mapIndexed { idx, item ->
+                                ChartSlice(
+                                    label = item.name,
+                                    value = item.count,
+                                    percentage = (item.count.toFloat() / sum) * 100f,
+                                    color = NotionChartPalette.colorAt(idx)
+                                )
+                            }
+                        }
                         SectionCard(
                             title = "Top tags",
                             trailing = if (uiState.tagBars.isNotEmpty()) "${uiState.tagBars.size}" else null
                         ) {
-                            StatsChipCloud(
-                                title = "Top tags",
-                                items = uiState.tagBars,
-                                accentColor = accentColor
+                            StatsChartBlock(
+                                slices = tagSlices,
+                                totalCount = overview.totalCount,
+                                centerLabel = if (overview.totalCount == 1) "entry" else "entries",
+                                defaultStyle = StatsChartStyle.HORIZONTAL_BAR,
+                                emptyMessage = "No top tags recorded"
                             )
                         }
                     }
@@ -605,7 +633,10 @@ private fun KomikkuOverviewBlock(
             value = "${overview.totalCount}",
             label = "In library",
             sublabel = if (selectedType != null && overview.totalProgressUnits > 0) {
-                "${overview.totalProgressUnits} ${overview.progressUnitLabel.lowercase()}"
+                val formattedUnits = NumberFormat.getIntegerInstance(Locale.getDefault())
+                    .format(overview.totalProgressUnits)
+                val unitWord = overview.progressUnitLabel.substringBefore(" ").lowercase()
+                "$formattedUnits $unitWord"
             } else {
                 null
             },

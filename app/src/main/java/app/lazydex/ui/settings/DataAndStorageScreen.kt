@@ -27,10 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,8 +92,8 @@ fun DataAndStorageScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     Text(
@@ -110,12 +110,10 @@ fun DataAndStorageScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = komikkuTopAppBarColors(),
+                scrollBehavior = scrollBehavior
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         CompositionLocalProvider(LocalHighlightKey provides highlightKey) {

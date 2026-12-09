@@ -30,8 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.ui.components.LabeledCheckbox
+import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.LazyColumnWithAction
 import app.lazydex.ui.components.SectionCard
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import androidx.compose.foundation.layout.padding
 
 internal val DEFAULT_BACKUP_TYPES = listOf("NOVEL", "MANGA", "ANIME", "GAME", "MOVIE", "TV")
@@ -101,8 +103,8 @@ fun CreateBackupScreen(
         }
     )
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     Text(
@@ -119,12 +121,10 @@ fun CreateBackupScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                colors = komikkuTopAppBarColors(),
+                scrollBehavior = scrollBehavior,
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { innerPadding ->
         LazyColumnWithAction(

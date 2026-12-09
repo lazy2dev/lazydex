@@ -34,6 +34,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -113,8 +115,8 @@ fun SettingsTrackingScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     Text(
@@ -131,12 +133,10 @@ fun SettingsTrackingScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = komikkuTopAppBarColors(),
+                scrollBehavior = scrollBehavior
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         CompositionLocalProvider(LocalHighlightKey provides highlightKey) {

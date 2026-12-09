@@ -46,16 +46,14 @@ fun StatusSegmentedBar(
                 horizontalArrangement = Arrangement.spacedBy(segmentGap)
             ) {
                 activeSegments.forEach { segment ->
-                    val weight = segment.count.toFloat() / totalCount
-                    if (weight > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .weight(weight)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(segment.color)
-                        )
-                    }
+                    val weight = (segment.count.toFloat() / totalCount).coerceAtLeast(0.025f)
+                    Box(
+                        modifier = Modifier
+                            .weight(weight)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(segment.color)
+                    )
                 }
             }
         }

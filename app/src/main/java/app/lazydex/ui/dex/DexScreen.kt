@@ -96,6 +96,8 @@ import app.lazydex.ui.components.DexBottomActionMenu
 import app.lazydex.ui.components.DexSettingsSheet
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
 import app.lazydex.domain.model.MediaType
@@ -196,8 +198,8 @@ fun DexScreen(
         (!isCurrentTabEmpty || !isDefaultFilter)
     val fabBottomClearance = if (shouldShowQuickFilter) 80.dp else 0.dp
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             if (uiState.isSelectionMode) {
                 TopAppBar(
                     title = {
@@ -336,9 +338,8 @@ fun DexScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
+                    colors = komikkuTopAppBarColors(),
+                    scrollBehavior = scrollBehavior
                 )
             }
         },

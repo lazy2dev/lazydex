@@ -25,10 +25,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -272,8 +272,8 @@ fun SettingsSearchScreen(
         focusRequester.requestFocus()
     }
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             Column {
                 TopAppBar(
                     navigationIcon = {
@@ -323,14 +323,12 @@ fun SettingsSearchScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
+                    colors = komikkuTopAppBarColors(),
+                    scrollBehavior = scrollBehavior
                 )
                 HorizontalDivider()
             }
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { contentPadding ->
         SettingsSearchResults(

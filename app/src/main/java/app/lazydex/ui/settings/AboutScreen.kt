@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.BuildConfig
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.R
 import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.TextPreferenceWidget
@@ -78,8 +80,8 @@ fun AboutScreen(
         Database: v1
     """.trimIndent()
 
-    Scaffold(
-        topBar = {
+    KomikkuScaffold(
+        topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
                     Text(
@@ -96,12 +98,10 @@ fun AboutScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = komikkuTopAppBarColors(),
+                scrollBehavior = scrollBehavior
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         CompositionLocalProvider(LocalHighlightKey provides highlightKey) {

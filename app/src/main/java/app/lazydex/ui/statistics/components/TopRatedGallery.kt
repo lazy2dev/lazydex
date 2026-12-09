@@ -102,7 +102,7 @@ private fun TopRatedCompactCard(
             Badge(
                 text = String.format(Locale.US, "★ %.1f", item.rating),
                 color = getRatingColor(item.rating),
-                textColor = MaterialTheme.colorScheme.onPrimary
+                textColor = Color.White
             )
         }
 
