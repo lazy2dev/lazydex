@@ -49,8 +49,10 @@ fun TrackingPreferenceWidget(
     onClick: (() -> Unit)? = null
 ) {
     val alpha = if (enabled) 1f else 0.45f
+    val highlighted = LocalHighlightKey.current == title
     Row(
         modifier = modifier
+            .highlightBackground(highlighted)
             .fillMaxWidth()
             .clickable(enabled = enabled && onClick != null, onClick = { onClick?.invoke() })
             .padding(horizontal = 16.dp, vertical = 12.dp),

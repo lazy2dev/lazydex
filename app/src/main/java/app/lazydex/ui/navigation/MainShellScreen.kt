@@ -102,6 +102,7 @@ fun MainShellScreen(
     onNavigateToAddItem: (String?) -> Unit,
     onNavigateToEditItem: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToSettingsSearch: () -> Unit = {},
     onNavigateToAddItemWithTitle: (String) -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
@@ -327,6 +328,7 @@ fun MainShellScreen(
                                 onNavigateToTracking = onNavigateToTracking,
                                 onNavigateToDataAndStorage = onNavigateToDataAndStorage,
                                 onNavigateToAbout = onNavigateToAbout,
+                                onNavigateToSearch = onNavigateToSettingsSearch,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

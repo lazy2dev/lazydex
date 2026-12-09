@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,12 +57,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.BuildConfig
 import app.lazydex.R
+import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.TextPreferenceWidget
 
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightKey: String? = null
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -101,6 +104,7 @@ fun AboutScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
+        CompositionLocalProvider(LocalHighlightKey provides highlightKey) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -226,6 +230,7 @@ fun AboutScreen(
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 

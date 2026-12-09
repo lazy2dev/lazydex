@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.R
 import app.lazydex.ui.settings.components.ListPreferenceWidget
+import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
 import app.lazydex.ui.settings.components.TrackingPreferenceWidget
@@ -77,6 +79,7 @@ private const val ANILIST_AUTH_URL =
 fun SettingsTrackingScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightKey: String? = null,
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -136,6 +139,7 @@ fun SettingsTrackingScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
+        CompositionLocalProvider(LocalHighlightKey provides highlightKey) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -278,6 +282,7 @@ fun SettingsTrackingScreen(
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 }

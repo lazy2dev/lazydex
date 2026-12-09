@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -52,8 +53,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.ThemePreset
+import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
+import app.lazydex.ui.settings.components.highlightBackground
 import app.lazydex.ui.theme.LazyDexTheme
 import org.koin.androidx.compose.koinViewModel
 
@@ -61,6 +64,7 @@ import org.koin.androidx.compose.koinViewModel
 fun AppearanceScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightKey: String? = null,
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -98,50 +102,55 @@ fun AppearanceScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // ==================== THEME MODE ====================
-            PreferenceGroupHeader(title = "Theme mode")
-
-            SingleChoiceSegmentedButtonRow(
+        CompositionLocalProvider(LocalHighlightKey provides highlightKey) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
             ) {
-                val modes = listOf(
-                    "SYSTEM" to "System",
-                    "LIGHT" to "Light",
-                    "DARK" to "Dark"
-                )
-                modes.forEachIndexed { index, (mode, label) ->
-                    SegmentedButton(
-                        selected = state.themeMode == mode,
-                        onClick = { viewModel.setThemeMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                        label = { Text(label, fontSize = 13.sp) }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // ==================== THEME MODE ====================
+                Column(modifier = Modifier.highlightBackground(highlightKey == "Theme mode")) {
+                    PreferenceGroupHeader(title = "Theme mode")
+
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        val modes = listOf(
+                            "SYSTEM" to "System",
+                            "LIGHT" to "Light",
+                            "DARK" to "Dark"
+                        )
+                        modes.forEachIndexed { index, (mode, label) ->
+                            SegmentedButton(
+                                selected = state.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                                label = { Text(label, fontSize = 13.sp) }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // ==================== COLOR SCHEME PRESETS ====================
+                Column(modifier = Modifier.highlightBackground(highlightKey == "Color preset")) {
+                    PreferenceGroupHeader(title = "Color preset")
+
+                    AppThemesList(
+                        currentPreset = state.themePreset,
+                        isDark = isDark,
+                        amoled = state.amoledMode,
+                        onItemClick = { viewModel.setThemePreset(it) },
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ==================== COLOR SCHEME PRESETS ====================
-            PreferenceGroupHeader(title = "Color preset")
-
-            AppThemesList(
-                currentPreset = state.themePreset,
-                isDark = isDark,
-                amoled = state.amoledMode,
-                onItemClick = { viewModel.setThemePreset(it) },
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
             // ==================== OPTIONS ====================
             PreferenceGroupHeader(title = "Options")
@@ -162,6 +171,7 @@ fun AppearanceScreen(
             )
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 }

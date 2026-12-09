@@ -21,6 +21,8 @@ import app.lazydex.ui.details.MediaDetailsScreen
 import app.lazydex.ui.settings.AboutScreen
 import app.lazydex.ui.settings.AppearanceScreen
 import app.lazydex.ui.settings.DataAndStorageScreen
+import app.lazydex.ui.settings.SettingsDestination
+import app.lazydex.ui.settings.SettingsSearchScreen
 import app.lazydex.ui.settings.SettingsTrackingScreen
 import kotlinx.serialization.Serializable
 
@@ -35,16 +37,19 @@ data class MediaDetailsRoute(
 )
 
 @Serializable
-object AppearanceRoute
+data class AppearanceRoute(val highlightKey: String? = null)
 
 @Serializable
-object TrackingRoute
+data class TrackingRoute(val highlightKey: String? = null)
 
 @Serializable
-object DataAndStorageRoute
+data class DataAndStorageRoute(val highlightKey: String? = null)
 
 @Serializable
-object AboutRoute
+data class AboutRoute(val highlightKey: String? = null)
+
+@Serializable
+object SettingsSearchRoute
 
 @Composable
 fun LazyDexNavGraph(
@@ -68,16 +73,19 @@ fun LazyDexNavGraph(
         composable<MainShellRoute> {
             MainShellScreen(
                 onNavigateToAppearance = {
-                    navController.navigate(AppearanceRoute)
+                    navController.navigate(AppearanceRoute())
                 },
                 onNavigateToTracking = {
-                    navController.navigate(TrackingRoute)
+                    navController.navigate(TrackingRoute())
                 },
                 onNavigateToDataAndStorage = {
-                    navController.navigate(DataAndStorageRoute)
+                    navController.navigate(DataAndStorageRoute())
                 },
                 onNavigateToAbout = {
-                    navController.navigate(AboutRoute)
+                    navController.navigate(AboutRoute())
+                },
+                onNavigateToSettingsSearch = {
+                    navController.navigate(SettingsSearchRoute)
                 },
                 onNavigateToAddItem = { initialUrl ->
                     navController.navigate(MediaDetailsRoute(itemId = null, initialUrl = initialUrl))
@@ -100,37 +108,64 @@ fun LazyDexNavGraph(
                     navController.popBackStack()
                 },
                 onNavigateToTracking = {
-                    navController.navigate(TrackingRoute)
+                    navController.navigate(TrackingRoute())
                 }
             )
         }
 
-        composable<AppearanceRoute> {
+        composable<SettingsSearchRoute> {
+            SettingsSearchScreen(
+                onBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToResult = { destination, highlightKey ->
+                    val targetRoute: Any = when (destination) {
+                        SettingsDestination.APPEARANCE -> AppearanceRoute(highlightKey)
+                        SettingsDestination.TRACKING -> TrackingRoute(highlightKey)
+                        SettingsDestination.DATA_AND_STORAGE -> DataAndStorageRoute(highlightKey)
+                        SettingsDestination.ABOUT -> AboutRoute(highlightKey)
+                    }
+                    navController.navigate(targetRoute) {
+                        popUpTo<SettingsSearchRoute> { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable<AppearanceRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppearanceRoute>()
             AppearanceScreen(
+                highlightKey = route.highlightKey,
                 onBack = {
                     navController.popBackStack()
                 }
             )
         }
 
-        composable<TrackingRoute> {
+        composable<TrackingRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<TrackingRoute>()
             SettingsTrackingScreen(
+                highlightKey = route.highlightKey,
                 onBack = {
                     navController.popBackStack()
                 }
             )
         }
 
-        composable<DataAndStorageRoute> {
+        composable<DataAndStorageRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<DataAndStorageRoute>()
             DataAndStorageScreen(
+                highlightKey = route.highlightKey,
                 onBack = {
                     navController.popBackStack()
                 }
             )
         }
 
-        composable<AboutRoute> {
+        composable<AboutRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<AboutRoute>()
             AboutScreen(
+                highlightKey = route.highlightKey,
                 onBack = {
                     navController.popBackStack()
                 }

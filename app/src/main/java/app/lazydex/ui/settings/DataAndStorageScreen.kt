@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
 import app.lazydex.ui.settings.components.TextPreferenceWidget
@@ -69,6 +71,7 @@ import org.koin.androidx.compose.koinViewModel
 fun DataAndStorageScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightKey: String? = null,
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -145,6 +148,7 @@ fun DataAndStorageScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
+        CompositionLocalProvider(LocalHighlightKey provides highlightKey) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -269,6 +273,7 @@ fun DataAndStorageScreen(
             )
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 
