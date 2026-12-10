@@ -2,6 +2,9 @@ package app.lazydex
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
+import app.lazydex.crash.CrashActivity
+import app.lazydex.crash.GlobalExceptionHandler
 import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.coil.CoverFetcher
 import app.lazydex.data.coil.CoverModelKeyer
@@ -33,6 +36,10 @@ class LazyDexApp : Application(), SingletonImageLoader.Factory {
             modules(appModule)
         }
 
+        if (isErrorHandlerProcess()) return
+
+        GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
+
         val tokenStore = koinApp.koin.get<app.lazydex.data.tracker.anilist.AnilistTokenStore>()
         val delayedStore = koinApp.koin.get<app.lazydex.data.tracker.service.DelayedTrackingStore>()
         if (tokenStore.isLoggedIn && delayedStore.getItems().isNotEmpty()) {
@@ -40,6 +47,14 @@ class LazyDexApp : Application(), SingletonImageLoader.Factory {
         }
         if (tokenStore.isLoggedIn) {
             app.lazydex.data.tracker.service.MediaMetadataSyncWorker.setupTask(this)
+        }
+    }
+
+    private fun isErrorHandlerProcess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName().endsWith(":error_handler")
+        } else {
+            false
         }
     }
 
