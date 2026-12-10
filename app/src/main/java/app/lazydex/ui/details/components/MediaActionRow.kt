@@ -44,6 +44,8 @@ fun MediaActionRow(
     onSyncClick: () -> Unit,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isEditing: Boolean = false,
+    isDirty: Boolean = false,
 ) {
     val defaultInactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 
@@ -63,16 +65,22 @@ fun MediaActionRow(
         MediaActionButton(
             title = if (isSynced) "Synced" else "Sync",
             icon = if (isSynced) Icons.Outlined.Done else Icons.Outlined.Sync,
-            color = if (inLibrary) {
+            color = if (inLibrary && !isEditing) {
                 if (isSynced) MaterialTheme.colorScheme.primary else defaultInactiveColor
             } else defaultInactiveColor.copy(alpha = 0.25f),
-            enabled = inLibrary,
+            enabled = inLibrary && !isEditing,
             onClick = onSyncClick,
         )
+        val canClickEdit = !isEditing || !isDirty
         MediaActionButton(
-            title = "Edit",
+            title = if (isEditing) "Editing" else "Edit",
             icon = Icons.Default.Edit,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (isEditing && isDirty) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            enabled = canClickEdit,
             onClick = onEditClick,
         )
     }

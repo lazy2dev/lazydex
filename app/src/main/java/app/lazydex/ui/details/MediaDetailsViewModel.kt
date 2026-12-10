@@ -687,12 +687,16 @@ class MediaDetailsViewModel(
         isAdult: Boolean = _uiState.value.isAdult,
         secondaryProgressTotal: String = _uiState.value.secondaryProgressTotal,
         averageScore: String = _uiState.value.averageScore?.toString() ?: "",
+        genres: List<String> = _uiState.value.genres,
+        tags: List<String> = _uiState.value.tags,
     ): Boolean {
         val current = _uiState.value
         if (current.isScraping || current.isSaving) return false
 
         val parsedAvgScore = averageScore.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
         val avgScoreInvalid = averageScore.trim().isNotEmpty() && (parsedAvgScore == null || parsedAvgScore !in 0..100)
+        val cleanGenres = genres.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
         val unchanged = current.sourceUrl.trim() == sourceUrl.trim() &&
             current.mediaType == mediaType &&
@@ -703,7 +707,9 @@ class MediaDetailsViewModel(
             current.secondaryProgressTotal.trim() == secondaryProgressTotal.trim() &&
             current.description.trim() == description.trim() &&
             current.isAdult == isAdult &&
-            current.averageScore == parsedAvgScore
+            current.averageScore == parsedAvgScore &&
+            current.genres == cleanGenres &&
+            current.tags == cleanTags
         if (unchanged) return true
 
         val candidate = current.copy(
@@ -717,6 +723,8 @@ class MediaDetailsViewModel(
             description = description,
             isAdult = isAdult,
             averageScore = parsedAvgScore,
+            genres = cleanGenres,
+            tags = cleanTags,
             errorMsg = null,
         )
         if (avgScoreInvalid) {

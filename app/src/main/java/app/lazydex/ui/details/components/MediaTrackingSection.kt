@@ -26,6 +26,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +62,7 @@ fun MediaTrackingSection(
     modifier: Modifier = Modifier,
     secondaryUnitName: String? = null,
     repeatCount: Int = 0,
+    isEditing: Boolean = false,
 ) {
     val unitLabel = when (mediaType) {
         MediaType.MANGA, MediaType.NOVEL -> "Ch."
@@ -88,7 +90,7 @@ fun MediaTrackingSection(
         String.format(Locale.US, "%.1f ★", it)
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().alpha(if (isEditing) 0.65f else 1f)) {
         // Section Header (Komikku ChapterHeader style)
         Row(
             modifier = Modifier
@@ -119,6 +121,7 @@ fun MediaTrackingSection(
                         label = "STATUS",
                         value = userStatus.displayName,
                         onClick = onStatusClick,
+                        enabled = !isEditing,
                         modifier = Modifier.weight(1f),
                     )
                     VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -127,6 +130,7 @@ fun MediaTrackingSection(
                         value = progressDisplay,
                         subValue = volumeSubtext,
                         onClick = onProgressClick,
+                        enabled = !isEditing,
                         modifier = Modifier.weight(1f),
                         badge = if (repeatCount > 0) {
                             {
@@ -161,6 +165,7 @@ fun MediaTrackingSection(
                         value = scoreDisplay,
                         placeholder = "—",
                         onClick = onScoreClick,
+                        enabled = !isEditing,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -174,6 +179,7 @@ fun MediaTrackingSection(
                         value = startDate?.let { formatTrackDate(it) },
                         placeholder = "—",
                         onClick = onStartDateClick,
+                        enabled = !isEditing,
                         modifier = Modifier.weight(1f),
                     )
                     VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -182,6 +188,7 @@ fun MediaTrackingSection(
                         value = endDate?.let { formatTrackDate(it) },
                         placeholder = "—",
                         onClick = onEndDateClick,
+                        enabled = !isEditing,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -196,7 +203,7 @@ fun MediaTrackingSection(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onNotesClick),
+                .clickable(enabled = !isEditing, onClick = onNotesClick),
         ) {
             Column(
                 modifier = Modifier
@@ -244,6 +251,7 @@ fun TrackMatrixCell(
     value: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     placeholder: String = "—",
     subValue: String? = null,
     badge: (@Composable BoxScope.() -> Unit)? = null,
@@ -252,7 +260,7 @@ fun TrackMatrixCell(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.extraSmall)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(vertical = 12.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,

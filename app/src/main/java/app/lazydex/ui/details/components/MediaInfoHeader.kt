@@ -1,7 +1,6 @@
 package app.lazydex.ui.details.components
 
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -25,30 +25,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,22 +69,14 @@ fun MediaInfoHeader(
     isEditing: Boolean = false,
     onTitleChange: (String) -> Unit = {},
     onAuthorChange: (String) -> Unit = {},
-    isAdult: Boolean = false,
     averageScore: Int? = null,
+    averageScoreText: String = averageScore?.toString() ?: "",
     onAverageScoreChange: (String) -> Unit = {},
+    onSourceClick: (() -> Unit)? = null,
     titleError: Boolean = false,
     avgScoreError: Boolean = false,
 ) {
-    var draftAverageScoreInput by remember(averageScore) { mutableStateOf(averageScore?.toString() ?: "") }
-
-    LaunchedEffect(isEditing) {
-        if (!isEditing) {
-            draftAverageScoreInput = averageScore?.toString() ?: ""
-        }
-    }
-
-    val underlineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    val errorUnderlineColor = MaterialTheme.colorScheme.error
+    val focusManager = LocalFocusManager.current
 
     Box(modifier = modifier) {
         val bg = MaterialTheme.colorScheme.background
@@ -135,7 +122,7 @@ fun MediaInfoHeader(
                         .sizeIn(maxWidth = 100.dp)
                         .aspectRatio(2f / 3f)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .clickable(onClick = onCoverClick)
+                        .clickable(enabled = !isUpdatingCover, onClick = onCoverClick)
                 ) {
                     CoverImage(
                         coverImagePath = coverImagePath,
@@ -189,21 +176,20 @@ fun MediaInfoHeader(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawBehind {
-                                    val stroke = 1.dp.toPx()
-                                    val color = if (titleError) errorUnderlineColor else underlineColor
-                                    drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke)
-                                },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                            modifier = Modifier.fillMaxWidth(),
                             decorationBox = { innerTextField ->
                                 if (title.isBlank()) {
                                     Text(
-                                        text = "Title...",
+                                        text = if (titleError) "Title required" else "Title",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        color = if (titleError) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        }
                                     )
                                 }
                                 innerTextField()
@@ -219,18 +205,18 @@ fun MediaInfoHeader(
                         )
                     }
 
-                    if (isEditing) {
-                        Row(
-                            modifier = Modifier.alpha(0.78f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PersonOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Row(
+                        modifier = Modifier.alpha(0.78f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PersonOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (isEditing) {
                             BasicTextField(
                                 value = author,
                                 onValueChange = onAuthorChange,
@@ -239,17 +225,13 @@ fun MediaInfoHeader(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .drawBehind {
-                                        val stroke = 1.dp.toPx()
-                                        drawLine(underlineColor, Offset(0f, size.height), Offset(size.width, size.height), stroke)
-                                    },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                                modifier = Modifier.weight(1f),
                                 decorationBox = { innerTextField ->
                                     if (author.isBlank()) {
                                         Text(
-                                            text = "Author / Artist...",
+                                            text = "Author / Artist",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                         )
@@ -257,19 +239,7 @@ fun MediaInfoHeader(
                                     innerTextField()
                                 }
                             )
-                        }
-                    } else if (author.isNotBlank()) {
-                        Row(
-                            modifier = Modifier.alpha(0.78f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PersonOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        } else {
                             Text(
                                 text = author,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -282,8 +252,8 @@ fun MediaInfoHeader(
 
                     val sourceHost = sourceUrl?.takeIf { it.isNotBlank() }?.let { parseSourceHost(it) }
 
-                    // Metadata Row: Source Host, Average Score, 18+ Badge
-                    if (sourceHost != null || averageScore != null || isAdult || isEditing) {
+                    // Metadata Row: Source Host, Average Score
+                    if (sourceHost != null || averageScore != null || isEditing) {
                         FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -298,12 +268,19 @@ fun MediaInfoHeader(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (isEditing && onSourceClick != null) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .clickable(onClick = onSourceClick)
+                                    } else {
+                                        Modifier
+                                    }
                                 )
                             }
 
                             // Average Score / Community Rating
-                            if (isEditing) {
+                            if (isEditing || averageScore != null) {
                                 if (sourceHost != null) {
                                     Text(
                                         text = "•",
@@ -313,89 +290,59 @@ fun MediaInfoHeader(
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
-                                        text = "★",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.tertiary
+                                    Icon(
+                                        imageVector = Icons.Outlined.StarOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
-                                    BasicTextField(
-                                        value = draftAverageScoreInput,
-                                        onValueChange = { input ->
-                                            val digits = input.filter { it.isDigit() }.take(3)
-                                            draftAverageScoreInput = digits
-                                            onAverageScoreChange(digits)
-                                        },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = if (avgScoreError) MaterialTheme.colorScheme.error else if (draftAverageScoreInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                        modifier = Modifier.drawBehind {
-                                            val stroke = 1.dp.toPx()
-                                            val color = if (avgScoreError) errorUnderlineColor else underlineColor
-                                            drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke)
-                                        },
-                                        decorationBox = { innerTextField ->
-                                            if (draftAverageScoreInput.isBlank()) {
-                                                Text(
-                                                    text = "—",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
+                                    if (isEditing) {
+                                        BasicTextField(
+                                            value = averageScoreText,
+                                            onValueChange = { input ->
+                                                onAverageScoreChange(input.filter { it.isDigit() }.take(3))
+                                            },
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = when {
+                                                    avgScoreError -> MaterialTheme.colorScheme.error
+                                                    averageScoreText.isNotBlank() -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                                            modifier = Modifier.widthIn(min = 36.dp),
+                                            decorationBox = { innerTextField ->
+                                                if (averageScoreText.isBlank()) {
+                                                    Text(
+                                                        text = "Score",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                    )
+                                                }
+                                                innerTextField()
                                             }
-                                            innerTextField()
+                                        )
+                                        if (avgScoreError) {
+                                            Text(
+                                                text = "(0–100)",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
                                         }
-                                    )
-                                    Text(
-                                        text = "%",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                    )
-                                }
-                            } else if (averageScore != null) {
-                                if (sourceHost != null) {
-                                    Text(
-                                        text = "•",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = "★",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                    Text(
-                                        text = "$averageScore%",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            // 18+ Adult Badge (display-only; toggled via Classification selector)
-                            if (isAdult) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = Color(0xFFEF5350).copy(alpha = 0.15f),
-                                    border = BorderStroke(1.dp, Color(0xFFEF5350)),
-                                ) {
-                                    Text(
-                                        text = "18+",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFEF5350),
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
+                                    } else {
+                                        Text(
+                                            text = "$averageScore",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

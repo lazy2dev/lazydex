@@ -1507,5 +1507,40 @@ class MediaDetailsViewModelTest {
         assertNull(vm.uiState.value.trackerSearchError)
         assertTrue(vm.uiState.value.trackerSearchResults.isEmpty())
     }
+
+    @Test
+    fun commitMetadataEdits_updatesGenresAndTags_andDeduplicates() = runTest {
+        val repo = FakeRepository()
+        repo.items.add(
+            MediaItem(
+                id = "item-1",
+                mediaType = MediaType.MANGA,
+                title = "Solo Leveling",
+                userStatus = UserStatus.PLANNING,
+                genres = listOf("Action"),
+                tags = listOf("hunters"),
+            )
+        )
+        val vm = createViewModel(repository = repo)
+        vm.initialize("item-1", null)
+
+        val ok = vm.commitMetadataEdits(
+            sourceUrl = "",
+            mediaType = MediaType.MANGA,
+            formatId = null,
+            title = "Solo Leveling",
+            author = "Chugong",
+            totalItems = "",
+            description = "",
+            genres = listOf(" Action ", "Fantasy", "Action", " "),
+            tags = listOf("magic", " ", "magic"),
+        )
+
+        assertTrue(ok)
+        assertEquals(listOf("Action", "Fantasy"), vm.uiState.value.genres)
+        assertEquals(listOf("magic"), vm.uiState.value.tags)
+        assertEquals(listOf("Action", "Fantasy"), repo.getById("item-1")?.genres)
+        assertEquals(listOf("magic"), repo.getById("item-1")?.tags)
+    }
 }
 
