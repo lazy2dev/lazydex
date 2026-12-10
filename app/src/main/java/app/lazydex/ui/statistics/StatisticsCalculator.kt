@@ -1,22 +1,17 @@
 package app.lazydex.ui.statistics
 
-import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.UserStatus
-import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.color
 import app.lazydex.ui.theme.getRatingColor
 import java.text.NumberFormat
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -61,7 +56,6 @@ object StatisticsCalculator {
 
     private val sameYearDateFmt = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
     private val crossYearDateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
-    private val tooltipDateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
 
     fun pickerUtcMillisToLocalDate(utcMillis: Long): LocalDate =
         Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -277,158 +271,6 @@ object StatisticsCalculator {
             hours > 0L -> "${hours}h"
             else -> "${mins}m"
         }
-    }
-
-    fun computeActivityHeatmap(
-        points: List<ActivityDatePoint>,
-        selectedType: MediaType?,
-        rangeStartDate: LocalDate?,
-        rangeEndDate: LocalDate?,
-        today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): ActivityHeatmapState {
-        val scopedPoints = points.filter { point ->
-            point.type == "PROGRESS_UPDATE" &&
-                (selectedType == null || resolveMediaType(point.mediaType) == selectedType)
-        }
-
-        if (scopedPoints.isEmpty()) {
-            return ActivityHeatmapState(hasActivityData = false)
-        }
-
-        val dailyCounts = mutableMapOf<LocalDate, Int>()
-        val weekdayCounts = IntArray(7) // index 0 = MONDAY .. 6 = SUNDAY
-
-        scopedPoints.forEach { point ->
-            val date = Instant.ofEpochMilli(point.timestamp).atZone(zoneId).toLocalDate()
-            dailyCounts[date] = (dailyCounts[date] ?: 0) + 1
-            weekdayCounts[date.dayOfWeek.value - 1]++
-        }
-
-        val totalActivities = scopedPoints.size
-        val anchorEnd = rangeEndDate ?: today
-        val minActivityDate = dailyCounts.keys.min()
-        val rawStart = rangeStartDate ?: minOf(minActivityDate, anchorEnd.minusWeeks(25))
-        val effectiveStart = if (rawStart <= anchorEnd) rawStart else anchorEnd
-
-        val gridStart = effectiveStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val gridEnd = anchorEnd.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
-        val includeYearLabels = effectiveStart.year != anchorEnd.year
-
-        val weeks = mutableListOf<List<ActivityHeatmapDay?>>()
-        val monthSpans = mutableListOf<ActivityMonthSpan>()
-        var lastLabeledMonthKey: Int? = null
-        var lastLabelWeek = -4
-
-        var currMonday = gridStart
-        var weekIndex = 0
-        while (!currMonday.isAfter(gridEnd)) {
-            val weekDays = ArrayList<ActivityHeatmapDay?>(7)
-            var monthStartDay: LocalDate? = null
-            var firstInRangeDay: LocalDate? = null
-
-            for (offset in 0..6) {
-                val date = currMonday.plusDays(offset.toLong())
-                val inRange = !date.isBefore(effectiveStart) && !date.isAfter(anchorEnd)
-                if (!inRange) {
-                    weekDays.add(null)
-                } else {
-                    val count = dailyCounts[date] ?: 0
-                    val level = when {
-                        count <= 0 -> 0
-                        count <= 3 -> 1
-                        count <= 6 -> 2
-                        count <= 9 -> 3
-                        else -> 4
-                    }
-                    weekDays.add(
-                        ActivityHeatmapDay(
-                            epochDay = date.toEpochDay(),
-                            dateLabel = date.format(tooltipDateFmt),
-                            count = count,
-                            level = level,
-                            isInRange = true
-                        )
-                    )
-                    if (monthStartDay == null && date.dayOfMonth == 1) {
-                        monthStartDay = date
-                    }
-                    if (firstInRangeDay == null) {
-                        firstInRangeDay = date
-                    }
-                }
-            }
-
-            val monthCandidate = monthStartDay ?: if (weekIndex == 0) firstInRangeDay else null
-            if (monthCandidate != null) {
-                val monthKey = monthCandidate.year * 12 + monthCandidate.monthValue
-                val showYear = includeYearLabels && (monthCandidate.monthValue == 1 || monthSpans.isEmpty())
-                val minWeekGap = if (showYear) 3 else 2
-                if (monthKey != lastLabeledMonthKey && (monthSpans.isEmpty() || weekIndex - lastLabelWeek >= minWeekGap)) {
-                    val shortMonth = monthCandidate.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-                    val label = if (showYear) {
-                        "$shortMonth '${String.format(Locale.ENGLISH, "%02d", monthCandidate.year % 100)}"
-                    } else {
-                        shortMonth
-                    }
-                    monthSpans.add(
-                        ActivityMonthSpan(
-                            weekIndex = weekIndex,
-                            label = label
-                        )
-                    )
-                    lastLabeledMonthKey = monthKey
-                    lastLabelWeek = weekIndex
-                }
-            }
-
-            weeks.add(weekDays)
-            currMonday = currMonday.plusWeeks(1)
-            weekIndex++
-        }
-
-        // Strict Yamtrack streak: anchored directly on anchorEnd (today / custom endDate)
-        var currentStreak = 0
-        var cursor = anchorEnd
-        while ((dailyCounts[cursor] ?: 0) > 0) {
-            currentStreak++
-            cursor = cursor.minusDays(1)
-        }
-
-        var longestStreak = 0
-        var running = 0
-        var prevDate: LocalDate? = null
-        dailyCounts.keys.sorted().forEach { date ->
-            running = if (prevDate != null && date == prevDate!!.plusDays(1)) running + 1 else 1
-            if (running > longestStreak) longestStreak = running
-            prevDate = date
-        }
-
-        var peakDayIndex = 0
-        var peakCount = -1
-        for (i in weekdayCounts.indices) {
-            if (weekdayCounts[i] > peakCount) {
-                peakCount = weekdayCounts[i]
-                peakDayIndex = i
-            }
-        }
-        val peakWeekdayName = if (peakCount > 0) {
-            DayOfWeek.of(peakDayIndex + 1).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-        } else null
-        val peakPct = if (totalActivities > 0 && peakCount > 0) {
-            ((peakCount * 100.0) / totalActivities).roundToInt()
-        } else 0
-
-        return ActivityHeatmapState(
-            totalActivities = totalActivities,
-            currentStreak = currentStreak,
-            longestStreak = longestStreak,
-            peakWeekdayName = peakWeekdayName,
-            peakWeekdayPercentage = peakPct,
-            weeks = weeks,
-            monthSpans = monthSpans,
-            hasActivityData = true
-        )
     }
 
     fun computeStatusBreakdown(

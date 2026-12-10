@@ -1,6 +1,14 @@
 package app.lazydex
 
+import android.animation.ValueAnimator
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,22 +19,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.animation.doOnEnd
+import androidx.core.splashscreen.SplashScreen
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import app.lazydex.data.local.ThemePreferences
+import app.lazydex.data.local.ThemePreset
+import app.lazydex.data.tracker.anilist.AnilistApi
+import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.ui.navigation.LazyDexNavGraph
 import app.lazydex.ui.navigation.MainShellRoute
 import app.lazydex.ui.navigation.OnboardingRoute
 import app.lazydex.ui.theme.LazyDexTheme
-import org.koin.android.ext.android.inject
-
-import android.content.Intent
-import android.widget.Toast
-import androidx.lifecycle.lifecycleScope
-import app.lazydex.data.tracker.anilist.AnilistApi
-import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
 
@@ -34,7 +43,12 @@ class MainActivity : ComponentActivity() {
     private val tokenStore: AnilistTokenStore by inject()
     private val client: AnilistApi by inject()
 
+    private var ready = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Prevent splash screen showing up on configuration changes
+        val splashScreen = if (savedInstanceState == null) installSplashScreen() else null
+
         super.onCreate(savedInstanceState)
 
         handleAniListAuthIntent(intent)
@@ -42,9 +56,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by themePreferences.themeMode.collectAsState(initial = "DARK")
-            val themePreset by themePreferences.themePreset.collectAsState(initial = app.lazydex.data.local.ThemePreset.DEFAULT)
+            val themePreset by themePreferences.themePreset.collectAsState(initial = ThemePreset.DEFAULT)
             val amoledMode by themePreferences.amoledMode.collectAsState(initial = false)
             val hasCompletedOnboarding by themePreferences.hasCompletedOnboarding.collectAsState(initial = null)
+            if (hasCompletedOnboarding != null) {
+                ready = true
+            }
 
             val isDark = when (themeMode) {
                 "LIGHT" -> false
@@ -76,6 +93,52 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        val startTime = System.currentTimeMillis()
+        splashScreen?.setKeepOnScreenCondition {
+            val elapsed = System.currentTimeMillis() - startTime
+            !ready && elapsed <= SPLASH_MAX_DURATION
+        }
+        setSplashScreenExitAnimation(splashScreen)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
+        val root = findViewById<View>(android.R.id.content) ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && splashScreen != null) {
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+
+            splashScreen.setOnExitAnimationListener { splashProvider ->
+                // For some reason the SplashScreen applies (incorrect) Y translation to the iconView
+                splashProvider.iconView.translationY = 0F
+
+                val density = resources.displayMetrics.density
+                val activityAnim = ValueAnimator.ofFloat(1F, 0F).apply {
+                    interpolator = DecelerateInterpolator()
+                    duration = SPLASH_EXIT_ANIM_DURATION
+                    addUpdateListener { va ->
+                        val value = va.animatedValue as Float
+                        root.translationY = value * 16f * density
+                    }
+                }
+
+                val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
+                    interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                    duration = SPLASH_EXIT_ANIM_DURATION
+                    addUpdateListener { va ->
+                        val value = va.animatedValue as Float
+                        splashProvider.view.alpha = value
+                    }
+                    doOnEnd {
+                        splashProvider.remove()
+                    }
+                }
+
+                activityAnim.start()
+                splashAnim.start()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -104,6 +167,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val SPLASH_MAX_DURATION = 5000L
+        private const val SPLASH_EXIT_ANIM_DURATION = 400L
+
         fun extractAniListToken(raw: String?): String? {
             if (raw.isNullOrBlank()) return null
             if (!raw.startsWith("lazydex://anilist-auth", ignoreCase = true)) return null

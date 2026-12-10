@@ -69,7 +69,6 @@ import app.lazydex.ui.components.SectionCard
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.komikkuTopAppBarColors
-import app.lazydex.ui.statistics.components.ActivityHeatmapBlock
 import app.lazydex.ui.statistics.components.ChartStyleSwitcher
 import app.lazydex.ui.statistics.components.ConsumptionBlock
 import app.lazydex.ui.statistics.components.StatsChartBlock
@@ -106,13 +105,6 @@ fun StatisticsScreen(
     }
     val tagsChartStyle = remember(chartPrefs.tagsStyle) {
         StatsChartStyle.fromNameOrDefault(chartPrefs.tagsStyle, StatsChartStyle.HORIZONTAL_BAR)
-    }
-    var selectedHeatmapDay by remember(
-        uiState.activityHeatmap,
-        uiState.selectedType,
-        uiState.dateRange
-    ) {
-        mutableStateOf<ActivityHeatmapDay?>(null)
     }
 
     val tabs = remember(uiState.topLevelTypes, uiState.typeCounts) {
@@ -299,26 +291,7 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // 3. Activity Heatmap & Streaks
-                    item(key = "activity_heatmap") {
-                        val activityTrailing = selectedHeatmapDay?.let { day ->
-                            "${day.dateLabel} (${day.count})"
-                        }
-                        SectionCard(
-                            title = "Activity",
-                            trailing = activityTrailing,
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            ActivityHeatmapBlock(
-                                heatmap = uiState.activityHeatmap,
-                                accentColor = accentColor,
-                                selectedDay = selectedHeatmapDay,
-                                onSelectDay = { selectedHeatmapDay = it }
-                            )
-                        }
-                    }
-
-                    // 4. Status Breakdown & Type Stacks
+                    // 3. Status Breakdown & Type Stacks
                     item(key = "status_breakdown") {
                         SectionCard(
                             title = "Status",
@@ -515,7 +488,7 @@ private fun DateRangePresetSheetContent(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Activity heatmap uses event timestamps; library totals match entries with start or end dates overlapping the range.",
+            text = "Library totals match entries with start or end dates overlapping the range.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

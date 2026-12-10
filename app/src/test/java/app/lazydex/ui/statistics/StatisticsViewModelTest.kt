@@ -308,7 +308,7 @@ class StatisticsViewModelTest {
     }
 
     @Test
-    fun testDateRangeFilteringAndActivityHeatmapIntegration() = runTest {
+    fun testDateRangeFilteringIntegration() = runTest {
         val fixedToday = LocalDate.of(2026, 5, 10)
         val ts = { d: LocalDate -> d.atStartOfDay(ZoneOffset.UTC).plusHours(12).toInstant().toEpochMilli() }
 
@@ -341,13 +341,7 @@ class StatisticsViewModelTest {
             rating = 4.0
         )
 
-        val points = listOf(
-            ActivityDatePoint("recent", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 2.0, ts(fixedToday)),
-            ActivityDatePoint("recent", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, ts(fixedToday.minusDays(1))),
-            ActivityDatePoint("old", "MANGA", "MANGA", "PROGRESS_UPDATE", 5.0, ts(fixedToday.minusDays(25)))
-        )
-
-        val repo = FakeRepository(listOf(datedRecent, datedOld, undated), points)
+        val repo = FakeRepository(listOf(datedRecent, datedOld, undated))
         val vm = StatisticsViewModel(
             repository = repo,
             computeDispatcher = testDispatcher,
@@ -356,13 +350,11 @@ class StatisticsViewModelTest {
         )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
-        // Default: All Time includes all 3 entries + 3 activities + 2d streak
+        // Default: All Time includes all 3 entries
         val allState = vm.uiState.value
         assertEquals(StatsDateRangePreset.ALL_TIME, allState.dateRange.preset)
         assertEquals(3, allState.overview.totalCount)
         assertEquals(3, allState.consumptionStats.size)
-        assertEquals(3, allState.activityHeatmap.totalActivities)
-        assertEquals(2, allState.activityHeatmap.currentStreak)
         assertTrue(allState.typeStatusStacks.size >= 2)
 
         // Bounded preset: Last 7d excludes undated and old items
@@ -372,8 +364,6 @@ class StatisticsViewModelTest {
         assertEquals(1, weekState.overview.totalCount)
         assertEquals(1, weekState.typeCounts[MediaType.NOVEL])
         assertEquals(0, weekState.typeCounts[MediaType.MANGA])
-        assertEquals(2, weekState.activityHeatmap.totalActivities)
-        assertEquals(2, weekState.activityHeatmap.currentStreak)
 
         job.cancel()
     }

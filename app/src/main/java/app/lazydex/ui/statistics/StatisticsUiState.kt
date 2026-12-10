@@ -29,30 +29,6 @@ data class ConsumptionStatItem(
     val accentColor: Color
 )
 
-data class ActivityHeatmapDay(
-    val epochDay: Long,
-    val dateLabel: String,
-    val count: Int,
-    val level: Int,
-    val isInRange: Boolean
-)
-
-data class ActivityMonthSpan(
-    val weekIndex: Int,
-    val label: String
-)
-
-data class ActivityHeatmapState(
-    val totalActivities: Int = 0,
-    val currentStreak: Int = 0,
-    val longestStreak: Int = 0,
-    val peakWeekdayName: String? = null,
-    val peakWeekdayPercentage: Int = 0,
-    val weeks: List<List<ActivityHeatmapDay?>> = emptyList(),
-    val monthSpans: List<ActivityMonthSpan> = emptyList(),
-    val hasActivityData: Boolean = false
-)
-
 data class TypeStatusStack(
     val mediaType: MediaType,
     val totalCount: Int,
@@ -127,7 +103,6 @@ data class StatisticsUiState(
     val dateRange: DateRangeUiState = DateRangeUiState(),
     val overview: StatsOverviewData = StatsOverviewData(),
     val consumptionStats: List<ConsumptionStatItem> = emptyList(),
-    val activityHeatmap: ActivityHeatmapState = ActivityHeatmapState(),
     val statusBreakdown: List<StatusSegmentData> = emptyList(),
     val typeStatusStacks: List<TypeStatusStack> = emptyList(),
     val ratingDistribution: Map<Int, Int> = emptyMap(),

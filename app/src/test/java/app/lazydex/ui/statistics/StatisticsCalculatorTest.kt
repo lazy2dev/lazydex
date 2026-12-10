@@ -1,6 +1,5 @@
 package app.lazydex.ui.statistics
 
-import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.UserStatus
@@ -97,83 +96,6 @@ class StatisticsCalculatorTest {
         assertEquals("35.5", stats["game_hours"]?.valueText)
         assertNull(stats["movies_watched"])
         assertNull(stats["tv_episodes"])
-    }
-
-    @Test
-    fun `computeActivityHeatmap respects timezone day boundaries and strict anchorDate today streak`() {
-        val today = LocalDate.of(2026, 5, 10)
-        // Two timestamps straddling 23:59:59 -> 00:00:01 in Asia/Dhaka (+06:00)
-        val day9Late = LocalDateTime.of(2026, 5, 9, 23, 59, 59).atZone(dhakaZone).toInstant().toEpochMilli()
-        val day10Early = LocalDateTime.of(2026, 5, 10, 0, 0, 1).atZone(dhakaZone).toInstant().toEpochMilli()
-        val day8 = LocalDateTime.of(2026, 5, 8, 12, 0, 0).atZone(dhakaZone).toInstant().toEpochMilli()
-        // Ignored STATUS_CHANGE on day 7
-        val day7Status = LocalDateTime.of(2026, 5, 7, 12, 0, 0).atZone(dhakaZone).toInstant().toEpochMilli()
-
-        val points = listOf(
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, day8),
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, day9Late),
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, day10Early),
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "STATUS_CHANGE", null, day7Status)
-        )
-
-        val activeTodayState = StatisticsCalculator.computeActivityHeatmap(
-            points = points,
-            selectedType = null,
-            rangeStartDate = today.minusDays(6),
-            rangeEndDate = today,
-            today = today,
-            zoneId = dhakaZone
-        )
-        assertTrue(activeTodayState.hasActivityData)
-        assertEquals(3, activeTodayState.totalActivities)
-        assertEquals(3, activeTodayState.currentStreak)
-        assertEquals(3, activeTodayState.longestStreak)
-
-        // Anchor on May 11 where May 11 has 0 events -> currentStreak resets strictly to 0, longest stays 3
-        val inactiveTodayState = StatisticsCalculator.computeActivityHeatmap(
-            points = points,
-            selectedType = null,
-            rangeStartDate = today.minusDays(6),
-            rangeEndDate = LocalDate.of(2026, 5, 11),
-            today = LocalDate.of(2026, 5, 11),
-            zoneId = dhakaZone
-        )
-        assertEquals(0, inactiveTodayState.currentStreak)
-        assertEquals(3, inactiveTodayState.longestStreak)
-    }
-
-    @Test
-    fun `computeActivityHeatmap intensity levels match Yamtrack scale and empty state`() {
-        val empty = StatisticsCalculator.computeActivityHeatmap(emptyList(), null, null, null)
-        assertFalse(empty.hasActivityData)
-
-        val today = LocalDate.of(2026, 5, 10)
-        val ts = { d: LocalDate -> LocalDateTime.of(d, java.time.LocalTime.NOON).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
-        val points = buildList {
-            // 1 event on day-3 -> level 1
-            add(ActivityDatePoint("1", "MANGA", "MANGA", "PROGRESS_UPDATE", 1.0, ts(today.minusDays(3))))
-            // 4 events on day-2 -> level 2
-            repeat(4) { add(ActivityDatePoint("1", "MANGA", "MANGA", "PROGRESS_UPDATE", 1.0, ts(today.minusDays(2)))) }
-            // 7 events on day-1 -> level 3
-            repeat(7) { add(ActivityDatePoint("1", "MANGA", "MANGA", "PROGRESS_UPDATE", 1.0, ts(today.minusDays(1)))) }
-            // 10 events on today -> level 4
-            repeat(10) { add(ActivityDatePoint("1", "MANGA", "MANGA", "PROGRESS_UPDATE", 1.0, ts(today))) }
-        }
-
-        val heatmap = StatisticsCalculator.computeActivityHeatmap(
-            points = points,
-            selectedType = null,
-            rangeStartDate = today.minusDays(6),
-            rangeEndDate = today,
-            today = today,
-            zoneId = ZoneOffset.UTC
-        )
-        val dayMap = heatmap.weeks.flatten().filterNotNull().associateBy { LocalDate.ofEpochDay(it.epochDay) }
-        assertEquals(0, dayMap[today.minusDays(4)]?.level)
-        assertEquals(1, dayMap[today.minusDays(3)]?.level)
-        assertEquals(2, dayMap[today.minusDays(2)]?.level)
-        assertEquals(3, dayMap[today.minusDays(1)]?.level)
-        assertEquals(4, dayMap[today]?.level)
     }
 
     @Test
@@ -309,40 +231,5 @@ class StatisticsCalculatorTest {
         assertEquals("3h 20m", StatisticsCalculator.formatLoggedMinutes(200.0))
         assertEquals("1d 1h", StatisticsCalculator.formatLoggedMinutes(1500.0))
         assertEquals("2d", StatisticsCalculator.formatLoggedMinutes(2880.0))
-    }
-
-    @Test
-    fun `computeActivityHeatmap preserves Dec 1 on late-Nov week 0 and adds year suffixes on multi-year span`() {
-        val today = LocalDate.of(2026, 2, 10)
-        val ts = { d: LocalDate -> LocalDateTime.of(d, java.time.LocalTime.NOON).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
-        val points = listOf(
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, ts(LocalDate.of(2025, 11, 28))),
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, ts(LocalDate.of(2026, 2, 10)))
-        )
-
-        val heatmap = StatisticsCalculator.computeActivityHeatmap(
-            points = points,
-            selectedType = null,
-            rangeStartDate = LocalDate.of(2025, 11, 28), // Friday; Dec 1 falls in week 0 (next week Mon? Dec 1 2025 is Mon, wait: Nov 28 2025 is Fri -> week 0 ends Sun Nov 30! Try Nov 27 2024: Nov 25 is Mon -> Dec 1 2024 is Sun inside week 0!)
-            rangeEndDate = today,
-            today = today,
-            zoneId = ZoneOffset.UTC
-        )
-        assertTrue(heatmap.monthSpans.any { it.label.startsWith("Jan '26") })
-
-        // Verify week-0 boundary where Dec 1 falls inside week 0 itself (Nov 27 2024..Feb 1 2025)
-        val nov2024Points = listOf(
-            ActivityDatePoint("1", "NOVEL", "NOVEL", "PROGRESS_UPDATE", 1.0, ts(LocalDate.of(2024, 11, 27)))
-        )
-        val boundaryHeatmap = StatisticsCalculator.computeActivityHeatmap(
-            points = nov2024Points,
-            selectedType = null,
-            rangeStartDate = LocalDate.of(2024, 11, 27), // Wednesday -> Dec 1 2024 is Sunday of week 0
-            rangeEndDate = LocalDate.of(2025, 2, 1),
-            today = LocalDate.of(2025, 2, 1),
-            zoneId = ZoneOffset.UTC
-        )
-        assertTrue("Dec 1 in week 0 must not be swallowed", boundaryHeatmap.monthSpans.any { it.label.startsWith("Dec '24") })
-        assertTrue(boundaryHeatmap.monthSpans.any { it.label == "Jan '25" })
     }
 }

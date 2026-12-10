@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.data.local.ThemePreferences
 import kotlinx.coroutines.launch
-import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.TypeConfig
@@ -82,15 +81,13 @@ class StatisticsViewModel(
         combine(
             repository.observeAll(),
             repository.observeTypeCounts(),
-            repository.observeActivityPoints(resolvedRange.startMs, resolvedRange.endMs),
             _selectedType,
             blurAdultCoversFlow,
             repository.observeTopLevelTypes()
-        ) { allItems, typeCountsMap, activityPoints, selectedType, blurAdultCovers, topLevelTypes ->
+        ) { allItems, typeCountsMap, selectedType, blurAdultCovers, topLevelTypes ->
             computeUiState(
                 allItems = allItems,
                 typeCountsMap = typeCountsMap,
-                activityPoints = activityPoints,
                 selectedType = selectedType,
                 resolvedRange = resolvedRange,
                 blurAdultCovers = blurAdultCovers,
@@ -138,7 +135,6 @@ class StatisticsViewModel(
     private fun computeUiState(
         allItems: List<MediaItem>,
         typeCountsMap: Map<MediaType, Int>,
-        activityPoints: List<ActivityDatePoint>,
         selectedType: MediaType?,
         resolvedRange: ResolvedDateRange,
         blurAdultCovers: Boolean,
@@ -212,16 +208,6 @@ class StatisticsViewModel(
             emptyList()
         }
 
-        val today = todayProvider()
-        val activityHeatmap = StatisticsCalculator.computeActivityHeatmap(
-            points = activityPoints,
-            selectedType = selectedType,
-            rangeStartDate = resolvedRange.startDate,
-            rangeEndDate = resolvedRange.endDate,
-            today = today,
-            zoneId = zoneId
-        )
-
         val statusSegments = StatisticsCalculator.computeStatusBreakdown(activeItems, selectedType)
         val typeStatusStacks = if (selectedType == null) {
             StatisticsCalculator.computeTypeStatusStacks(rangeItems)
@@ -251,7 +237,6 @@ class StatisticsViewModel(
             dateRange = resolvedRange.toUiState(),
             overview = overview,
             consumptionStats = consumptionStats,
-            activityHeatmap = activityHeatmap,
             statusBreakdown = statusSegments,
             typeStatusStacks = typeStatusStacks,
             ratingDistribution = ratingDistribution,

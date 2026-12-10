@@ -12,8 +12,8 @@ android {
         applicationId = "app.lazydex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 79
-        versionName = "0.22.1"
+        versionCode = 80
+        versionName = "0.22.2"
     }
 
     buildTypes {
@@ -73,6 +73,7 @@ dependencies {
 
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.palette)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
