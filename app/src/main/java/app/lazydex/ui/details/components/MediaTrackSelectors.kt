@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
@@ -79,16 +80,23 @@ fun TrackClassificationSelector(
     currentFormatId: String?,
     currentIsAdult: Boolean,
     currentVolumesEnabled: Boolean,
+    repeatCount: Int = 0,
     initialFormats: List<TypeConfig>,
     observeFormatsForType: (String) -> Flow<List<TypeConfig>>,
-    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean) -> Unit,
+    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     var selectedType by remember { mutableStateOf(currentType) }
     var selectedFormatId by remember { mutableStateOf(currentFormatId) }
     var isAdult by remember { mutableStateOf(currentIsAdult) }
     var volumesEnabled by remember { mutableStateOf(currentVolumesEnabled) }
+    var count by remember { mutableIntStateOf(repeatCount.coerceAtLeast(0)) }
     val scrollState = rememberScrollState()
+    val repeatLabel = when (selectedType) {
+        MediaType.ANIME, MediaType.TV, MediaType.MOVIE -> "Rewatches"
+        MediaType.GAME -> "Replays"
+        else -> "Rereads"
+    }
 
     val availableFormats by remember(selectedType) {
         observeFormatsForType(selectedType.name)
@@ -209,10 +217,55 @@ fun TrackClassificationSelector(
                         )
                     }
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = repeatLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "Completed repeat cycles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = { count = (count - 1).coerceAtLeast(0) },
+                        ) {
+                            Icon(imageVector = Icons.Default.Remove, contentDescription = "Decrease repeat")
+                        }
+
+                        Text(
+                            text = "$count",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+
+                        FilledTonalIconButton(
+                            onClick = { count += 1 },
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = "Increase repeat")
+                        }
+                    }
+                }
             }
         },
         onConfirm = {
-            onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled)
+            onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled, count)
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest,
@@ -277,9 +330,7 @@ fun TrackProgressSelector(
     secondaryUnitName: String? = null,
     currentVolume: Double = 0.0,
     totalVolumes: Double? = null,
-    repeatCount: Int = 0,
-    repeatLabel: String = "Rewatches",
-    onConfirmed: (progress: Int, total: Int?, volume: Double, totalVolumes: Double?, repeat: Int) -> Unit,
+    onConfirmed: (progress: Int, total: Int?, volume: Double, totalVolumes: Double?) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     var progress by remember { mutableIntStateOf(currentProgress.coerceAtLeast(0)) }
@@ -293,7 +344,6 @@ fun TrackProgressSelector(
         mutableStateOf(totalVolumes?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "")
     }
 
-    var count by remember { mutableIntStateOf(repeatCount.coerceAtLeast(0)) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
 
@@ -345,6 +395,8 @@ fun TrackProgressSelector(
                     WheelNumberPicker(
                         items = progressItems,
                         startIndex = progress.coerceIn(0, maxProgress),
+                        size = DpSize(280.dp, 56.dp),
+                        itemWidth = 64.dp,
                         onSelectionChanged = { progress = it },
                     )
 
@@ -465,70 +517,17 @@ fun TrackProgressSelector(
                     }
                 }
 
-                // --- 3. REPEAT COUNT ---
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = repeatLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Completed repeat cycles",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                val next = (count - 1).coerceAtLeast(0)
-                                count = next
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.Remove, contentDescription = "Decrease repeat")
-                        }
-
-                        Text(
-                            text = "$count",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-
-                        FilledTonalIconButton(
-                            onClick = {
-                                val next = count + 1
-                                count = next
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.Add, contentDescription = "Increase repeat")
-                        }
-                    }
-                }
             }
         },
         onConfirm = {
             val finalTotal = totalTextValue.trim().toIntOrNull()
             val finalTotalVolumes = totalVolumesTextValue.trim().toDoubleOrNull()
+            val clampedProgress = finalTotal?.takeIf { it > 0 }?.let { progress.coerceIn(0, it) } ?: progress
             onConfirmed(
-                progress,
+                clampedProgress,
                 finalTotal,
                 volume,
                 finalTotalVolumes,
-                count
             )
             onDismissRequest()
         },
@@ -537,14 +536,15 @@ fun TrackProgressSelector(
 }
 
 private val SCORE_WHEEL_ITEMS: List<String> by lazy {
-    listOf("No Rating") + (1..50).map { String.format(Locale.US, "%.1f ★", it / 10.0) }
+    listOf("No Rating") + (10..50).map { String.format(Locale.US, "%.1f ★", it / 10.0) }
 }
 
 internal fun scoreToWheelIndex(score: Double?): Int =
-    ((score ?: 0.0) * 10.0).roundToInt().coerceIn(0, 50)
+    if (score == null || score <= 0.0) 0
+    else (score * 10.0).roundToInt().coerceIn(10, 50) - 9
 
 internal fun wheelIndexToScore(index: Int): Double? =
-    if (index <= 0) null else index.coerceIn(1, 50) / 10.0
+    if (index <= 0) null else (index + 9).coerceIn(10, 50) / 10.0
 
 @Composable
 fun TrackScoreSelector(
@@ -561,6 +561,8 @@ fun TrackScoreSelector(
                 items = SCORE_WHEEL_ITEMS,
                 modifier = Modifier.align(Alignment.Center),
                 startIndex = selectedIndex,
+                size = DpSize(280.dp, 56.dp),
+                itemWidth = 96.dp,
                 onSelectionChanged = { selectedIndex = it },
             )
         },

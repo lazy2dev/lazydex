@@ -776,9 +776,10 @@ fun MediaDetailsScreen(
                     currentFormatId = activeFmt,
                     currentIsAdult = activeAdult,
                     currentVolumesEnabled = activeVolumes,
+                    repeatCount = state.repeat,
                     initialFormats = state.availableFormats,
                     observeFormatsForType = viewModel::observeFormatsForType,
-                    onConfirmed = { mediaType, formatId, isAdult, volumesEnabled ->
+                    onConfirmed = { mediaType, formatId, isAdult, volumesEnabled, repeat ->
                         val supportsVolumes = mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL
                         val effectiveVolumes = if (supportsVolumes) volumesEnabled else false
                         if (isEditing) {
@@ -791,9 +792,20 @@ fun MediaDetailsScreen(
                                 draftVolumesEnabled = effectiveVolumes
                                 if (!effectiveVolumes) draftSecondaryProgressTotal = ""
                             }
+                            if (repeat != state.repeat) {
+                                viewModel.updateRepeat(repeat)
+                            }
                         } else {
+                            var changed = false
                             if (mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
                                 viewModel.updateClassification(mediaType, formatId, isAdult)
+                                changed = true
+                            }
+                            if (repeat != state.repeat) {
+                                viewModel.updateRepeat(repeat)
+                                changed = true
+                            }
+                            if (changed) {
                                 viewModel.autoSave()
                             }
                             if (effectiveVolumes != state.hasSecondaryProgress) {
@@ -822,11 +834,6 @@ fun MediaDetailsScreen(
                 )
             }
             ActiveDialog.Progress -> {
-                val repeatLabel = when (state.mediaType) {
-                    MediaType.ANIME, MediaType.TV, MediaType.MOVIE -> "Rewatches"
-                    MediaType.GAME -> "Replays"
-                    else -> "Rereads"
-                }
                 TrackProgressSelector(
                     title = when (state.mediaType) {
                         MediaType.MANGA, MediaType.NOVEL -> "Chapters Read"
@@ -840,9 +847,7 @@ fun MediaDetailsScreen(
                     secondaryUnitName = state.resolvedConfig?.secondaryUnitName,
                     currentVolume = state.parsedSecondaryProgress ?: 0.0,
                     totalVolumes = state.parsedSecondaryTotal,
-                    repeatCount = state.repeat,
-                    repeatLabel = repeatLabel,
-                    onConfirmed = { progress, total, vol, totalVol, repeat ->
+                    onConfirmed = { progress, total, vol, totalVol ->
                         var changed = false
                         if (progress != (state.parsedProgress ?: 0)) {
                             viewModel.updateCurrentProgress(progress.toString())
@@ -868,10 +873,6 @@ fun MediaDetailsScreen(
                                 changed = true
                                 if (isEditing) draftSecondaryProgressTotal = newTotalVol
                             }
-                        }
-                        if (repeat != state.repeat) {
-                            viewModel.updateRepeat(repeat)
-                            changed = true
                         }
                         if (changed) {
                             viewModel.autoSave()

@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
@@ -64,10 +65,11 @@ fun WheelNumberPicker(
     items: List<Number>,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
-    size: DpSize = DpSize(128.dp, 128.dp),
+    size: DpSize = DpSize(280.dp, 56.dp),
+    itemWidth: Dp = 64.dp,
     onSelectionChanged: (index: Int) -> Unit = {},
     backgroundContent: (@Composable (size: DpSize) -> Unit)? = {
-        WheelPickerDefaults.Background(size = it)
+        WheelPickerDefaults.Background(size = DpSize(itemWidth, it.height))
     },
 ) {
     WheelPicker(
@@ -75,6 +77,7 @@ fun WheelNumberPicker(
         startIndex = startIndex,
         items = items,
         size = size,
+        itemWidth = itemWidth,
         onSelectionChanged = onSelectionChanged,
         manualInputType = KeyboardType.Number,
         backgroundContent = backgroundContent,
@@ -88,10 +91,11 @@ fun WheelTextPicker(
     items: List<String>,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
-    size: DpSize = DpSize(128.dp, 128.dp),
+    size: DpSize = DpSize(280.dp, 56.dp),
+    itemWidth: Dp = 96.dp,
     onSelectionChanged: (index: Int) -> Unit = {},
     backgroundContent: (@Composable (size: DpSize) -> Unit)? = {
-        WheelPickerDefaults.Background(size = it)
+        WheelPickerDefaults.Background(size = DpSize(itemWidth, it.height))
     },
 ) {
     WheelPicker(
@@ -99,6 +103,7 @@ fun WheelTextPicker(
         startIndex = startIndex,
         items = items,
         size = size,
+        itemWidth = itemWidth,
         onSelectionChanged = onSelectionChanged,
         backgroundContent = backgroundContent,
     ) {
@@ -111,11 +116,12 @@ private fun <T> WheelPicker(
     items: List<T>,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
-    size: DpSize = DpSize(128.dp, 128.dp),
+    size: DpSize = DpSize(280.dp, 56.dp),
+    itemWidth: Dp = 64.dp,
     onSelectionChanged: (index: Int) -> Unit = {},
     manualInputType: KeyboardType? = null,
     backgroundContent: (@Composable (size: DpSize) -> Unit)? = {
-        WheelPickerDefaults.Background(size = it)
+        WheelPickerDefaults.Background(size = DpSize(itemWidth, it.height))
     },
     itemContent: @Composable LazyItemScope.(item: T) -> Unit,
 ) {
@@ -129,6 +135,13 @@ private fun <T> WheelPicker(
     val internalOnSelectionChanged: (Int) -> Unit = {
         internalIndex = it.coerceIn(0, items.lastIndex)
         onSelectionChanged(internalIndex)
+    }
+
+    LaunchedEffect(items.size) {
+        if (internalIndex > items.lastIndex) {
+            internalOnSelectionChanged(items.lastIndex)
+            lazyListState.scrollToItem(items.lastIndex)
+        }
     }
 
     LaunchedEffect(lazyListState, onSelectionChanged, items.size) {
@@ -158,6 +171,19 @@ private fun <T> WheelPicker(
                 TextFieldState(initialText = currentString, initialSelection = TextRange(currentString.length))
             }
 
+            // Live-sync typed value so tapping OK immediately saves without requiring IME Done/Enter
+            LaunchedEffect(value, items) {
+                snapshotFlow { value.text.toString() }
+                    .distinctUntilChanged()
+                    .collectLatest { text ->
+                        items.indexOfFirst { it.toString() == text }
+                            .takeIf { it >= 0 }
+                            ?.let { matchedIndex ->
+                                internalOnSelectionChanged(matchedIndex)
+                            }
+                    }
+            }
+
             val scope = rememberCoroutineScope()
             val processManualInput: () -> Unit = {
                 scope.launch {
@@ -174,6 +200,7 @@ private fun <T> WheelPicker(
             BasicTextField(
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .width(itemWidth)
                     .showSoftKeyboard(true)
                     .clearFocusOnSoftKeyboardHide(processManualInput),
                 onKeyboardAction = { processManualInput() },
@@ -191,7 +218,7 @@ private fun <T> WheelPicker(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
         } else {
-            LazyColumn(
+            LazyRow(
                 modifier = Modifier.let {
                     if (manualInputType != null) {
                         it.clickableNoIndication { showManualInput = true }
@@ -200,14 +227,14 @@ private fun <T> WheelPicker(
                     }
                 },
                 state = lazyListState,
-                contentPadding = PaddingValues(vertical = size.height / ROW_COUNT * ((ROW_COUNT - 1) / 2)),
+                contentPadding = PaddingValues(horizontal = ((size.width - itemWidth) / 2).coerceAtLeast(0.dp)),
                 flingBehavior = rememberSnapFlingBehavior(lazyListState = lazyListState),
             ) {
                 itemsIndexed(items) { index, item ->
                     Box(
                         modifier = Modifier
-                            .height(size.height / ROW_COUNT)
-                            .width(size.width)
+                            .width(itemWidth)
+                            .height(size.height)
                             .alpha(
                                 calculateAnimatedAlpha(
                                     lazyListState = lazyListState,
@@ -242,12 +269,13 @@ private fun calculateAnimatedAlpha(
     lazyListState: LazyListState,
     index: Int,
 ): Float {
-    val distanceToIndexSnap = lazyListState.distanceToSnapForIndex(index).absoluteValue
-    val viewPortHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
-    if (viewPortHeight <= 0f) return 1f
-    val singleViewPortHeight = viewPortHeight / ROW_COUNT
-    return if (distanceToIndexSnap in 0..singleViewPortHeight.toInt()) {
-        1.2f - (distanceToIndexSnap / singleViewPortHeight)
+    val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        ?: return 0.2f
+    val distanceToIndexSnap = (itemInfo.offset - lazyListState.snapOffsetForItem(itemInfo)).absoluteValue
+    val itemSize = itemInfo.size.toFloat()
+    if (itemSize <= 0f) return 1f
+    return if (distanceToIndexSnap <= itemSize) {
+        (1.2f - (distanceToIndexSnap / itemSize)).coerceIn(0.2f, 1f)
     } else {
         0.2f
     }
@@ -318,8 +346,7 @@ object WheelPickerDefaults {
     @Composable
     fun Background(size: DpSize) {
         Surface(
-            modifier = Modifier
-                .size(size.width, size.height / ROW_COUNT),
+            modifier = Modifier.size(size.width, size.height),
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
@@ -336,5 +363,3 @@ object WheelPickerDefaults {
         )
     }
 }
-
-private const val ROW_COUNT = 3

@@ -679,11 +679,6 @@ fun DexScreen(
     }
 
     progressDialogItem?.let { item ->
-        val repeatLabel = when (item.mediaType) {
-            MediaType.ANIME, MediaType.TV, MediaType.MOVIE -> "Rewatches"
-            MediaType.GAME -> "Replays"
-            else -> "Rereads"
-        }
         val title = when (item.mediaType) {
             MediaType.MANGA, MediaType.NOVEL -> "Chapters Read"
             MediaType.ANIME, MediaType.TV -> "Episodes Watched"
@@ -698,10 +693,8 @@ fun DexScreen(
             secondaryUnitName = if (item.mediaType == MediaType.MANGA) "Volume" else null,
             currentVolume = item.secondaryProgress,
             totalVolumes = item.secondaryProgressTotal,
-            repeatCount = item.repeat,
-            repeatLabel = repeatLabel,
-            onConfirmed = { progress, total, volume, totalVolumes, repeat ->
-                viewModel.updateProgressDetailed(item.id, progress, total, volume, totalVolumes, repeat)
+            onConfirmed = { progress, total, volume, totalVolumes ->
+                viewModel.updateProgressDetailed(item.id, progress, total, volume, totalVolumes, item.repeat)
                 progressDialogItem = null
             },
             onDismissRequest = {
