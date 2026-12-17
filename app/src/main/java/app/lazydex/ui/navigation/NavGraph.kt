@@ -23,6 +23,7 @@ import app.lazydex.ui.settings.AboutScreen
 import app.lazydex.ui.settings.AppearanceScreen
 import app.lazydex.ui.settings.CreateBackupScreen
 import app.lazydex.ui.settings.DataAndStorageScreen
+import app.lazydex.ui.settings.ManageTypesScreen
 import app.lazydex.ui.settings.RestoreBackupScreen
 import app.lazydex.ui.settings.SettingsDestination
 import app.lazydex.ui.settings.SettingsSearchScreen
@@ -65,6 +66,9 @@ data class AboutRoute(val highlightKey: String? = null)
 
 @Serializable
 object SettingsSearchRoute
+
+@Serializable
+object ManageTypesRoute
 
 @Composable
 fun LazyDexNavGraph(
@@ -117,6 +121,9 @@ fun LazyDexNavGraph(
                 onNavigateToSettingsSearch = {
                     navController.navigate(SettingsSearchRoute)
                 },
+                onNavigateToManageTypes = {
+                    navController.navigate(ManageTypesRoute)
+                },
                 onNavigateToAddItem = { initialUrl ->
                     navController.navigate(MediaDetailsRoute(itemId = null, initialUrl = initialUrl))
                 },
@@ -159,6 +166,7 @@ fun LazyDexNavGraph(
                         SettingsDestination.TRACKING -> TrackingRoute(highlightKey)
                         SettingsDestination.DATA_AND_STORAGE -> DataAndStorageRoute(highlightKey)
                         SettingsDestination.ABOUT -> AboutRoute(highlightKey)
+                        SettingsDestination.MANAGE_TYPES -> ManageTypesRoute
                     }
                     navController.navigate(targetRoute) {
                         popUpTo<SettingsSearchRoute> { inclusive = true }
@@ -238,6 +246,14 @@ fun LazyDexNavGraph(
             val route = backStackEntry.toRoute<AboutRoute>()
             AboutScreen(
                 highlightKey = route.highlightKey,
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<ManageTypesRoute> {
+            ManageTypesScreen(
                 onBack = {
                     navController.popBackStack()
                 }

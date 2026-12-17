@@ -78,6 +78,7 @@ import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.browse.BrowseScreen
 import app.lazydex.ui.browse.BrowseViewModel
 import app.lazydex.ui.dex.DexScreen
@@ -103,6 +104,7 @@ fun MainShellScreen(
     onNavigateToEditItem: (String) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToSettingsSearch: () -> Unit = {},
+    onNavigateToManageTypes: () -> Unit = {},
     onNavigateToAddItemWithTitle: (String) -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
@@ -123,8 +125,14 @@ fun MainShellScreen(
             0
         }
     }
-    val dexActiveType = remember(dexTabs, dexActiveTabIndex) {
-        dexTabs.getOrNull(dexActiveTabIndex)?.let { resolveMediaType(it.id) }
+    val dexActiveTab = remember(dexTabs, dexActiveTabIndex) {
+        dexTabs.getOrNull(dexActiveTabIndex)
+    }
+    val dexActiveType = remember(dexActiveTab) {
+        dexActiveTab?.let { resolveMediaType(it.id) }
+    }
+    val dexActiveIcon = remember(dexActiveTab) {
+        dexActiveTab?.let { typeIconForKey(it.icon, it.id) }
     }
 
     val statsLivePageIndex by statisticsViewModel.activePageIndex.collectAsState()
@@ -143,8 +151,8 @@ fun MainShellScreen(
             )
         }
         baseTypes.filter { tab ->
-            val mediaType = resolveMediaType(tab.id)
-            (statsUiState.typeCounts[mediaType] ?: 0) > 0
+            !tab.isHidden && MediaType.fromString(tab.id) != null &&
+                (statsUiState.typeCounts[MediaType.fromString(tab.id)] ?: 0) > 0
         }
     }
     val statsActiveTabIndex = remember(statsTabs, statsLivePageIndex, statsUiState.selectedType) {
@@ -200,6 +208,7 @@ fun MainShellScreen(
                                 isSelected = currentTab == ShellTab.DEX,
                                 defaultIcon = Icons.Default.Bookmark,
                                 activeType = dexActiveType,
+                                activeIconOverride = dexActiveIcon,
                                 totalTabs = dexTabs.size,
                                 activeTabIndex = dexActiveTabIndex,
                                 contentDescription = "Dex"
@@ -302,6 +311,7 @@ fun MainShellScreen(
                             DexScreen(
                                 onNavigateToAddItem = { showQuickAddSheet = true },
                                 onNavigateToEditItem = onNavigateToEditItem,
+                                onNavigateToManageTypes = onNavigateToManageTypes,
                                 viewModel = dexViewModel,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -337,6 +347,7 @@ fun MainShellScreen(
                                 onNavigateToDataAndStorage = onNavigateToDataAndStorage,
                                 onNavigateToAbout = onNavigateToAbout,
                                 onNavigateToSearch = onNavigateToSettingsSearch,
+                                onNavigateToManageTypes = onNavigateToManageTypes,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -349,10 +360,24 @@ fun MainShellScreen(
     if (showQuickAddSheet) {
         QuickAddBottomSheet(
             initialMediaType = dexActiveType ?: MediaType.NOVEL,
+            initialTypeId = dexActiveTab?.id ?: dexUiState.allVisibleTypes.firstOrNull()?.id ?: "NOVEL",
+            availableTypes = dexUiState.allVisibleTypes,
             onDismiss = { showQuickAddSheet = false },
-            onQuickAdd = { title, type, format, status, progress, total, coverPath, coverUrl ->
+            onQuickAdd = { _, _, _, _, _, _, _, _ -> },
+            onAddAndEdit = { _, _, _, _, _, _, _, _ -> },
+            onQuickAddWithTypeId = { title, typeId, type, format, status, progress, total, coverPath, coverUrl ->
                 showQuickAddSheet = false
-                dexViewModel.quickAdd(title, type, format, status, progress, total, coverPath, coverUrl) { createdItem ->
+                dexViewModel.quickAdd(
+                    title = title,
+                    mediaType = type,
+                    format = format,
+                    status = status,
+                    currentProgress = progress,
+                    totalItems = total,
+                    coverImagePath = coverPath,
+                    coverImageUrl = coverUrl,
+                    typeId = typeId,
+                ) { createdItem ->
                     coroutineScope.launch {
                         val result = snackbarHostState.showSnackbar(
                             message = "Added \"${createdItem.title}\" to Dex",
@@ -365,9 +390,19 @@ fun MainShellScreen(
                     }
                 }
             },
-            onAddAndEdit = { title, type, format, status, progress, total, coverPath, coverUrl ->
+            onAddAndEditWithTypeId = { title, typeId, type, format, status, progress, total, coverPath, coverUrl ->
                 showQuickAddSheet = false
-                dexViewModel.quickAdd(title, type, format, status, progress, total, coverPath, coverUrl) { createdItem ->
+                dexViewModel.quickAdd(
+                    title = title,
+                    mediaType = type,
+                    format = format,
+                    status = status,
+                    currentProgress = progress,
+                    totalItems = total,
+                    coverImagePath = coverPath,
+                    coverImageUrl = coverUrl,
+                    typeId = typeId,
+                ) { createdItem ->
                     onNavigateToEditItem(createdItem.id)
                 }
             },
@@ -433,10 +468,11 @@ private fun ShellNavPillIcon(
     activeType: MediaType?,
     totalTabs: Int,
     activeTabIndex: Int,
-    contentDescription: String
+    contentDescription: String,
+    activeIconOverride: ImageVector? = null,
 ) {
-    val targetIcon = if (isSelected && activeType != null) {
-        activeType.icon()
+    val targetIcon = if (isSelected && (activeIconOverride != null || activeType != null)) {
+        activeIconOverride ?: activeType!!.icon()
     } else {
         defaultIcon
     }

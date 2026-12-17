@@ -121,9 +121,8 @@ fun StatisticsScreen(
             )
         }
         baseTypes.filter { tab ->
-            val mediaType = resolveMediaType(tab.id)
-            val count = uiState.typeCounts[mediaType] ?: 0
-            count > 0
+            val mediaType = MediaType.fromString(tab.id)
+            !tab.isHidden && mediaType != null && (uiState.typeCounts[mediaType] ?: 0) > 0
         }
     }
 

@@ -88,11 +88,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
+import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.CoverImage
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.components.typeColorForKey
+import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.theme.StatusPaused
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -128,7 +131,31 @@ fun QuickAddBottomSheet(
     onNavigateToExisting: (id: String) -> Unit,
     existingItems: List<MediaItem>,
     modifier: Modifier = Modifier,
-    initialMediaType: MediaType = MediaType.NOVEL
+    initialMediaType: MediaType = MediaType.NOVEL,
+    initialTypeId: String = initialMediaType.name,
+    availableTypes: List<TypeConfig> = emptyList(),
+    onQuickAddWithTypeId: ((
+        title: String,
+        typeId: String,
+        type: MediaType,
+        format: String,
+        status: UserStatus,
+        currentProgress: Int,
+        totalItems: Int?,
+        coverImagePath: String,
+        coverImageUrl: String?
+    ) -> Unit)? = null,
+    onAddAndEditWithTypeId: ((
+        title: String,
+        typeId: String,
+        type: MediaType,
+        format: String,
+        status: UserStatus,
+        currentProgress: Int,
+        totalItems: Int?,
+        coverImagePath: String,
+        coverImageUrl: String?
+    ) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboardManager = LocalClipboardManager.current
@@ -136,8 +163,24 @@ fun QuickAddBottomSheet(
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
+    val selectableTypes = remember(availableTypes) {
+        if (availableTypes.isNotEmpty()) {
+            availableTypes
+        } else {
+            MediaType.entries.map { TypeConfig(id = it.name, name = it.displayName) }
+        }
+    }
     var title by rememberSaveable { mutableStateOf("") }
-    var selectedType by rememberSaveable { mutableStateOf(initialMediaType) }
+    var selectedTypeId by rememberSaveable {
+        mutableStateOf(
+            selectableTypes.firstOrNull { it.id.equals(initialTypeId, ignoreCase = true) }?.id
+                ?: selectableTypes.firstOrNull()?.id
+                ?: initialMediaType.name
+        )
+    }
+    var selectedType by rememberSaveable {
+        mutableStateOf(MediaType.fromString(selectedTypeId) ?: initialMediaType)
+    }
     var selectedFormat by rememberSaveable { mutableStateOf("") }
     var selectedStatus by rememberSaveable { mutableStateOf(UserStatus.CURRENT) }
     var currentProgressText by rememberSaveable { mutableStateOf("") }
@@ -225,11 +268,11 @@ fun QuickAddBottomSheet(
     }
 
     // Type-aware duplicate detection (exact match on title + type first, then cross-type)
-    val matchingEntry = remember(title, selectedType, existingItems) {
+    val matchingEntry = remember(title, selectedTypeId, existingItems) {
         val trimmed = title.trim()
         if (trimmed.length >= 2) {
             val exact = existingItems.firstOrNull {
-                it.title.equals(trimmed, ignoreCase = true) && resolveMediaType(it.type) == selectedType
+                it.title.equals(trimmed, ignoreCase = true) && it.type.equals(selectedTypeId, ignoreCase = true)
             }
             if (exact != null) {
                 exact to true
@@ -239,8 +282,18 @@ fun QuickAddBottomSheet(
         } else null
     }
 
-    val formats = remember(selectedType) { getFormatsForMediaType(selectedType) }
-    val unitLabel = remember(selectedType) { getUnitLabel(selectedType) }
+    val isBuiltInSelected = MediaType.fromString(selectedTypeId) != null
+    val selectedTypeConfig = selectableTypes.firstOrNull { it.id.equals(selectedTypeId, ignoreCase = true) }
+    val formats = remember(selectedTypeId, isBuiltInSelected, selectedType) {
+        if (isBuiltInSelected) getFormatsForMediaType(selectedType) else emptyList()
+    }
+    val unitLabel = remember(selectedTypeId, selectedTypeConfig, isBuiltInSelected, selectedType) {
+        if (isBuiltInSelected) {
+            getUnitLabel(selectedType)
+        } else {
+            selectedTypeConfig?.unitName?.takeIf { it.isNotBlank() }?.let { "${it}s" } ?: "Items"
+        }
+    }
     val quickStatuses = remember {
         listOf(
             UserStatus.CURRENT,
@@ -262,17 +315,32 @@ fun QuickAddBottomSheet(
         val rawProgress = if (selectedStatus == UserStatus.PLANNING) 0 else (currentProgressText.toIntOrNull() ?: 0)
         val clampedProgress = if (totalInt != null && totalInt > 0) rawProgress.coerceAtMost(totalInt) else rawProgress
 
-        val callback = if (editAfter) onAddAndEdit else onQuickAdd
-        callback(
-            title.trim(),
-            selectedType,
-            selectedFormat,
-            selectedStatus,
-            clampedProgress,
-            totalInt,
-            finalCoverImagePath,
-            finalCoverImageUrl
-        )
+        val typeIdCallback = if (editAfter) onAddAndEditWithTypeId else onQuickAddWithTypeId
+        if (typeIdCallback != null) {
+            typeIdCallback(
+                title.trim(),
+                selectedTypeId,
+                selectedType,
+                selectedFormat,
+                selectedStatus,
+                clampedProgress,
+                totalInt,
+                finalCoverImagePath,
+                finalCoverImageUrl
+            )
+        } else {
+            val callback = if (editAfter) onAddAndEdit else onQuickAdd
+            callback(
+                title.trim(),
+                selectedType,
+                selectedFormat,
+                selectedStatus,
+                clampedProgress,
+                totalInt,
+                finalCoverImagePath,
+                finalCoverImageUrl
+            )
+        }
     }
 
     // Skip auto-focusing IME when a clipboard URL is waiting so Import stays unobstructed
@@ -561,12 +629,13 @@ fun QuickAddBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = 3
             ) {
-                MediaType.entries.forEach { type ->
-                    val isSelected = selectedType == type
-                    val accent = type.color()
+                selectableTypes.forEach { tConfig ->
+                    val isSelected = selectedTypeId.equals(tConfig.id, ignoreCase = true)
+                    val accent = typeColorForKey(tConfig.id, tConfig.icon)
                     Surface(
                         onClick = {
-                            selectedType = type
+                            selectedTypeId = tConfig.id
+                            selectedType = MediaType.fromString(tConfig.id) ?: MediaType.NOVEL
                             selectedFormat = ""
                         },
                         shape = RoundedCornerShape(8.dp),
@@ -584,14 +653,14 @@ fun QuickAddBottomSheet(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = type.icon(),
+                                imageVector = typeIconForKey(tConfig.icon, tConfig.id),
                                 contentDescription = null,
                                 tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = type.displayName,
+                                text = tConfig.name,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.details.components.DuplicateMediaDialog
 import app.lazydex.ui.details.components.EditCoverAction
 import app.lazydex.ui.details.components.MediaActionRow
@@ -198,6 +199,7 @@ fun MediaDetailsScreen(
     var draftAverageScore by rememberSaveable { mutableStateOf(state.averageScore?.toString() ?: "") }
     var draftSourceUrl by rememberSaveable { mutableStateOf(state.sourceUrl) }
     var draftMediaType by rememberSaveable { mutableStateOf(state.mediaType) }
+    var draftTypeId by rememberSaveable { mutableStateOf(state.typeId) }
     var draftGenres by rememberSaveable { mutableStateOf(state.genres) }
     var draftTags by rememberSaveable { mutableStateOf(state.tags) }
 
@@ -213,6 +215,7 @@ fun MediaDetailsScreen(
         draftAverageScore = state.averageScore?.toString() ?: ""
         draftSourceUrl = state.sourceUrl
         draftMediaType = state.mediaType
+        draftTypeId = state.typeId
         draftGenres = state.genres
         draftTags = state.tags
     }
@@ -230,6 +233,7 @@ fun MediaDetailsScreen(
         if (state.scrapeVersion != handledScrapeVersion) {
             handledScrapeVersion = state.scrapeVersion
             draftMediaType = state.mediaType
+            draftTypeId = state.typeId
             draftFormatId = state.formatId
             draftTitle = state.title
             draftAuthor = state.author
@@ -261,7 +265,7 @@ fun MediaDetailsScreen(
     val isDirty by remember(
         isEditing, draftTitle, draftAuthor, draftDescription, draftFormatId,
         draftTotalItems, draftSecondaryProgressTotal, draftVolumesEnabled,
-        draftIsAdult, draftAverageScore, draftSourceUrl, draftMediaType,
+        draftIsAdult, draftAverageScore, draftSourceUrl, draftMediaType, draftTypeId,
         draftGenres, draftTags, state
     ) {
         derivedStateOf {
@@ -278,6 +282,7 @@ fun MediaDetailsScreen(
                     draftAverageScore.trim() != (state.averageScore?.toString() ?: "") ||
                     draftSourceUrl.trim() != state.sourceUrl.trim() ||
                     draftMediaType != state.mediaType ||
+                    draftTypeId != state.typeId ||
                     draftGenres != state.genres ||
                     draftTags != state.tags
             }
@@ -322,6 +327,7 @@ fun MediaDetailsScreen(
             averageScore = draftAverageScore,
             genres = draftGenres,
             tags = draftTags,
+            typeId = draftTypeId,
         )
         if (!ok) {
             focusManager.clearFocus()
@@ -561,18 +567,21 @@ fun MediaDetailsScreen(
                 MediaDetailsSkeleton(topPadding = innerPadding.calculateTopPadding())
             } else {
                 val activeMediaType = if (isEditing) draftMediaType else state.mediaType
+                val activeTypeId = if (isEditing) draftTypeId else state.typeId
+                val activeTypeConfig = state.availableTypes.firstOrNull { it.id.equals(activeTypeId, ignoreCase = true) }
                 val activeFormatId = if (isEditing) draftFormatId else state.formatId
-                val dynamicFormats by remember(activeMediaType) {
-                    viewModel.observeFormatsForType(activeMediaType.name)
-                }.collectAsState(initial = if (activeMediaType == state.mediaType) state.availableFormats else emptyList())
+                val dynamicFormats by remember(activeTypeId) {
+                    viewModel.observeFormatsForType(activeTypeId)
+                }.collectAsState(initial = if (activeTypeId == state.typeId) state.availableFormats else emptyList())
 
+                val baseTypeName = activeTypeConfig?.name ?: activeMediaType.displayName
                 val resolvedFormatName = dynamicFormats.find { it.id == activeFormatId }?.name
-                    ?: activeFormatId?.takeIf { !it.startsWith("typ_") && !it.equals(activeMediaType.name, ignoreCase = true) }
+                    ?: activeFormatId?.takeIf { !it.startsWith("typ_") && !it.equals(activeTypeId, ignoreCase = true) }
                 val classificationLabel = when {
                     !resolvedFormatName.isNullOrBlank() &&
-                        !resolvedFormatName.equals(activeMediaType.displayName, ignoreCase = true) &&
+                        !resolvedFormatName.equals(baseTypeName, ignoreCase = true) &&
                         !resolvedFormatName.startsWith("typ_", ignoreCase = true) -> resolvedFormatName
-                    else -> activeMediaType.displayName
+                    else -> baseTypeName
                 }
 
                 Column(
@@ -616,7 +625,7 @@ fun MediaDetailsScreen(
                     MediaActionRow(
                         inLibrary = !state.isNew,
                         classificationLabel = classificationLabel,
-                        classificationIcon = activeMediaType.icon(),
+                        classificationIcon = typeIconForKey(activeTypeConfig?.icon, activeTypeId),
                         onClassificationClick = {
                             activeDialog = ActiveDialog.Classification
                         },
@@ -768,21 +777,26 @@ fun MediaDetailsScreen(
         when (activeDialog) {
             ActiveDialog.Classification -> {
                 val activeType = if (isEditing) draftMediaType else state.mediaType
+                val activeTypeId = if (isEditing) draftTypeId else state.typeId
                 val activeFmt = if (isEditing) draftFormatId else state.formatId
                 val activeAdult = if (isEditing) draftIsAdult else state.isAdult
                 val activeVolumes = if (isEditing) draftVolumesEnabled else state.hasSecondaryProgress
                 TrackClassificationSelector(
                     currentType = activeType,
+                    currentTypeId = activeTypeId,
+                    availableTypes = state.availableTypes,
                     currentFormatId = activeFmt,
                     currentIsAdult = activeAdult,
                     currentVolumesEnabled = activeVolumes,
                     repeatCount = state.repeat,
                     initialFormats = state.availableFormats,
                     observeFormatsForType = viewModel::observeFormatsForType,
-                    onConfirmed = { mediaType, formatId, isAdult, volumesEnabled, repeat ->
-                        val supportsVolumes = mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL
+                    onConfirmedWithTypeId = { typeId, mediaType, formatId, isAdult, volumesEnabled, repeat ->
+                        val isBuiltIn = MediaType.fromString(typeId) != null
+                        val supportsVolumes = isBuiltIn && (mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL)
                         val effectiveVolumes = if (supportsVolumes) volumesEnabled else false
                         if (isEditing) {
+                            draftTypeId = typeId
                             draftMediaType = mediaType
                             draftFormatId = formatId
                             draftIsAdult = isAdult
@@ -797,8 +811,8 @@ fun MediaDetailsScreen(
                             }
                         } else {
                             var changed = false
-                            if (mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
-                                viewModel.updateClassification(mediaType, formatId, isAdult)
+                            if (typeId != state.typeId || mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
+                                viewModel.updateClassification(mediaType, formatId, isAdult, typeId = typeId)
                                 changed = true
                             }
                             if (repeat != state.repeat) {

@@ -77,30 +77,51 @@ import kotlin.math.roundToInt
 @Composable
 fun TrackClassificationSelector(
     currentType: MediaType,
+    currentTypeId: String = currentType.name,
+    availableTypes: List<TypeConfig> = emptyList(),
     currentFormatId: String?,
     currentIsAdult: Boolean,
     currentVolumesEnabled: Boolean,
     repeatCount: Int = 0,
     initialFormats: List<TypeConfig>,
     observeFormatsForType: (String) -> Flow<List<TypeConfig>>,
-    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit,
+    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit = { _, _, _, _, _ -> },
+    onConfirmedWithTypeId: ((typeId: String, mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit)? = null,
     onDismissRequest: () -> Unit,
 ) {
+    var selectedTypeId by remember { mutableStateOf(currentTypeId) }
     var selectedType by remember { mutableStateOf(currentType) }
     var selectedFormatId by remember { mutableStateOf(currentFormatId) }
     var isAdult by remember { mutableStateOf(currentIsAdult) }
     var volumesEnabled by remember { mutableStateOf(currentVolumesEnabled) }
     var count by remember { mutableIntStateOf(repeatCount.coerceAtLeast(0)) }
     val scrollState = rememberScrollState()
-    val repeatLabel = when (selectedType) {
-        MediaType.ANIME, MediaType.TV, MediaType.MOVIE -> "Rewatches"
-        MediaType.GAME -> "Replays"
+    val isBuiltInSelected = MediaType.fromString(selectedTypeId) != null
+    val repeatLabel = when {
+        !isBuiltInSelected -> "Repeats"
+        selectedType == MediaType.ANIME || selectedType == MediaType.TV || selectedType == MediaType.MOVIE -> "Rewatches"
+        selectedType == MediaType.GAME -> "Replays"
         else -> "Rereads"
     }
 
-    val availableFormats by remember(selectedType) {
-        observeFormatsForType(selectedType.name)
-    }.collectAsState(initial = if (selectedType == currentType) initialFormats else emptyList())
+    val availableFormats by remember(selectedTypeId) {
+        observeFormatsForType(selectedTypeId)
+    }.collectAsState(initial = if (selectedTypeId == currentTypeId) initialFormats else emptyList())
+
+    val selectableTypes = remember(availableTypes, selectedTypeId) {
+        val base = if (availableTypes.isNotEmpty()) {
+            availableTypes
+        } else {
+            MediaType.entries.map { TypeConfig(id = it.name, name = it.displayName) }
+        }
+        if (base.any { it.id.equals(selectedTypeId, ignoreCase = true) }) {
+            base
+        } else {
+            base + TypeConfig(id = selectedTypeId, name = selectedTypeId)
+        }
+    }
+    val selectedTypeName = selectableTypes.firstOrNull { it.id.equals(selectedTypeId, ignoreCase = true) }?.name
+        ?: selectedType.displayName
 
     BaseSelector(
         title = "Type & Format",
@@ -120,16 +141,18 @@ fun TrackClassificationSelector(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    MediaType.entries.forEach { mType ->
+                    selectableTypes.forEach { tConfig ->
+                        val isSelected = selectedTypeId.equals(tConfig.id, ignoreCase = true)
                         FilterChip(
-                            selected = selectedType == mType,
+                            selected = isSelected,
                             onClick = {
-                                if (selectedType != mType) {
-                                    selectedType = mType
+                                if (!isSelected) {
+                                    selectedTypeId = tConfig.id
+                                    selectedType = MediaType.fromString(tConfig.id) ?: MediaType.NOVEL
                                     selectedFormatId = null
                                 }
                             },
-                            label = { Text(mType.displayName) },
+                            label = { Text(tConfig.name) },
                         )
                     }
                 }
@@ -148,7 +171,7 @@ fun TrackClassificationSelector(
                         FilterChip(
                             selected = selectedFormatId == null,
                             onClick = { selectedFormatId = null },
-                            label = { Text("Standard (${selectedType.displayName})") },
+                            label = { Text("Standard ($selectedTypeName)") },
                         )
                         availableFormats.forEach { format ->
                             FilterChip(
@@ -189,7 +212,7 @@ fun TrackClassificationSelector(
                     )
                 }
 
-                if (selectedType == MediaType.MANGA || selectedType == MediaType.NOVEL) {
+                if (isBuiltInSelected && (selectedType == MediaType.MANGA || selectedType == MediaType.NOVEL)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -265,7 +288,8 @@ fun TrackClassificationSelector(
             }
         },
         onConfirm = {
-            onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled, count)
+            onConfirmedWithTypeId?.invoke(selectedTypeId, selectedType, selectedFormatId, isAdult, volumesEnabled, count)
+                ?: onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled, count)
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest,

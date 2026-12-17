@@ -25,7 +25,11 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -89,11 +93,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.LibraryDisplayMode
+import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.ui.components.ChangeStatusDialog
 import app.lazydex.ui.components.DeleteDexItemsDialog
 import app.lazydex.ui.components.DexBottomActionMenu
 import app.lazydex.ui.components.DexSettingsSheet
+import app.lazydex.ui.components.DexTabs
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
@@ -121,7 +127,8 @@ fun DexScreen(
     onNavigateToEditItem: (String) -> Unit,
     viewModel: DexViewModel,
     modifier: Modifier = Modifier,
-    onSearchClick: (() -> Unit)? = null
+    onSearchClick: (() -> Unit)? = null,
+    onNavigateToManageTypes: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -193,12 +200,16 @@ fun DexScreen(
     val activeTabItemsCount = activeTab?.let { itemsByTabId[it.id]?.size } ?: 0
     val isCurrentTabEmpty = activeTabItemsCount == 0
     val isDefaultFilter = uiState.selectedStatus == StatusFilter.ALL
+    val hasAnyFilterActive = isFilterActive || !isDefaultFilter
+    val showTabsStrip = uiState.showTypeTabs && tabs.size > 1
 
     val shouldShowQuickFilter = !uiState.isSelectionMode &&
         uiState.totalCount > 0 &&
         tabs.isNotEmpty() &&
         (!isCurrentTabEmpty || !isDefaultFilter)
-    val fabBottomClearance = if (shouldShowQuickFilter) 80.dp else 0.dp
+    val showFloatingQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.FLOATING_PILL
+    val showTopQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.TOP_CHIP
+    val fabBottomClearance = if (showFloatingQuickFilter) 80.dp else 0.dp
 
     KomikkuScaffold(
         topBar = { scrollBehavior ->
@@ -266,9 +277,9 @@ fun DexScreen(
                         } else {
                             KomikkuBadgeTitle(
                                 title = "Dex",
-                                badge = if (tabs.size > 1) activeTab?.name else null,
+                                badge = if (!showTabsStrip && tabs.size > 1) activeTab?.name else null,
                             ) {
-                                if (uiState.showItemCount && tabs.isNotEmpty()) {
+                                if (uiState.showItemCount && tabs.isNotEmpty() && !showTabsStrip) {
                                     Pill(
                                         text = "$activeTabItemsCount",
                                         fontSize = 14.sp,
@@ -308,11 +319,22 @@ fun DexScreen(
                                 )
                             }
                             IconButton(onClick = { showFilterSheet = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = "Filter and Sort",
-                                    tint = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
+                                BadgedBox(
+                                    badge = {
+                                        if (hasAnyFilterActive) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(7.dp)
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FilterList,
+                                        contentDescription = "Filter and Sort",
+                                        tint = if (hasAnyFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     },
@@ -322,7 +344,7 @@ fun DexScreen(
             }
         },
         floatingActionButton = {
-            if (shouldShowQuickFilter) {
+            if (showFloatingQuickFilter) {
                 Surface(
                     onClick = { showQuickFilterSheet = true },
                     shape = RoundedCornerShape(16.dp),
@@ -420,7 +442,7 @@ fun DexScreen(
             else -> {
                 val layoutDirection = LocalLayoutDirection.current
                 val bottomBarPadding = innerPadding.calculateBottomPadding()
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -429,7 +451,62 @@ fun DexScreen(
                             end = innerPadding.calculateEndPadding(layoutDirection),
                         )
                 ) {
-                    HorizontalPager(
+                    if (showTabsStrip) {
+                        DexTabs(
+                            tabs = tabs,
+                            pagerState = pagerState,
+                            getItemCountForTab = { tab ->
+                                if (uiState.showItemCount) itemsByTabId[tab.id]?.size ?: 0 else null
+                            },
+                            onTabItemClick = { index ->
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(index)
+                                }
+                            },
+                        )
+                    }
+                    if (showTopQuickFilter) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilterChip(
+                                selected = !isDefaultFilter,
+                                onClick = { showQuickFilterSheet = true },
+                                label = { Text(filterPillText) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                            )
+                            if (!isDefaultFilter) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { viewModel.selectStatus(StatusFilter.ALL) },
+                                    label = { Text("Reset") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Reset status filter",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.Top
@@ -577,6 +654,7 @@ fun DexScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -613,8 +691,16 @@ fun DexScreen(
             onToggleStatusBadge = { viewModel.setShowStatusBadge(it) },
             showScoreBadge = uiState.showScoreBadge,
             onToggleScoreBadge = { viewModel.setShowScoreBadge(it) },
+            showTypeTabs = uiState.showTypeTabs,
+            onToggleShowTypeTabs = { viewModel.setShowTypeTabs(it) },
             showItemCount = uiState.showItemCount,
             onToggleShowItemCount = { viewModel.setShowItemCount(it) },
+            selectedStatus = uiState.selectedStatus,
+            perStatusCounts = uiState.perStatusCounts,
+            onSelectStatus = { viewModel.selectStatus(it) },
+            statusShortcutMode = uiState.statusShortcutMode,
+            onSelectStatusShortcutMode = { viewModel.setStatusShortcutMode(it) },
+            onNavigateToManageTypes = onNavigateToManageTypes,
             onClearAll = { viewModel.clearFilters() }
         )
     }

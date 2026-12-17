@@ -22,6 +22,7 @@ import app.lazydex.scraper.source.SourceRegistry
 import app.lazydex.ui.browse.BrowseViewModel
 import app.lazydex.ui.details.MediaDetailsViewModel
 import app.lazydex.ui.dex.DexViewModel
+import app.lazydex.ui.settings.ManageTypesViewModel
 import app.lazydex.ui.settings.SettingsViewModel
 import app.lazydex.ui.statistics.StatisticsViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,7 @@ val databaseModule = module {
             "lazydex_db"
         )
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .addMigrations(LazyDexDatabase.MIGRATION_1_2)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -62,6 +64,7 @@ val databaseModule = module {
     single { get<LazyDexDatabase>().mediaLinkDao() }
     single { get<LazyDexDatabase>().activityDao() }
     single { get<LazyDexDatabase>().appSettingDao() }
+    single { get<LazyDexDatabase>().typeConfigDao() }
 }
 
 val repositoryModule = module {
@@ -77,6 +80,7 @@ val repositoryModule = module {
             linkDao = get(),
             activityDao = get(),
             settingDao = get(),
+            typeConfigDao = get(),
             syncEngine = get(),
             trackChapter = get(),
             tokenStore = get(),
@@ -160,6 +164,7 @@ val viewModelModule = module {
     viewModel { DexViewModel(get(), get(), syncEngine = get(), coverCache = get()) }
     viewModel { StatisticsViewModel(get(), get()) }
     viewModel { BrowseViewModel(get()) }
+    viewModel { ManageTypesViewModel(get()) }
     viewModel {
         MediaDetailsViewModel(
             savedStateHandle = get(),

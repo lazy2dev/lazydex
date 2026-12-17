@@ -8,6 +8,7 @@ import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
 import app.lazydex.data.local.ListVariant
+import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.data.tracker.sync.TrackerSyncEngine
 import app.lazydex.domain.model.MediaItem
@@ -48,6 +49,7 @@ data class DexUiState(
     val selectedType: MediaType? = null,
     val selectedStatus: StatusFilter = StatusFilter.ALL,
     val topLevelTypes: List<TypeConfig> = emptyList(),
+    val allVisibleTypes: List<TypeConfig> = emptyList(),
     val selectedTypeId: String? = null,
     val formatsForSelectedType: List<TypeConfig> = emptyList(),
     val selectedFormatId: String? = null,
@@ -75,6 +77,7 @@ data class DexUiState(
     val showItemCount: Boolean = false,
     val blurAdultCovers: Boolean = false,
     val groupMode: LibraryGroupMode = LibraryGroupMode.BY_STATUS,
+    val statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
     val selectedIds: Set<String> = emptySet(),
     val isSelectionMode: Boolean = selectedIds.isNotEmpty(),
     val isLoading: Boolean = true
@@ -152,7 +155,15 @@ class DexViewModel(
         .distinctUntilChanged()
         .flowOn(defaultDispatcher)
 
-    private fun tabKey(typeId: String?): String = typeId?.let { resolveMediaType(it).name } ?: "ALL"
+    private fun tabKey(typeId: String?): String {
+        if (typeId == null) return "ALL"
+        val builtIn = MediaType.fromString(typeId)
+        return if (builtIn != null || typeId.startsWith("typ_", ignoreCase = true)) {
+            resolveMediaType(typeId).name
+        } else {
+            typeId.uppercase()
+        }
+    }
 
     private val selectedTypeId = MutableStateFlow<String?>(null)
     private val tabFormatFilters = MutableStateFlow<Map<String, String?>>(emptyMap())
@@ -174,11 +185,18 @@ class DexViewModel(
     private val typeCounts = repository.observeTypeCounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    private val rawTypeCounts = repository.observeRawTypeCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val allVisibleTypes: StateFlow<List<TypeConfig>> = repository.observeTopLevelTypes()
+        .map { types -> types.filter { !it.isHidden } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val topLevelTypes: StateFlow<List<TypeConfig>> = combine(
-        repository.observeTopLevelTypes(),
-        typeCounts
+        allVisibleTypes,
+        rawTypeCounts
     ) { types, counts ->
-        types.filter { (counts[resolveMediaType(it.id)] ?: 0) > 0 }
+        types.filter { (counts[it.id.uppercase()] ?: 0) > 0 || !it.isBuiltIn }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val formatsForSelectedType: StateFlow<List<TypeConfig>> = combine(
@@ -230,9 +248,21 @@ class DexViewModel(
         .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val perStatusCounts = selectedType.flatMapLatest { type ->
-        repository.observeStatusCounts(type)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    private val perStatusCounts: Flow<Map<StatusFilter, Int>> = combine(
+        dbFiltered,
+        selectedTypeId,
+        topLevelTypes
+    ) { allItems, selTypeId, tabs ->
+        val effectiveTabId = selTypeId ?: tabs.firstOrNull()?.id
+        val tabItems = getItemsForType(allItems, effectiveTabId)
+        val counts = mutableMapOf<StatusFilter, Int>()
+        counts[StatusFilter.ALL] = tabItems.size
+        StatusFilter.entries.filter { it != StatusFilter.ALL }.forEach { sf ->
+            val expected = sf.toUserStatus()
+            counts[sf] = if (expected != null) tabItems.count { it.userStatus == expected } else 0
+        }
+        counts
+    }
 
     private val filterState = combine(
         selectedType,
@@ -278,7 +308,11 @@ class DexViewModel(
         val excludedTags = gtFilters.excludedTags
         val q = search?.trim()
         val filtered = items.filter { item ->
-            val itemTabId = item.mediaType.name.uppercase()
+            val itemTabId = if (MediaType.fromString(item.type) != null || item.type.startsWith("typ_", ignoreCase = true)) {
+                item.mediaType.name.uppercase()
+            } else {
+                item.type.uppercase()
+            }
             val targetStatus = statusFilters[itemTabId] ?: statusFilters["ALL"] ?: StatusFilter.ALL
             val expectedUserStatus = targetStatus.toUserStatus()
             if (expectedUserStatus != null && item.userStatus != expectedUserStatus) return@filter false
@@ -341,6 +375,9 @@ class DexViewModel(
             isLoading = false
         )
     }.flowOn(defaultDispatcher).combine(repository.observeCount()) { state, count -> state.copy(totalCount = count) }
+    .combine(allVisibleTypes) { state, visibleTypes ->
+        state.copy(allVisibleTypes = visibleTypes)
+    }
     .combine(themePreferences.displayPreferences) { state, dp ->
         state.copy(
             displayMode = dp.displayMode,
@@ -352,7 +389,8 @@ class DexViewModel(
             showScoreBadge = dp.showScoreBadge,
             showItemCount = dp.showItemCount,
             blurAdultCovers = dp.blurAdultCovers,
-            groupMode = dp.groupMode
+            groupMode = dp.groupMode,
+            statusShortcutMode = dp.statusShortcutMode
         )
     }
     .combine(selectedIds) { state, ids ->
@@ -473,6 +511,7 @@ class DexViewModel(
         totalItems: Int? = null,
         coverImagePath: String = "",
         coverImageUrl: String? = null,
+        typeId: String = mediaType.name,
         onCreated: (MediaItem) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -503,7 +542,7 @@ class DexViewModel(
             val newItem = MediaItem(
                 id = id,
                 title = title.trim(),
-                type = mediaType.name,
+                type = typeId,
                 format = format.trim(),
                 userStatus = status,
                 currentProgress = currentProgress,
@@ -523,6 +562,12 @@ class DexViewModel(
     fun setShowTypeTabs(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setShowTypeTabs(enabled)
+        }
+    }
+
+    fun setStatusShortcutMode(mode: StatusShortcutMode) {
+        viewModelScope.launch {
+            themePreferences.setStatusShortcutMode(mode)
         }
     }
 
@@ -725,11 +770,15 @@ class DexViewModel(
     companion object {
         fun getItemsForType(items: List<MediaItem>, typeId: String?): List<MediaItem> {
             if (typeId == null) return items
-            val targetType = resolveMediaType(typeId)
+            val isBuiltIn = MediaType.fromString(typeId) != null || typeId.startsWith("typ_", ignoreCase = true)
+            val targetType = if (isBuiltIn) resolveMediaType(typeId) else null
             return items.filter { item ->
+                val itemIsBuiltIn = MediaType.fromString(item.type) != null || item.type.startsWith("typ_", ignoreCase = true)
                 item.type.equals(typeId, ignoreCase = true) ||
-                item.typeId.equals(typeId, ignoreCase = true) ||
-                item.mediaType == targetType
+                    (isBuiltIn && itemIsBuiltIn && (
+                        item.typeId.equals(typeId, ignoreCase = true) ||
+                            (targetType != null && item.mediaType == targetType)
+                    ))
             }
         }
     }

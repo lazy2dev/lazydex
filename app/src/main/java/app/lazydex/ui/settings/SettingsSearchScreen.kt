@@ -57,7 +57,8 @@ enum class SettingsDestination {
     APPEARANCE,
     TRACKING,
     DATA_AND_STORAGE,
-    ABOUT
+    ABOUT,
+    MANAGE_TYPES
 }
 
 data class SettingsSearchEntry(
@@ -104,6 +105,13 @@ internal val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
         groupTitle = "Options",
         title = "Theme based on cover",
         subtitle = "Extract accent colors dynamically from media cover art"
+    ),
+    SettingsSearchEntry(
+        destination = SettingsDestination.MANAGE_TYPES,
+        screenTitle = "Manage types",
+        groupTitle = null,
+        title = "Manage types",
+        subtitle = "Create custom types, hide or reorder tabs"
     ),
 
     // Tracking (active settings only, matching Komikku's enabled-only index)

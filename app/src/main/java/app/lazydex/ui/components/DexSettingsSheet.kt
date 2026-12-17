@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Refresh
@@ -56,8 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.ListVariant
+import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.domain.model.SortDirection
 import app.lazydex.domain.model.SortField
+import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -98,10 +101,18 @@ fun DexSettingsSheet(
     onToggleStatusBadge: (Boolean) -> Unit = {},
     showScoreBadge: Boolean = true,
     onToggleScoreBadge: (Boolean) -> Unit = {},
+    showTypeTabs: Boolean = true,
+    onToggleShowTypeTabs: (Boolean) -> Unit = {},
     showItemCount: Boolean = false,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
     onToggleShowItemCount: (Boolean) -> Unit = {},
+    selectedStatus: StatusFilter = StatusFilter.ALL,
+    perStatusCounts: Map<StatusFilter, Int> = emptyMap(),
+    onSelectStatus: (StatusFilter) -> Unit = {},
+    statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
+    onSelectStatusShortcutMode: (StatusShortcutMode) -> Unit = {},
+    onNavigateToManageTypes: (() -> Unit)? = null,
 ) {
     val tabs = remember { listOf("Filter", "Sort", "Display") }
     val pagerState = rememberPagerState { tabs.size }
@@ -154,6 +165,9 @@ fun DexSettingsSheet(
             ) { page ->
                 when (page) {
                     0 -> FilterPage(
+                        selectedStatus = selectedStatus,
+                        perStatusCounts = perStatusCounts,
+                        onSelectStatus = onSelectStatus,
                         selectedFormatId = selectedFormatId,
                         availableFormats = availableFormats,
                         onSelectFormatId = onSelectFormatId,
@@ -186,8 +200,18 @@ fun DexSettingsSheet(
                         onToggleStatusBadge = onToggleStatusBadge,
                         showScoreBadge = showScoreBadge,
                         onToggleScoreBadge = onToggleScoreBadge,
+                        showTypeTabs = showTypeTabs,
+                        onToggleShowTypeTabs = onToggleShowTypeTabs,
                         showItemCount = showItemCount,
                         onToggleShowItemCount = onToggleShowItemCount,
+                        statusShortcutMode = statusShortcutMode,
+                        onSelectStatusShortcutMode = onSelectStatusShortcutMode,
+                        onNavigateToManageTypes = onNavigateToManageTypes?.let { navigate ->
+                            {
+                                onDismissRequest()
+                                navigate()
+                            }
+                        },
                     )
                 }
             }
@@ -205,6 +229,9 @@ private data class TriStateFilterDialogConfig(
 
 @Composable
 private fun FilterPage(
+    selectedStatus: StatusFilter,
+    perStatusCounts: Map<StatusFilter, Int>,
+    onSelectStatus: (StatusFilter) -> Unit,
     selectedFormatId: String?,
     availableFormats: List<TypeConfig>,
     onSelectFormatId: (String?) -> Unit,
@@ -226,6 +253,26 @@ private fun FilterPage(
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp)
     ) {
+        SettingsChipRow(title = "Status") {
+            StatusFilter.entries.forEach { status ->
+                val count = perStatusCounts[status] ?: 0
+                val isSelected = selectedStatus == status
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectStatus(status) },
+                    label = {
+                        Text(
+                            if (count > 0 || status == StatusFilter.ALL) {
+                                "${status.displayName} ($count)"
+                            } else {
+                                status.displayName
+                            }
+                        )
+                    }
+                )
+            }
+        }
+
         // Formats if present for active type
         if (availableFormats.isNotEmpty()) {
             SettingsChipRow(title = "Format") {
@@ -388,8 +435,13 @@ private fun DisplayPage(
     onToggleStatusBadge: (Boolean) -> Unit,
     showScoreBadge: Boolean,
     onToggleScoreBadge: (Boolean) -> Unit,
+    showTypeTabs: Boolean,
+    onToggleShowTypeTabs: (Boolean) -> Unit,
     showItemCount: Boolean,
     onToggleShowItemCount: (Boolean) -> Unit,
+    statusShortcutMode: StatusShortcutMode,
+    onSelectStatusShortcutMode: (StatusShortcutMode) -> Unit,
+    onNavigateToManageTypes: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -427,12 +479,49 @@ private fun DisplayPage(
             onClick = { onToggleScoreBadge(!showScoreBadge) }
         )
 
-        HeadingItem(text = "Counters")
+        HeadingItem(text = "Tabs")
+        CheckboxItem(
+            label = "Show type tabs",
+            checked = showTypeTabs,
+            onClick = { onToggleShowTypeTabs(!showTypeTabs) }
+        )
         CheckboxItem(
             label = "Show number of items",
             checked = showItemCount,
             onClick = { onToggleShowItemCount(!showItemCount) }
         )
+
+        SettingsChipRow(title = "Status filter shortcut") {
+            FilterChip(
+                selected = statusShortcutMode == StatusShortcutMode.SHEET_ONLY,
+                onClick = { onSelectStatusShortcutMode(StatusShortcutMode.SHEET_ONLY) },
+                label = { Text("In Sheet") }
+            )
+            FilterChip(
+                selected = statusShortcutMode == StatusShortcutMode.TOP_CHIP,
+                onClick = { onSelectStatusShortcutMode(StatusShortcutMode.TOP_CHIP) },
+                label = { Text("Top Chip") }
+            )
+            FilterChip(
+                selected = statusShortcutMode == StatusShortcutMode.FLOATING_PILL,
+                onClick = { onSelectStatusShortcutMode(StatusShortcutMode.FLOATING_PILL) },
+                label = { Text("Floating") }
+            )
+        }
+
+        if (onNavigateToManageTypes != null) {
+            BaseSettingsItem(
+                label = "Manage types",
+                widget = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Label,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                onClick = onNavigateToManageTypes,
+            )
+        }
     }
 }
 

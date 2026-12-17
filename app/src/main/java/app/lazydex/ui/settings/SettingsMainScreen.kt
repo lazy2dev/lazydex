@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Storage
@@ -40,7 +41,8 @@ fun SettingsMainScreen(
     onNavigateToDataAndStorage: () -> Unit,
     onNavigateToAbout: () -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToSearch: () -> Unit = {}
+    onNavigateToSearch: () -> Unit = {},
+    onNavigateToManageTypes: () -> Unit = {},
 ) {
     KomikkuScaffold(
         topBar = { scrollBehavior ->
@@ -79,6 +81,18 @@ fun SettingsMainScreen(
                 subtitle = "Theme mode, color preset & pure black",
                 icon = Icons.Default.Palette,
                 onClick = onNavigateToAppearance
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            TextPreferenceWidget(
+                title = "Manage types",
+                subtitle = "Create custom types, hide or reorder tabs",
+                icon = Icons.AutoMirrored.Outlined.Label,
+                onClick = onNavigateToManageTypes
             )
 
             HorizontalDivider(

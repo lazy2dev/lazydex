@@ -54,6 +54,7 @@ data class SuggestedTracker(
 data class MediaDetailsUiState(
     val id: String = "",
     val mediaType: MediaType = MediaType.NOVEL,
+    val typeId: String = "NOVEL",
     val formatId: String? = null,
     val availableTypes: List<TypeConfig> = emptyList(),
     val availableFormats: List<TypeConfig> = emptyList(),
@@ -246,7 +247,14 @@ class MediaDetailsViewModel(
             scrapeUrl(url)
         }
 
-        observeTypeFormats(_uiState.value.mediaType.name, _uiState.value.formatId)
+        observeTypeFormats(_uiState.value.typeId, _uiState.value.formatId)
+
+        viewModelScope.launch {
+            repository.observeTopLevelTypes().collect { types ->
+                val visible = types.filter { !it.isHidden }
+                _uiState.update { it.copy(availableTypes = visible) }
+            }
+        }
 
         effectiveId?.let { targetId ->
             observeItem(targetId)
@@ -318,15 +326,17 @@ class MediaDetailsViewModel(
                 if (item != null && !_uiState.value.isSaving && !_uiState.value.isScraping && !_uiState.value.isMetadataSheetOpen) {
                     originalItem = item
                     val resolvedFormatId = resolveFormatId(item)
-                    val config = repository.getResolvedConfig(resolvedFormatId ?: item.mediaType.name)
+                    val effectiveTypeId = item.type.ifBlank { item.mediaType.name }
+                    val config = repository.getResolvedConfig(resolvedFormatId ?: effectiveTypeId)
                     val timeSpent = repository.getTimeSpentMinutes(item.id)
-                    val typeChanged = item.mediaType != _uiState.value.mediaType || _uiState.value.availableFormats.isEmpty()
+                    val typeChanged = effectiveTypeId != _uiState.value.typeId || _uiState.value.availableFormats.isEmpty()
                     val romaji = item.alternativeTitles.getOrNull(0) ?: ""
                     val native = item.alternativeTitles.getOrNull(2) ?: ""
                     val banner = item.getExtra("banner_image")
                     _uiState.value = _uiState.value.copy(
                         id = item.id,
                         mediaType = item.mediaType,
+                        typeId = effectiveTypeId,
                         formatId = resolvedFormatId,
                         title = item.title,
                         titleRomaji = romaji,
@@ -402,26 +412,27 @@ class MediaDetailsViewModel(
     }
 
     fun updateMediaType(mediaType: MediaType) {
-        _uiState.value = _uiState.value.copy(mediaType = mediaType, formatId = null)
+        _uiState.value = _uiState.value.copy(mediaType = mediaType, typeId = mediaType.name, formatId = null)
         observeTypeFormats(mediaType.name)
     }
 
     fun updateFormatId(formatId: String?) {
         viewModelScope.launch {
-            val typeId = formatId ?: _uiState.value.mediaType.name
+            val typeId = formatId ?: _uiState.value.typeId
             val config = repository.getResolvedConfig(typeId)
             _uiState.value = _uiState.value.copy(formatId = formatId, resolvedConfig = config)
         }
     }
 
     /** Atomically updates media type, format/origin, and adult flag, then refreshes format options. */
-    fun updateClassification(mediaType: MediaType, formatId: String?, isAdult: Boolean) {
+    fun updateClassification(mediaType: MediaType, formatId: String?, isAdult: Boolean, typeId: String = mediaType.name) {
         _uiState.value = _uiState.value.copy(
             mediaType = mediaType,
+            typeId = typeId,
             formatId = formatId,
             isAdult = isAdult,
         )
-        observeTypeFormats(mediaType.name, formatId)
+        observeTypeFormats(typeId, formatId)
     }
 
     fun updateBannerImage(url: String?) {
@@ -630,6 +641,7 @@ class MediaDetailsViewModel(
                     _uiState.update { current ->
                         current.copy(
                             mediaType = targetType,
+                            typeId = targetType.name,
                             formatId = if (typeChanged) null else current.formatId,
                             title = metadata.title.takeIf { it.isNotBlank() } ?: current.title,
                             alternativeTitles = if (metadata.alternativeTitles.isNotEmpty()) metadata.alternativeTitles else current.alternativeTitles,
@@ -689,6 +701,7 @@ class MediaDetailsViewModel(
         averageScore: String = _uiState.value.averageScore?.toString() ?: "",
         genres: List<String> = _uiState.value.genres,
         tags: List<String> = _uiState.value.tags,
+        typeId: String = mediaType.name,
     ): Boolean {
         val current = _uiState.value
         if (current.isScraping || current.isSaving) return false
@@ -700,6 +713,7 @@ class MediaDetailsViewModel(
 
         val unchanged = current.sourceUrl.trim() == sourceUrl.trim() &&
             current.mediaType == mediaType &&
+            current.typeId == typeId &&
             current.formatId == formatId &&
             current.title.trim() == title.trim() &&
             current.author.trim() == author.trim() &&
@@ -715,6 +729,7 @@ class MediaDetailsViewModel(
         val candidate = current.copy(
             sourceUrl = sourceUrl,
             mediaType = mediaType,
+            typeId = typeId,
             formatId = formatId,
             title = title,
             author = author,
@@ -738,8 +753,8 @@ class MediaDetailsViewModel(
         }
 
         _uiState.value = candidate
-        if (mediaType != current.mediaType || formatId != current.formatId) {
-            observeTypeFormats(mediaType.name, formatId)
+        if (typeId != current.typeId || formatId != current.formatId) {
+            observeTypeFormats(typeId, formatId)
         }
         if (!candidate.isNew) {
             save(exitOnSuccess = false)
@@ -828,7 +843,7 @@ class MediaDetailsViewModel(
             val now = System.currentTimeMillis()
             var item = if (existing != null) {
                 val candidate = existing.copy(
-                    type = state.mediaType.name,
+                    type = state.typeId,
                     format = resolvedFormat,
                     countryOfOrigin = resolvedCountry,
                     title = state.title.trim(),
@@ -892,7 +907,7 @@ class MediaDetailsViewModel(
             } else {
                 val newItem = MediaItem(
                     id = targetId,
-                    type = state.mediaType.name,
+                    type = state.typeId,
                     format = resolvedFormat,
                     countryOfOrigin = resolvedCountry,
                     title = state.title.trim(),

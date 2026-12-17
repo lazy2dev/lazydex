@@ -30,10 +30,18 @@ interface MediaRepository {
     fun observeDistinctTags(mediaType: MediaType?): Flow<List<String>>
 
     /** Type & Format Configuration */
+    fun observeRawTypeCounts(): Flow<Map<String, Int>> = emptyFlow()
     fun observeTypeConfigs(): Flow<List<TypeConfig>> = emptyFlow()
     fun observeTopLevelTypes(): Flow<List<TypeConfig>> = emptyFlow()
     fun observeFormats(parentId: String): Flow<List<TypeConfig>> = emptyFlow()
     fun observeResolvedConfig(typeId: String): Flow<ResolvedTypeConfig> = emptyFlow()
+    suspend fun createCustomType(name: String, unitName: String, actionVerb: String, icon: String): TypeConfig {
+        throw UnsupportedOperationException("Type creation not implemented")
+    }
+    suspend fun updateType(id: String, name: String, unitName: String, actionVerb: String, icon: String) {}
+    suspend fun setTypeHidden(id: String, hidden: Boolean) {}
+    suspend fun reorderTypes(orderedIds: List<String>) {}
+    suspend fun deleteCustomType(id: String) {}
     suspend fun getResolvedConfig(typeId: String): ResolvedTypeConfig = ResolvedTypeConfig(
         typeId = typeId,
         topLevelId = typeId,

@@ -18,6 +18,8 @@ data class TypeConfig(
     val hasAudioSpeed: Boolean? = null,
     val lengthUnit: LengthUnit? = null,
     val sortOrder: Int = 0,
+    val isBuiltIn: Boolean = true,
+    val isHidden: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deletedAt: Long? = null

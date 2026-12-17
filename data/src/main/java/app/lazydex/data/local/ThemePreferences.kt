@@ -81,6 +81,18 @@ enum class ListVariant {
     }
 }
 
+enum class StatusShortcutMode {
+    SHEET_ONLY,
+    TOP_CHIP,
+    FLOATING_PILL;
+
+    companion object {
+        fun fromNameOrDefault(name: String?): StatusShortcutMode {
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SHEET_ONLY
+        }
+    }
+}
+
 data class DisplayPreferences(
     val displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
     val listVariant: ListVariant = ListVariant.COMPACT,
@@ -91,7 +103,8 @@ data class DisplayPreferences(
     val showScoreBadge: Boolean = true,
     val showItemCount: Boolean = false,
     val blurAdultCovers: Boolean = false,
-    val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT
+    val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT,
+    val statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
 )
 
 data class StatsChartPreferences(
@@ -127,6 +140,7 @@ open class ThemePreferences(
         val SORT_DIRECTION_KEY = stringPreferencesKey("sort_direction")
         val LIBRARY_GROUP_MODE_KEY = stringPreferencesKey("library_group_mode")
         val LIST_VARIANT_KEY = stringPreferencesKey("library_list_variant")
+        val STATUS_SHORTCUT_MODE_KEY = stringPreferencesKey("status_shortcut_mode")
         val HAS_COMPLETED_ONBOARDING_KEY = booleanPreferencesKey("has_completed_onboarding")
         val STATS_STATUS_CHART_STYLE_KEY = stringPreferencesKey("stats_status_chart_style")
         val STATS_GENRES_CHART_STYLE_KEY = stringPreferencesKey("stats_genres_chart_style")
@@ -197,7 +211,8 @@ open class ThemePreferences(
                 showScoreBadge = preferences[SHOW_SCORE_BADGE_KEY] ?: true,
                 showItemCount = preferences[SHOW_ITEM_COUNT_KEY] ?: false,
                 blurAdultCovers = preferences[BLUR_ADULT_COVERS_KEY] ?: false,
-                groupMode = LibraryGroupMode.fromNameOrDefault(preferences[LIBRARY_GROUP_MODE_KEY])
+                groupMode = LibraryGroupMode.fromNameOrDefault(preferences[LIBRARY_GROUP_MODE_KEY]),
+                statusShortcutMode = StatusShortcutMode.fromNameOrDefault(preferences[STATUS_SHORTCUT_MODE_KEY]),
             )
         }
     }
@@ -311,6 +326,12 @@ open class ThemePreferences(
     open suspend fun setListVariant(variant: ListVariant) {
         dataStore.edit { preferences ->
             preferences[LIST_VARIANT_KEY] = variant.name
+        }
+    }
+
+    open suspend fun setStatusShortcutMode(mode: StatusShortcutMode) {
+        dataStore.edit { preferences ->
+            preferences[STATUS_SHORTCUT_MODE_KEY] = mode.name
         }
     }
 

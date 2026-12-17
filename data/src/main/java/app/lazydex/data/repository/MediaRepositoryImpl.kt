@@ -8,9 +8,11 @@ import app.lazydex.data.local.dao.ActivityDao
 import app.lazydex.data.local.dao.AppSettingDao
 import app.lazydex.data.local.dao.MediaItemDao
 import app.lazydex.data.local.dao.MediaLinkDao
+import app.lazydex.data.local.dao.TypeConfigDao
 import app.lazydex.data.local.entity.ActiveMediaItemView
 import app.lazydex.data.local.entity.ActivityEntity
 import app.lazydex.data.local.entity.MediaItemEntity
+import app.lazydex.data.local.entity.TypeConfigEntity
 import app.lazydex.data.local.entity.UserDataEntity
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.service.DelayedTrackingStore
@@ -52,6 +54,7 @@ class MediaRepositoryImpl(
     private val linkDao: MediaLinkDao,
     private val activityDao: ActivityDao,
     private val settingDao: AppSettingDao,
+    private val typeConfigDao: TypeConfigDao? = null,
     private val syncEngine: AnilistSyncEngine? = null,
     private val trackChapter: TrackChapter? = null,
     private val tokenStore: AnilistTokenStore? = null,
@@ -129,6 +132,14 @@ class MediaRepositoryImpl(
                 .groupingBy { resolveMediaType(it.type) }
                 .fold(0) { acc, tc -> acc + tc.count }
             MediaType.entries.associateWith { counts[it] ?: 0 }
+        }
+        .flowOn(Dispatchers.IO)
+        .distinctUntilChanged()
+
+    override fun observeRawTypeCounts(): Flow<Map<String, Int>> = dao.observeTypeCounts()
+        .map { list ->
+            list.groupingBy { it.type.uppercase() }
+                .fold(0) { acc, tc -> acc + tc.count }
         }
         .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
@@ -213,9 +224,114 @@ class MediaRepositoryImpl(
         )
     )
 
-    override fun observeTypeConfigs(): Flow<List<TypeConfig>> = flowOf(staticTopLevelTypes + staticFormats.values.flatten())
+    override fun observeTypeConfigs(): Flow<List<TypeConfig>> {
+        val daoFlow = typeConfigDao?.observeTopLevelTypes()?.map { entities ->
+            entities.map { it.toDomain() } + staticFormats.values.flatten()
+        }
+        return daoFlow ?: flowOf(staticTopLevelTypes + staticFormats.values.flatten())
+    }
 
-    override fun observeTopLevelTypes(): Flow<List<TypeConfig>> = flowOf(staticTopLevelTypes)
+    override fun observeTopLevelTypes(): Flow<List<TypeConfig>> {
+        return typeConfigDao?.observeTopLevelTypes()
+            ?.map { entities ->
+                if (entities.isEmpty()) staticTopLevelTypes else entities.map { it.toDomain() }
+            }
+            ?.distinctUntilChanged()
+            ?: flowOf(staticTopLevelTypes)
+    }
+
+    private fun validateTypeName(name: String, existing: List<TypeConfigEntity>, editingId: String? = null) {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Type name cannot be empty" }
+        val builtInReserved = MediaType.entries.any { builtIn ->
+            (builtIn.name.equals(trimmed, ignoreCase = true) ||
+                builtIn.displayName.equals(trimmed, ignoreCase = true)) &&
+                !builtIn.name.equals(editingId, ignoreCase = true)
+        }
+        require(!builtInReserved) { "\"$trimmed\" is a reserved built-in type name" }
+        val duplicate = existing.any {
+            it.name.trim().equals(trimmed, ignoreCase = true) && !it.id.equals(editingId, ignoreCase = true)
+        }
+        require(!duplicate) { "A type named \"$trimmed\" already exists" }
+    }
+
+    override suspend fun createCustomType(
+        name: String,
+        unitName: String,
+        actionVerb: String,
+        icon: String,
+    ): TypeConfig = withContext(Dispatchers.IO) {
+        val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
+        val trimmedName = name.trim()
+        val existing = typeDao.getAll()
+        validateTypeName(trimmedName, existing)
+        val now = System.currentTimeMillis()
+        val nextSortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val entity = TypeConfigEntity(
+            id = "CUSTOM_${UUID.randomUUID().toString().replace("-", "").take(8).uppercase()}",
+            name = trimmedName,
+            icon = icon.trim().ifEmpty { "folder" },
+            unitName = unitName.trim().ifEmpty { "Item" },
+            actionVerb = actionVerb.trim().ifEmpty { "Track" },
+            isBuiltIn = false,
+            isHidden = false,
+            sortOrder = nextSortOrder,
+            createdAt = now,
+            updatedAt = now,
+        )
+        typeDao.upsert(entity)
+        entity.toDomain()
+    }
+
+    override suspend fun updateType(
+        id: String,
+        name: String,
+        unitName: String,
+        actionVerb: String,
+        icon: String,
+    ) = withContext(Dispatchers.IO) {
+        val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
+        val trimmedName = name.trim()
+        val existing = typeDao.getAll()
+        validateTypeName(trimmedName, existing, editingId = id)
+        typeDao.updateMetadata(
+            id = id,
+            name = trimmedName,
+            unitName = unitName.trim().ifEmpty { "Item" },
+            actionVerb = actionVerb.trim().ifEmpty { "Track" },
+            icon = icon.trim().ifEmpty { "folder" },
+            now = System.currentTimeMillis(),
+        )
+    }
+
+    override suspend fun setTypeHidden(id: String, hidden: Boolean) = withContext(Dispatchers.IO) {
+        val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
+        if (hidden) {
+            val target = typeDao.getById(id)
+            if (target != null && !target.isHidden && typeDao.countVisible() <= 1) {
+                throw IllegalStateException("At least one type must remain visible")
+            }
+        }
+        typeDao.setHidden(id = id, hidden = hidden, now = System.currentTimeMillis())
+    }
+
+    override suspend fun reorderTypes(orderedIds: List<String>) = withContext(Dispatchers.IO) {
+        val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
+        if (orderedIds.isEmpty()) return@withContext
+        typeDao.reorderAll(orderedIds = orderedIds, now = System.currentTimeMillis())
+    }
+
+    override suspend fun deleteCustomType(id: String) = withContext(Dispatchers.IO) {
+        val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
+        val existing = typeDao.getById(id) ?: return@withContext
+        require(!existing.isBuiltIn) { "Built-in types cannot be deleted" }
+        val now = System.currentTimeMillis()
+        runInTransaction {
+            typeDao.reassignMediaType(oldType = existing.id, newType = "NOVEL", now = now)
+            typeDao.deleteCustomById(existing.id)
+        }
+        Unit
+    }
 
     override fun observeFormats(parentId: String): Flow<List<TypeConfig>> {
         val normalizedParent = resolveTypeAndFormat(parentId).first ?: parentId.uppercase()
@@ -227,6 +343,22 @@ class MediaRepositoryImpl(
     }
 
     override suspend fun getResolvedConfig(typeId: String): ResolvedTypeConfig {
+        val customOrDb = typeConfigDao?.getById(typeId)
+        if (customOrDb != null && !customOrDb.isBuiltIn) {
+            return ResolvedTypeConfig(
+                typeId = customOrDb.id,
+                topLevelId = customOrDb.id,
+                displayName = customOrDb.name,
+                icon = customOrDb.icon,
+                unitName = customOrDb.unitName,
+                secondaryUnitName = null,
+                actionVerb = customOrDb.actionVerb,
+                hasSecondaryProgress = false,
+                hasCharEstimate = false,
+                hasAudioSpeed = false,
+                lengthUnit = LengthUnit.WORDS,
+            )
+        }
         val (type, format) = resolveTypeAndFormat(typeId)
         val actualType = type ?: "NOVEL"
         return when (actualType) {

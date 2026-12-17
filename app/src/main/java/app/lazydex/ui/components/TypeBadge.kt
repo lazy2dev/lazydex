@@ -10,8 +10,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
@@ -47,6 +51,50 @@ fun MediaType.color(): Color = when (this) {
     MediaType.GAME -> TypeGameColor
     MediaType.MOVIE -> TypeMovieColor
     MediaType.TV -> TypeTvColor
+}
+
+fun typeIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVector {
+    val builtIn = fallbackTypeId?.let { MediaType.fromString(it) }
+    if (builtIn != null && (iconKey == null || iconKey == defaultIconKeyForType(builtIn))) {
+        return builtIn.icon()
+    }
+    return when (iconKey?.lowercase()) {
+        "book" -> Icons.Default.AutoStories
+        "image", "manga" -> Icons.AutoMirrored.Filled.MenuBook
+        "video", "anime" -> Icons.Default.VideoLibrary
+        "gamepad" -> Icons.Default.Gamepad
+        "movie" -> Icons.Default.Movie
+        "tv" -> Icons.Default.Tv
+        "headphones", "audio" -> Icons.Default.Headphones
+        "star" -> Icons.Default.Star
+        "bookmark" -> Icons.Default.Bookmark
+        else -> builtIn?.icon() ?: Icons.Default.Folder
+    }
+}
+
+fun typeColorForKey(typeId: String, iconKey: String? = null): Color {
+    MediaType.fromString(typeId)?.let { return it.color() }
+    return when (iconKey?.lowercase()) {
+        "book" -> TypeNovelColor
+        "image", "manga" -> TypeMangaColor
+        "video", "anime" -> TypeAnimeColor
+        "gamepad" -> TypeGameColor
+        "movie" -> TypeMovieColor
+        "tv" -> TypeTvColor
+        "headphones", "audio" -> Color(0xFF26A69A)
+        "star" -> Color(0xFFFFB300)
+        "bookmark" -> Color(0xFF7E57C2)
+        else -> Color(0xFF78909C)
+    }
+}
+
+private fun defaultIconKeyForType(type: MediaType): String = when (type) {
+    MediaType.NOVEL -> "book"
+    MediaType.MANGA -> "image"
+    MediaType.ANIME -> "tv"
+    MediaType.MOVIE -> "movie"
+    MediaType.TV -> "tv"
+    MediaType.GAME -> "gamepad"
 }
 
 @Composable

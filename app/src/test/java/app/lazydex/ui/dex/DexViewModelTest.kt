@@ -3,6 +3,7 @@ package app.lazydex.ui.dex
 import app.lazydex.data.local.DisplayPreferences
 import app.lazydex.data.local.LibraryGroupMode
 import app.lazydex.data.local.ListVariant
+import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.MediaType
@@ -62,6 +63,14 @@ class DexViewModelTest {
         override suspend fun setListVariant(variant: ListVariant) {
             displayPrefsFlow.value = displayPrefsFlow.value.copy(listVariant = variant)
         }
+
+        override suspend fun setShowTypeTabs(enabled: Boolean) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(showTypeTabs = enabled)
+        }
+
+        override suspend fun setStatusShortcutMode(mode: StatusShortcutMode) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(statusShortcutMode = mode)
+        }
     }
 
     private class FakeMediaRepository(
@@ -76,6 +85,9 @@ class DexViewModelTest {
         override fun observeCount(): Flow<Int> = flowOf(itemsFlow.value.size)
         override fun observeTypeCounts(): Flow<Map<MediaType, Int>> = itemsFlow.map { list ->
             list.groupBy { it.mediaType }.mapValues { it.value.size }
+        }
+        override fun observeRawTypeCounts(): Flow<Map<String, Int>> = itemsFlow.map { list ->
+            list.groupBy { it.type.uppercase() }.mapValues { it.value.size }
         }
         override fun observeStatusCounts(mediaType: MediaType?): Flow<Map<StatusFilter, Int>> = flowOf(emptyMap())
         override fun observeDistinctGenres(mediaType: MediaType?): Flow<List<String>> = flowOf(emptyList())
@@ -800,6 +812,35 @@ class DexViewModelTest {
         viewModel.setTagFilters(included = setOf("Isekai"), excluded = setOf("Harem"))
         advanceUntilIdle()
         assertEquals(listOf("a"), viewModel.uiState.value.items.map { it.id })
+    }
+
+    @Test
+    fun `getItemsForType isolates custom types from NOVEL`() {
+        val novel = MediaItem(id = "n1", type = "NOVEL", title = "Novel Item", userStatus = UserStatus.CURRENT, lastUpdated = 1L, dateAdded = 1L)
+        val custom = MediaItem(id = "c1", type = "CUSTOM_AUDIOBOOK", title = "Audiobook Item", userStatus = UserStatus.CURRENT, lastUpdated = 2L, dateAdded = 2L)
+        val items = listOf(novel, custom)
+
+        val novelFiltered = DexViewModel.getItemsForType(items, "NOVEL")
+        val customFiltered = DexViewModel.getItemsForType(items, "CUSTOM_AUDIOBOOK")
+
+        assertEquals(listOf("n1"), novelFiltered.map { it.id })
+        assertEquals(listOf("c1"), customFiltered.map { it.id })
+    }
+
+    @Test
+    fun `showTypeTabs and statusShortcutMode toggles update uiState`() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.showTypeTabs)
+        assertEquals(StatusShortcutMode.SHEET_ONLY, viewModel.uiState.value.statusShortcutMode)
+
+        viewModel.setShowTypeTabs(false)
+        viewModel.setStatusShortcutMode(StatusShortcutMode.TOP_CHIP)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.showTypeTabs)
+        assertEquals(StatusShortcutMode.TOP_CHIP, viewModel.uiState.value.statusShortcutMode)
     }
 }
 
