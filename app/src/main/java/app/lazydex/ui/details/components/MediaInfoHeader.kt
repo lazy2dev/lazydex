@@ -1,8 +1,14 @@
 package app.lazydex.ui.details.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -52,7 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.ui.components.CoverImage
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun MediaInfoHeader(
     title: String,
@@ -76,6 +83,7 @@ fun MediaInfoHeader(
     titleError: Boolean = false,
     avgScoreError: Boolean = false,
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     Box(modifier = modifier) {
@@ -207,14 +215,13 @@ fun MediaInfoHeader(
 
                     Row(
                         modifier = Modifier.alpha(0.78f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PersonOutline,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (isEditing) {
                             BasicTextField(
@@ -241,11 +248,20 @@ fun MediaInfoHeader(
                             )
                         } else {
                             Text(
-                                text = author,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = author.takeIf { it.isNotBlank() } ?: "Unknown author",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.combinedClickable(
+                                    interactionSource = null,
+                                    indication = null,
+                                    onLongClick = {
+                                        if (author.isNotBlank()) {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText(author, author))
+                                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onClick = {},
+                                ),
                             )
                         }
                     }
