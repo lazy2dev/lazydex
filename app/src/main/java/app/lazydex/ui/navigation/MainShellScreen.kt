@@ -1,10 +1,9 @@
 package app.lazydex.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -12,11 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,21 +28,15 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
@@ -66,19 +59,17 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.lazydex.R
+import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.resolveMediaType
-import app.lazydex.ui.components.icon
-import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.browse.BrowseScreen
 import app.lazydex.ui.browse.BrowseViewModel
 import app.lazydex.ui.dex.DexScreen
@@ -89,6 +80,9 @@ import app.lazydex.ui.statistics.StatisticsScreen
 import app.lazydex.ui.statistics.StatisticsViewModel
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+
+private const val TAB_FADE_DURATION = 200
 
 enum class ShellTab {
     DEX, STATISTICS, BROWSE, SETTINGS
@@ -108,10 +102,13 @@ fun MainShellScreen(
     onNavigateToAddItemWithTitle: (String) -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
-    browserViewModel: BrowseViewModel = koinViewModel()
+    browserViewModel: BrowseViewModel = koinViewModel(),
+    themePreferences: ThemePreferences = koinInject(),
 ) {
     var currentTab by rememberSaveable { mutableStateOf(ShellTab.DEX) }
     var showQuickAddSheet by rememberSaveable { mutableStateOf(false) }
+
+    val alwaysShowLabel by themePreferences.bottomBarLabels.collectAsState(initial = true)
 
     val dexLivePageIndex by dexViewModel.activePageIndex.collectAsState()
     val dexUiState by dexViewModel.uiState.collectAsState()
@@ -131,42 +128,6 @@ fun MainShellScreen(
     val dexActiveType = remember(dexActiveTab) {
         dexActiveTab?.let { resolveMediaType(it.id) }
     }
-    val dexActiveIcon = remember(dexActiveTab) {
-        dexActiveTab?.let { typeIconForKey(it.icon, it.id) }
-    }
-
-    val statsLivePageIndex by statisticsViewModel.activePageIndex.collectAsState()
-    val statsUiState by statisticsViewModel.uiState.collectAsState()
-    val statsTabs = remember(statsUiState.topLevelTypes, statsUiState.typeCounts) {
-        val baseTypes = if (statsUiState.topLevelTypes.isNotEmpty()) {
-            statsUiState.topLevelTypes
-        } else {
-            listOf(
-                TypeConfig(id = "NOVEL", name = "Novel", unitName = "Chapter"),
-                TypeConfig(id = "MANGA", name = "Manga", unitName = "Chapter"),
-                TypeConfig(id = "ANIME", name = "Anime", unitName = "Episode"),
-                TypeConfig(id = "GAME", name = "Game", unitName = "Hour"),
-                TypeConfig(id = "MOVIE", name = "Movie", unitName = "Movie"),
-                TypeConfig(id = "TV", name = "TV", unitName = "Episode")
-            )
-        }
-        baseTypes.filter { tab ->
-            !tab.isHidden && MediaType.fromString(tab.id) != null &&
-                (statsUiState.typeCounts[MediaType.fromString(tab.id)] ?: 0) > 0
-        }
-    }
-    val statsActiveTabIndex = remember(statsTabs, statsLivePageIndex, statsUiState.selectedType) {
-        if (statsLivePageIndex in 0..statsTabs.lastIndex) {
-            statsLivePageIndex
-        } else if (statsUiState.selectedType != null) {
-            statsTabs.indexOfFirst { resolveMediaType(it.id) == statsUiState.selectedType }.takeIf { it != -1 } ?: 0
-        } else {
-            0
-        }
-    }
-    val statsActiveType = remember(statsTabs, statsActiveTabIndex, statsUiState.selectedType) {
-        statsTabs.getOrNull(statsActiveTabIndex)?.let { resolveMediaType(it.id) } ?: statsUiState.selectedType
-    }
 
     val haptic = LocalHapticFeedback.current
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -179,12 +140,12 @@ fun MainShellScreen(
         targetValue = if (isAddPressed) 0.88f else 1f,
         animationSpec = spring(
             stiffness = Spring.StiffnessMediumLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
+            dampingRatio = Spring.DampingRatioMediumBouncy,
         ),
-        label = "addScale"
+        label = "addScale",
     )
 
-    // Komikku Back Navigation: Return to Dex tab before exiting app
+    // Return to Dex tab before exiting app
     BackHandler(enabled = currentTab != ShellTab.DEX && !dexUiState.isSelectionMode) {
         currentTab = ShellTab.DEX
     }
@@ -195,48 +156,24 @@ fun MainShellScreen(
         bottomBar = {
             AnimatedVisibility(
                 visible = !dexUiState.isSelectionMode || currentTab != ShellTab.DEX,
-                enter = expandVertically(animationSpec = tween(200, delayMillis = 200, easing = FastOutSlowInEasing)),
-                exit = shrinkVertically(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                enter = expandVertically(),
+                exit = shrinkVertically(),
             ) {
-                KomikkuNavigationBar {
-                    // 1. Dex Tab
-                    NavigationBarItem(
+                NavigationBar {
+                    AnimatedTabNavBarItem(
                         selected = currentTab == ShellTab.DEX,
                         onClick = { currentTab = ShellTab.DEX },
-                        icon = {
-                            ShellNavPillIcon(
-                                isSelected = currentTab == ShellTab.DEX,
-                                defaultIcon = Icons.Default.Bookmark,
-                                activeType = dexActiveType,
-                                activeIconOverride = dexActiveIcon,
-                                totalTabs = dexTabs.size,
-                                activeTabIndex = dexActiveTabIndex,
-                                contentDescription = "Dex"
-                            )
-                        },
-                        label = null,
-                        alwaysShowLabel = false
+                        iconRes = R.drawable.anim_library_enter,
+                        label = "Dex",
+                        alwaysShowLabel = alwaysShowLabel,
                     )
-
-                    // 2. Statistics Tab (Same side as Dex!)
-                    NavigationBarItem(
+                    AnimatedTabNavBarItem(
                         selected = currentTab == ShellTab.STATISTICS,
                         onClick = { currentTab = ShellTab.STATISTICS },
-                        icon = {
-                            ShellNavPillIcon(
-                                isSelected = currentTab == ShellTab.STATISTICS,
-                                defaultIcon = Icons.Default.BarChart,
-                                activeType = statsActiveType,
-                                totalTabs = statsTabs.size,
-                                activeTabIndex = statsActiveTabIndex,
-                                contentDescription = "Statistics"
-                            )
-                        },
-                        label = null,
-                        alwaysShowLabel = false
+                        iconRes = R.drawable.anim_statistics_enter,
+                        label = "Statistics",
+                        alwaysShowLabel = alwaysShowLabel,
                     )
-
-                    // 3. Central Add Action (Quick Add Modal Sheet)
                     NavigationBarItem(
                         selected = false,
                         onClick = {
@@ -254,37 +191,40 @@ fun MainShellScreen(
                                     .size(width = 56.dp, height = 32.dp)
                                     .background(
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = RoundedCornerShape(16.dp),
                                     ),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                         },
-                        label = null,
-                        alwaysShowLabel = false
+                        label = {
+                            Text(
+                                text = "Add",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        alwaysShowLabel = alwaysShowLabel,
                     )
-
-                    // 4. Browse Tab (Same side as Settings!)
-                    NavigationBarItem(
+                    AnimatedTabNavBarItem(
                         selected = currentTab == ShellTab.BROWSE,
                         onClick = { currentTab = ShellTab.BROWSE },
-                        icon = { Icon(imageVector = Icons.Default.Explore, contentDescription = "Browse") },
-                        label = null,
-                        alwaysShowLabel = false
+                        iconRes = R.drawable.anim_browse_enter,
+                        label = "Browse",
+                        alwaysShowLabel = alwaysShowLabel,
                     )
-
-                    // 5. Settings Tab
-                    NavigationBarItem(
+                    AnimatedTabNavBarItem(
                         selected = currentTab == ShellTab.SETTINGS,
                         onClick = { currentTab = ShellTab.SETTINGS },
-                        icon = { Icon(imageVector = Icons.Default.Settings, contentDescription = "Settings") },
-                        label = null,
-                        alwaysShowLabel = false
+                        iconRes = R.drawable.anim_more_enter,
+                        label = "Settings",
+                        alwaysShowLabel = alwaysShowLabel,
                     )
                 }
             }
@@ -300,8 +240,8 @@ fun MainShellScreen(
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(200, easing = LinearEasing))
-                        .togetherWith(fadeOut(animationSpec = tween(150, easing = LinearEasing)))
+                    fadeIn(animationSpec = tween(durationMillis = TAB_FADE_DURATION)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = TAB_FADE_DURATION))
                 },
                 label = "tabContent"
             ) { targetTab ->
@@ -422,114 +362,63 @@ fun MainShellScreen(
     }
 }
 
+@OptIn(ExperimentalAnimationGraphicsApi::class)
+@Composable
+private fun RowScope.AnimatedTabNavBarItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    @DrawableRes iconRes: Int,
+    label: String,
+    alwaysShowLabel: Boolean,
+) {
+    val image = AnimatedImageVector.animatedVectorResource(iconRes)
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = {
+            Icon(
+                painter = rememberAnimatedVectorPainter(image, selected),
+                contentDescription = label,
+                tint = LocalContentColor.current,
+            )
+        },
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        alwaysShowLabel = alwaysShowLabel,
+    )
+}
+
 /**
- * 1:1 Komikku NavigationBar with no horizontal spacer.
- * Based on tachiyomi.presentation.core.components.material.NavigationBar.
+ * M3 Navbar with no horizontal spacer (1:1 Tsundoku / Komikku).
  */
 @Composable
-private fun KomikkuNavigationBar(
+private fun NavigationBar(
     modifier: Modifier = Modifier,
     containerColor: Color = NavigationBarDefaults.containerColor,
     contentColor: Color = MaterialTheme.colorScheme.contentColorFor(containerColor),
     tonalElevation: Dp = NavigationBarDefaults.Elevation,
     windowInsets: WindowInsets = NavigationBarDefaults.windowInsets,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     Surface(
         color = containerColor,
         contentColor = contentColor,
         tonalElevation = tonalElevation,
-        modifier = modifier
+        modifier = modifier,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(windowInsets)
-                .height(64.dp)
+                .height(80.dp)
                 .selectableGroup(),
-            content = content
+            content = content,
         )
-    }
-}
-
-/**
- * Compact icon container reporting strictly 24dp size to NavigationBarItem,
- * guaranteeing the active indicator pill stays at exact 64dp x 32dp native geometry (Image 2).
- * Indicator dots for previous/next tabs are positioned cleanly at left/right inside the pill.
- */
-@Composable
-private fun ShellNavPillIcon(
-    isSelected: Boolean,
-    defaultIcon: ImageVector,
-    activeType: MediaType?,
-    totalTabs: Int,
-    activeTabIndex: Int,
-    contentDescription: String,
-    activeIconOverride: ImageVector? = null,
-) {
-    val targetIcon = if (isSelected && (activeIconOverride != null || activeType != null)) {
-        activeIconOverride ?: activeType!!.icon()
-    } else {
-        defaultIcon
-    }
-
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .wrapContentSize(align = Alignment.Center, unbounded = true),
-        contentAlignment = Alignment.Center
-    ) {
-        // 1. Previous tab indicator dot (left)
-        AnimatedVisibility(
-            visible = isSelected && totalTabs > 1 && activeTabIndex > 0,
-            enter = fadeIn(tween(200)) + scaleIn(tween(200)),
-            exit = fadeOut(tween(200)) + scaleOut(tween(200))
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = (-20).dp)
-                    .size(4.5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.55f))
-            )
-        }
-
-        // 2. Centered Icon with directional carousel slide transition
-        AnimatedContent(
-            targetState = targetIcon to activeTabIndex,
-            transitionSpec = {
-                val forward = targetState.second > initialState.second
-                val slideDistance = 20
-                if (forward) {
-                    (slideInHorizontally(tween(250, easing = FastOutSlowInEasing)) { slideDistance } + fadeIn(tween(200)))
-                        .togetherWith(slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { -slideDistance } + fadeOut(tween(200)))
-                } else {
-                    (slideInHorizontally(tween(250, easing = FastOutSlowInEasing)) { -slideDistance } + fadeIn(tween(200)))
-                        .togetherWith(slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { slideDistance } + fadeOut(tween(200)))
-                }
-            },
-            label = "shellNavIcon"
-        ) { (icon, _) ->
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        // 3. Next tab indicator dot (right)
-        AnimatedVisibility(
-            visible = isSelected && totalTabs > 1 && activeTabIndex < totalTabs - 1,
-            enter = fadeIn(tween(200)) + scaleIn(tween(200)),
-            exit = fadeOut(tween(200)) + scaleOut(tween(200))
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = 20.dp)
-                    .size(4.5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.55f))
-            )
-        }
     }
 }

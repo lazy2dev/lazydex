@@ -62,6 +62,7 @@ data class SettingsUiState(
     val themePreset: ThemePreset = ThemePreset.DEFAULT,
     val amoledMode: Boolean = false,
     val coverTheming: Boolean = true,
+    val bottomBarLabels: Boolean = true,
     val storageStats: StorageStats = StorageStats(),
     val importedBackup: ImportedBackup? = null,
     val importError: String? = null,
@@ -118,6 +119,11 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            themePreferences.bottomBarLabels.collect { showLabels ->
+                _uiState.value = _uiState.value.copy(bottomBarLabels = showLabels)
+            }
+        }
+        viewModelScope.launch {
             themePreferences.blurAdultCovers.collect { blur ->
                 _uiState.update { current ->
                     current.copy(
@@ -170,6 +176,12 @@ class SettingsViewModel(
     fun setCoverTheming(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setCoverTheming(enabled)
+        }
+    }
+
+    fun setBottomBarLabels(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setBottomBarLabels(enabled)
         }
     }
 

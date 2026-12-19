@@ -129,6 +129,13 @@ fun AppearanceScreen(
                 onCheckedChange = { viewModel.setCoverTheming(it) }
             )
 
+            SwitchPreferenceWidget(
+                title = "Show navigation bar labels",
+                subtitle = "Display text labels under bottom navigation icons",
+                checked = state.bottomBarLabels,
+                onCheckedChange = { viewModel.setBottomBarLabels(it) }
+            )
+
             Spacer(modifier = Modifier.height(24.dp))
         }
         }

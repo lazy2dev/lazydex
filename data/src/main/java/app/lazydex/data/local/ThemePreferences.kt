@@ -127,6 +127,7 @@ open class ThemePreferences(
         val THEME_PRESET_KEY = stringPreferencesKey("theme_preset")
         val AMOLED_MODE_KEY = booleanPreferencesKey("amoled_mode")
         val COVER_THEMING_KEY = booleanPreferencesKey("cover_theming")
+        val BOTTOM_BAR_LABELS_KEY = booleanPreferencesKey("bottom_bar_labels")
         val SHOW_ITEM_COUNT_KEY = booleanPreferencesKey("show_item_count")
         val BLUR_ADULT_COVERS_KEY = booleanPreferencesKey("blur_adult_covers")
 
@@ -172,6 +173,16 @@ open class ThemePreferences(
     open val coverTheming: Flow<Boolean> by lazy {
         dataStore.data.map { preferences ->
             preferences[COVER_THEMING_KEY] ?: true
+        }
+    }
+
+    open val bottomBarLabels: Flow<Boolean> by lazy {
+        if (context == null && customDataStore == null) {
+            flowOf(true)
+        } else {
+            dataStore.data.map { preferences ->
+                preferences[BOTTOM_BAR_LABELS_KEY] ?: true
+            }
         }
     }
 
@@ -254,6 +265,13 @@ open class ThemePreferences(
     open suspend fun setCoverTheming(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[COVER_THEMING_KEY] = enabled
+        }
+    }
+
+    open suspend fun setBottomBarLabels(enabled: Boolean) {
+        if (context == null && customDataStore == null) return
+        dataStore.edit { preferences ->
+            preferences[BOTTOM_BAR_LABELS_KEY] = enabled
         }
     }
 
