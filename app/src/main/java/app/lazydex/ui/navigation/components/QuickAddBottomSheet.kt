@@ -90,6 +90,7 @@ import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.ui.components.CoverImage
 import app.lazydex.ui.components.color
@@ -108,7 +109,7 @@ fun QuickAddBottomSheet(
     onDismiss: () -> Unit,
     onQuickAdd: (
         title: String,
-        type: MediaType,
+        typeId: String,
         format: String,
         status: UserStatus,
         currentProgress: Int,
@@ -118,7 +119,7 @@ fun QuickAddBottomSheet(
     ) -> Unit,
     onAddAndEdit: (
         title: String,
-        type: MediaType,
+        typeId: String,
         format: String,
         status: UserStatus,
         currentProgress: Int,
@@ -134,28 +135,6 @@ fun QuickAddBottomSheet(
     initialMediaType: MediaType = MediaType.NOVEL,
     initialTypeId: String = initialMediaType.name,
     availableTypes: List<TypeConfig> = emptyList(),
-    onQuickAddWithTypeId: ((
-        title: String,
-        typeId: String,
-        type: MediaType,
-        format: String,
-        status: UserStatus,
-        currentProgress: Int,
-        totalItems: Int?,
-        coverImagePath: String,
-        coverImageUrl: String?
-    ) -> Unit)? = null,
-    onAddAndEditWithTypeId: ((
-        title: String,
-        typeId: String,
-        type: MediaType,
-        format: String,
-        status: UserStatus,
-        currentProgress: Int,
-        totalItems: Int?,
-        coverImagePath: String,
-        coverImageUrl: String?
-    ) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboardManager = LocalClipboardManager.current
@@ -282,7 +261,7 @@ fun QuickAddBottomSheet(
         } else null
     }
 
-    val isBuiltInSelected = MediaType.fromString(selectedTypeId) != null
+    val isBuiltInSelected = isBuiltInTypeId(selectedTypeId)
     val selectedTypeConfig = selectableTypes.firstOrNull { it.id.equals(selectedTypeId, ignoreCase = true) }
     val formats = remember(selectedTypeId, isBuiltInSelected, selectedType) {
         if (isBuiltInSelected) getFormatsForMediaType(selectedType) else emptyList()
@@ -315,32 +294,17 @@ fun QuickAddBottomSheet(
         val rawProgress = if (selectedStatus == UserStatus.PLANNING) 0 else (currentProgressText.toIntOrNull() ?: 0)
         val clampedProgress = if (totalInt != null && totalInt > 0) rawProgress.coerceAtMost(totalInt) else rawProgress
 
-        val typeIdCallback = if (editAfter) onAddAndEditWithTypeId else onQuickAddWithTypeId
-        if (typeIdCallback != null) {
-            typeIdCallback(
-                title.trim(),
-                selectedTypeId,
-                selectedType,
-                selectedFormat,
-                selectedStatus,
-                clampedProgress,
-                totalInt,
-                finalCoverImagePath,
-                finalCoverImageUrl
-            )
-        } else {
-            val callback = if (editAfter) onAddAndEdit else onQuickAdd
-            callback(
-                title.trim(),
-                selectedType,
-                selectedFormat,
-                selectedStatus,
-                clampedProgress,
-                totalInt,
-                finalCoverImagePath,
-                finalCoverImageUrl
-            )
-        }
+        val callback = if (editAfter) onAddAndEdit else onQuickAdd
+        callback(
+            title.trim(),
+            selectedTypeId,
+            selectedFormat,
+            selectedStatus,
+            clampedProgress,
+            totalInt,
+            finalCoverImagePath,
+            finalCoverImageUrl
+        )
     }
 
     // Skip auto-focusing IME when a clipboard URL is waiting so Import stays unobstructed

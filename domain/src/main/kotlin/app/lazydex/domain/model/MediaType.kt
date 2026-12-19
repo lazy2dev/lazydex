@@ -24,6 +24,9 @@ fun MediaType.toTopLevelId(): String = when (this) {
     MediaType.TV -> "typ_tv"
 }
 
+fun isBuiltInTypeId(typeId: String?): Boolean =
+    !typeId.isNullOrBlank() && (MediaType.fromString(typeId) != null || typeId.startsWith("typ_", ignoreCase = true))
+
 fun resolveMediaType(typeId: String?): MediaType {
     if (typeId == null) return MediaType.NOVEL
     val raw = typeId.removePrefix("typ_").substringBefore("_").lowercase()

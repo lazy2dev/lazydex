@@ -433,7 +433,7 @@ fun DexScreen(
                     CircularProgressIndicator()
                 }
             }
-            uiState.totalCount == 0 && searchQuery.isNullOrEmpty() && !isFilterActive -> {
+            tabs.isEmpty() && searchQuery.isNullOrEmpty() && !isFilterActive -> {
                 EmptyScreen(
                     message = "Nothing here yet. Tap [+] to add your first tracking item.",
                     modifier = Modifier.padding(innerPadding)

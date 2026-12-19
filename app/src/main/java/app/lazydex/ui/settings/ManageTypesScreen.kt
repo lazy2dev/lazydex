@@ -80,8 +80,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
+import app.lazydex.domain.model.validateTypeName
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.komikkuTopAppBarColors
@@ -238,7 +238,7 @@ fun ManageTypesScreen(
                 } else {
                     ""
                 }
-                Text("This removes the custom type \"$target.name\".$suffix".replace("$target.name", target.name))
+                Text("This removes the custom type \"${target.name}\".$suffix")
             },
             confirmButton = {
                 TextButton(
@@ -524,23 +524,7 @@ private fun TypeEditDialog(
     val trimmed = name.trim()
 
     val reservedError = remember(trimmed, existingTypes, editingType) {
-        if (trimmed.isEmpty()) return@remember null
-        val isBuiltInReserved = MediaType.entries.any { builtIn ->
-            (builtIn.name.equals(trimmed, ignoreCase = true) ||
-                builtIn.displayName.equals(trimmed, ignoreCase = true)) &&
-                !builtIn.name.equals(editingType?.id, ignoreCase = true)
-        }
-        if (isBuiltInReserved) {
-            return@remember "\"$trimmed\" is a reserved built-in type name"
-        }
-        val isDuplicate = existingTypes.any {
-            it.name.trim().equals(trimmed, ignoreCase = true) && !it.id.equals(editingType?.id, ignoreCase = true)
-        }
-        if (isDuplicate) {
-            "A type named \"$trimmed\" already exists"
-        } else {
-            null
-        }
+        if (trimmed.isEmpty()) null else validateTypeName(trimmed, existingTypes, editingType?.id)
     }
 
     AlertDialog(

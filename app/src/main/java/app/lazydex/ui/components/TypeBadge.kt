@@ -53,12 +53,8 @@ fun MediaType.color(): Color = when (this) {
     MediaType.TV -> TypeTvColor
 }
 
-fun typeIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVector {
-    val builtIn = fallbackTypeId?.let { MediaType.fromString(it) }
-    if (builtIn != null && (iconKey == null || iconKey == defaultIconKeyForType(builtIn))) {
-        return builtIn.icon()
-    }
-    return when (iconKey?.lowercase()) {
+fun typeIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVector =
+    when (iconKey?.lowercase()) {
         "book" -> Icons.Default.AutoStories
         "image", "manga" -> Icons.AutoMirrored.Filled.MenuBook
         "video", "anime" -> Icons.Default.VideoLibrary
@@ -68,9 +64,8 @@ fun typeIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVecto
         "headphones", "audio" -> Icons.Default.Headphones
         "star" -> Icons.Default.Star
         "bookmark" -> Icons.Default.Bookmark
-        else -> builtIn?.icon() ?: Icons.Default.Folder
+        else -> fallbackTypeId?.let { MediaType.fromString(it)?.icon() } ?: Icons.Default.Folder
     }
-}
 
 fun typeColorForKey(typeId: String, iconKey: String? = null): Color {
     MediaType.fromString(typeId)?.let { return it.color() }
@@ -86,15 +81,6 @@ fun typeColorForKey(typeId: String, iconKey: String? = null): Color {
         "bookmark" -> Color(0xFF7E57C2)
         else -> Color(0xFF78909C)
     }
-}
-
-private fun defaultIconKeyForType(type: MediaType): String = when (type) {
-    MediaType.NOVEL -> "book"
-    MediaType.MANGA -> "image"
-    MediaType.ANIME -> "tv"
-    MediaType.MOVIE -> "movie"
-    MediaType.TV -> "tv"
-    MediaType.GAME -> "gamepad"
 }
 
 @Composable

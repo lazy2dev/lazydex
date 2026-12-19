@@ -38,3 +38,23 @@ data class ResolvedTypeConfig(
     val hasAudioSpeed: Boolean,
     val lengthUnit: LengthUnit
 )
+
+fun validateTypeName(
+    name: String,
+    existingTypes: List<TypeConfig>,
+    editingId: String? = null,
+): String? {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return "Type name cannot be empty"
+    val builtInReserved = MediaType.entries.any { builtIn ->
+        (builtIn.name.equals(trimmed, ignoreCase = true) ||
+            builtIn.displayName.equals(trimmed, ignoreCase = true)) &&
+            !builtIn.name.equals(editingId, ignoreCase = true)
+    }
+    if (builtInReserved) return "\"$trimmed\" is a reserved built-in type name"
+    val duplicate = existingTypes.any {
+        it.name.trim().equals(trimmed, ignoreCase = true) && !it.id.equals(editingId, ignoreCase = true)
+    }
+    if (duplicate) return "A type named \"$trimmed\" already exists"
+    return null
+}

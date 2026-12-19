@@ -31,6 +31,7 @@ import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.resolveMediaType
+import app.lazydex.domain.model.validateTypeName
 import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -193,7 +194,7 @@ class MediaRepositoryImpl(
     private val staticTopLevelTypes = listOf(
         TypeConfig(id = "NOVEL", name = "Novel", icon = "book", unitName = "Chapter", actionVerb = "Read", sortOrder = 0),
         TypeConfig(id = "MANGA", name = "Manga", icon = "image", unitName = "Chapter", actionVerb = "Read", sortOrder = 1),
-        TypeConfig(id = "ANIME", name = "Anime", icon = "tv", unitName = "Episode", actionVerb = "Watch", sortOrder = 2),
+        TypeConfig(id = "ANIME", name = "Anime", icon = "video", unitName = "Episode", actionVerb = "Watch", sortOrder = 2),
         TypeConfig(id = "MOVIE", name = "Movie", icon = "movie", unitName = "Movie", actionVerb = "Watch", sortOrder = 3),
         TypeConfig(id = "TV", name = "TV", icon = "tv", unitName = "Episode", actionVerb = "Watch", sortOrder = 4),
         TypeConfig(id = "GAME", name = "Game", icon = "gamepad", unitName = "Hour", actionVerb = "Play", sortOrder = 5)
@@ -240,21 +241,6 @@ class MediaRepositoryImpl(
             ?: flowOf(staticTopLevelTypes)
     }
 
-    private fun validateTypeName(name: String, existing: List<TypeConfigEntity>, editingId: String? = null) {
-        val trimmed = name.trim()
-        require(trimmed.isNotEmpty()) { "Type name cannot be empty" }
-        val builtInReserved = MediaType.entries.any { builtIn ->
-            (builtIn.name.equals(trimmed, ignoreCase = true) ||
-                builtIn.displayName.equals(trimmed, ignoreCase = true)) &&
-                !builtIn.name.equals(editingId, ignoreCase = true)
-        }
-        require(!builtInReserved) { "\"$trimmed\" is a reserved built-in type name" }
-        val duplicate = existing.any {
-            it.name.trim().equals(trimmed, ignoreCase = true) && !it.id.equals(editingId, ignoreCase = true)
-        }
-        require(!duplicate) { "A type named \"$trimmed\" already exists" }
-    }
-
     override suspend fun createCustomType(
         name: String,
         unitName: String,
@@ -264,7 +250,7 @@ class MediaRepositoryImpl(
         val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
         val trimmedName = name.trim()
         val existing = typeDao.getAll()
-        validateTypeName(trimmedName, existing)
+        validateTypeName(trimmedName, existing.map { it.toDomain() })?.let { throw IllegalArgumentException(it) }
         val now = System.currentTimeMillis()
         val nextSortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
         val entity = TypeConfigEntity(
@@ -293,7 +279,9 @@ class MediaRepositoryImpl(
         val typeDao = requireNotNull(typeConfigDao) { "TypeConfigDao not configured" }
         val trimmedName = name.trim()
         val existing = typeDao.getAll()
-        validateTypeName(trimmedName, existing, editingId = id)
+        validateTypeName(trimmedName, existing.map { it.toDomain() }, editingId = id)?.let {
+            throw IllegalArgumentException(it)
+        }
         typeDao.updateMetadata(
             id = id,
             name = trimmedName,

@@ -18,6 +18,7 @@ import app.lazydex.domain.model.SortField
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.domain.model.toTopLevelId
 import app.lazydex.domain.repository.MediaRepository
@@ -65,7 +66,6 @@ data class DexUiState(
     val maxRating: Double? = null,
     val dateRangeStart: Long? = null,
     val dateRangeEnd: Long? = null,
-    val perTypeCounts: Map<MediaType, Int> = emptyMap(),
     val perStatusCounts: Map<StatusFilter, Int> = emptyMap(),
     val displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
     val listVariant: ListVariant = ListVariant.COMPACT,
@@ -118,7 +118,6 @@ private data class SortBundle(
 private data class MetadataBundle(
     val genres: List<String>,
     val tags: List<String>,
-    val typeCounts: Map<MediaType, Int>
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -157,12 +156,7 @@ class DexViewModel(
 
     private fun tabKey(typeId: String?): String {
         if (typeId == null) return "ALL"
-        val builtIn = MediaType.fromString(typeId)
-        return if (builtIn != null || typeId.startsWith("typ_", ignoreCase = true)) {
-            resolveMediaType(typeId).name
-        } else {
-            typeId.uppercase()
-        }
+        return if (isBuiltInTypeId(typeId)) resolveMediaType(typeId).name else typeId.uppercase()
     }
 
     private val selectedTypeId = MutableStateFlow<String?>(null)
@@ -181,9 +175,6 @@ class DexViewModel(
     fun setActivePageIndex(index: Int) {
         _activePageIndex.value = index
     }
-
-    private val typeCounts = repository.observeTypeCounts()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val rawTypeCounts = repository.observeRawTypeCounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -281,8 +272,8 @@ class DexViewModel(
     ) { min, max, ds, de -> AdvancedFilterBundle(min, max, ds, de) }
 
     private val metadataState = combine(
-        availableGenres, availableTags, typeCounts
-    ) { genres, tags, tc -> MetadataBundle(genres, tags, tc) }
+        availableGenres, availableTags
+    ) { genres, tags -> MetadataBundle(genres, tags) }
 
     private data class GenreTagFilters(
         val includedGenres: Set<String>,
@@ -308,7 +299,7 @@ class DexViewModel(
         val excludedTags = gtFilters.excludedTags
         val q = search?.trim()
         val filtered = items.filter { item ->
-            val itemTabId = if (MediaType.fromString(item.type) != null || item.type.startsWith("typ_", ignoreCase = true)) {
+            val itemTabId = if (isBuiltInTypeId(item.type)) {
                 item.mediaType.name.uppercase()
             } else {
                 item.type.uppercase()
@@ -370,7 +361,6 @@ class DexViewModel(
             maxRating = afs.maxRating,
             dateRangeStart = afs.dateRangeStart,
             dateRangeEnd = afs.dateRangeEnd,
-            perTypeCounts = meta.typeCounts,
             perStatusCounts = fs.perStatusCounts,
             isLoading = false
         )
@@ -504,14 +494,13 @@ class DexViewModel(
 
     fun quickAdd(
         title: String,
-        mediaType: MediaType,
+        typeId: String,
         format: String = "",
         status: UserStatus = UserStatus.CURRENT,
         currentProgress: Int = 0,
         totalItems: Int? = null,
         coverImagePath: String = "",
         coverImageUrl: String? = null,
-        typeId: String = mediaType.name,
         onCreated: (MediaItem) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -770,12 +759,11 @@ class DexViewModel(
     companion object {
         fun getItemsForType(items: List<MediaItem>, typeId: String?): List<MediaItem> {
             if (typeId == null) return items
-            val isBuiltIn = MediaType.fromString(typeId) != null || typeId.startsWith("typ_", ignoreCase = true)
+            val isBuiltIn = isBuiltInTypeId(typeId)
             val targetType = if (isBuiltIn) resolveMediaType(typeId) else null
             return items.filter { item ->
-                val itemIsBuiltIn = MediaType.fromString(item.type) != null || item.type.startsWith("typ_", ignoreCase = true)
                 item.type.equals(typeId, ignoreCase = true) ||
-                    (isBuiltIn && itemIsBuiltIn && (
+                    (isBuiltIn && isBuiltInTypeId(item.type) && (
                         item.typeId.equals(typeId, ignoreCase = true) ||
                             (targetType != null && item.mediaType == targetType)
                     ))

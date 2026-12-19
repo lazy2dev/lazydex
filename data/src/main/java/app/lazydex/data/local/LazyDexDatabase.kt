@@ -43,7 +43,7 @@ fun SupportSQLiteDatabase.seedBuiltInTypeConfigs() {
         (`id`, `name`, `icon`, `unitName`, `actionVerb`, `isBuiltIn`, `isHidden`, `sortOrder`, `createdAt`, `updatedAt`) VALUES
         ('NOVEL', 'Novel', 'book', 'Chapter', 'Read', 1, 0, 0, 0, 0),
         ('MANGA', 'Manga', 'image', 'Chapter', 'Read', 1, 0, 1, 0, 0),
-        ('ANIME', 'Anime', 'tv', 'Episode', 'Watch', 1, 0, 2, 0, 0),
+        ('ANIME', 'Anime', 'video', 'Episode', 'Watch', 1, 0, 2, 0, 0),
         ('MOVIE', 'Movie', 'movie', 'Movie', 'Watch', 1, 0, 3, 0, 0),
         ('TV', 'TV', 'tv', 'Episode', 'Watch', 1, 0, 4, 0, 0),
         ('GAME', 'Game', 'gamepad', 'Hour', 'Play', 1, 0, 5, 0, 0)

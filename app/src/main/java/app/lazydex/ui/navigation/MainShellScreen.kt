@@ -363,20 +363,17 @@ fun MainShellScreen(
             initialTypeId = dexActiveTab?.id ?: dexUiState.allVisibleTypes.firstOrNull()?.id ?: "NOVEL",
             availableTypes = dexUiState.allVisibleTypes,
             onDismiss = { showQuickAddSheet = false },
-            onQuickAdd = { _, _, _, _, _, _, _, _ -> },
-            onAddAndEdit = { _, _, _, _, _, _, _, _ -> },
-            onQuickAddWithTypeId = { title, typeId, type, format, status, progress, total, coverPath, coverUrl ->
+            onQuickAdd = { title, typeId, format, status, progress, total, coverPath, coverUrl ->
                 showQuickAddSheet = false
                 dexViewModel.quickAdd(
                     title = title,
-                    mediaType = type,
+                    typeId = typeId,
                     format = format,
                     status = status,
                     currentProgress = progress,
                     totalItems = total,
                     coverImagePath = coverPath,
                     coverImageUrl = coverUrl,
-                    typeId = typeId,
                 ) { createdItem ->
                     coroutineScope.launch {
                         val result = snackbarHostState.showSnackbar(
@@ -390,18 +387,17 @@ fun MainShellScreen(
                     }
                 }
             },
-            onAddAndEditWithTypeId = { title, typeId, type, format, status, progress, total, coverPath, coverUrl ->
+            onAddAndEdit = { title, typeId, format, status, progress, total, coverPath, coverUrl ->
                 showQuickAddSheet = false
                 dexViewModel.quickAdd(
                     title = title,
-                    mediaType = type,
+                    typeId = typeId,
                     format = format,
                     status = status,
                     currentProgress = progress,
                     totalItems = total,
                     coverImagePath = coverPath,
                     coverImageUrl = coverUrl,
-                    typeId = typeId,
                 ) { createdItem ->
                     onNavigateToEditItem(createdItem.id)
                 }

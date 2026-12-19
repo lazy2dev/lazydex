@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.details.components.DuplicateMediaDialog
@@ -791,9 +792,8 @@ fun MediaDetailsScreen(
                     repeatCount = state.repeat,
                     initialFormats = state.availableFormats,
                     observeFormatsForType = viewModel::observeFormatsForType,
-                    onConfirmedWithTypeId = { typeId, mediaType, formatId, isAdult, volumesEnabled, repeat ->
-                        val isBuiltIn = MediaType.fromString(typeId) != null
-                        val supportsVolumes = isBuiltIn && (mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL)
+                    onConfirmed = { typeId, mediaType, formatId, isAdult, volumesEnabled, repeat ->
+                        val supportsVolumes = isBuiltInTypeId(typeId) && (mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL)
                         val effectiveVolumes = if (supportsVolumes) volumesEnabled else false
                         if (isEditing) {
                             draftTypeId = typeId

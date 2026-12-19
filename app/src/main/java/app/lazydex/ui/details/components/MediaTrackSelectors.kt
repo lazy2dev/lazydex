@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
+import app.lazydex.domain.model.isBuiltInTypeId
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -85,8 +86,7 @@ fun TrackClassificationSelector(
     repeatCount: Int = 0,
     initialFormats: List<TypeConfig>,
     observeFormatsForType: (String) -> Flow<List<TypeConfig>>,
-    onConfirmed: (mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit = { _, _, _, _, _ -> },
-    onConfirmedWithTypeId: ((typeId: String, mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit)? = null,
+    onConfirmed: (typeId: String, mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     var selectedTypeId by remember { mutableStateOf(currentTypeId) }
@@ -96,7 +96,7 @@ fun TrackClassificationSelector(
     var volumesEnabled by remember { mutableStateOf(currentVolumesEnabled) }
     var count by remember { mutableIntStateOf(repeatCount.coerceAtLeast(0)) }
     val scrollState = rememberScrollState()
-    val isBuiltInSelected = MediaType.fromString(selectedTypeId) != null
+    val isBuiltInSelected = isBuiltInTypeId(selectedTypeId)
     val repeatLabel = when {
         !isBuiltInSelected -> "Repeats"
         selectedType == MediaType.ANIME || selectedType == MediaType.TV || selectedType == MediaType.MOVIE -> "Rewatches"
@@ -288,8 +288,7 @@ fun TrackClassificationSelector(
             }
         },
         onConfirm = {
-            onConfirmedWithTypeId?.invoke(selectedTypeId, selectedType, selectedFormatId, isAdult, volumesEnabled, count)
-                ?: onConfirmed(selectedType, selectedFormatId, isAdult, volumesEnabled, count)
+            onConfirmed(selectedTypeId, selectedType, selectedFormatId, isAdult, volumesEnabled, count)
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest,
