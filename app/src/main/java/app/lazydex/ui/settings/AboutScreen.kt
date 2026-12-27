@@ -242,7 +242,7 @@ internal fun launchExternalUrl(
         .onFailure { onError(trimmed) }
 }
 
-private fun openExternalUrl(
+internal fun openExternalUrl(
     context: Context,
     url: String,
     onError: (String) -> Unit,
@@ -257,7 +257,7 @@ private fun openExternalUrl(
     )
 }
 
-private fun copyToClipboardSafely(
+internal fun copyToClipboardSafely(
     clipboardManager: ClipboardManager,
     text: String,
 ): Boolean = runCatching {

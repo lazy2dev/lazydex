@@ -166,6 +166,18 @@ class AnilistTokenStore(
         }.apply()
     }
 
+    fun clearAuth() {
+        preferences.edit()
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_USER_ID)
+            .remove(KEY_USERNAME)
+            .remove(KEY_AVATAR_URL)
+            .remove(KEY_SCORE_FORMAT)
+            .remove(KEY_AUTH_STATE)
+            .remove(KEY_ADULT_CONTENT)
+            .apply()
+    }
+
     fun clear() {
         preferences.edit().clear().apply()
     }

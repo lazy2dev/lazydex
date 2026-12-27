@@ -37,6 +37,8 @@ data class TrackingSettingsUiState(
     val isLoggedIn: Boolean = false,
     val username: String? = null,
     val avatarUrl: String? = null,
+    val isLoggingIn: Boolean = false,
+    val loginError: String? = null,
     val isSyncing: Boolean = false,
     val syncCurrent: Int = 0,
     val syncTotal: Int = 0,
@@ -595,48 +597,81 @@ class SettingsViewModel(
     }
 
     fun logoutAniList() {
-        tokenStore?.clear()
+        tokenStore?.clearAuth()
         _uiState.update { current ->
             current.copy(
                 tracking = current.tracking.copy(
                     isLoggedIn = false,
                     username = null,
-                    avatarUrl = null
+                    avatarUrl = null,
+                    isLoggingIn = false,
+                    loginError = null,
+                    syncCurrent = 0,
+                    syncTotal = 0,
+                    syncMessage = null,
+                    syncError = null
                 )
             )
         }
+        refreshTrackingState()
     }
 
     fun loginWithToken(token: String) {
-        val store = tokenStore ?: return
         val cleanToken = token.trim()
         if (cleanToken.isBlank()) return
 
+        val store = tokenStore
+        val api = client
+        if (store == null || api == null) {
+            _uiState.update {
+                it.copy(
+                    tracking = it.tracking.copy(
+                        isLoggingIn = false,
+                        loginError = "AniList tracking is unavailable"
+                    )
+                )
+            }
+            return
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(tracking = it.tracking.copy(isSyncing = true, syncError = null)) }
+            _uiState.update {
+                it.copy(
+                    tracking = it.tracking.copy(
+                        isLoggingIn = true,
+                        loginError = null
+                    )
+                )
+            }
             try {
                 store.accessToken = cleanToken
-                if (client != null) {
-                    val viewer = withContext(ioDispatcher) {
-                        client.getCurrentUser()
-                    }
-                    store.saveUser(
-                        id = viewer.id,
-                        name = viewer.name,
-                        adult = viewer.options?.displayAdultContent ?: false,
-                        scoreFmt = viewer.mediaListOptions?.scoreFormat
+                val viewer = withContext(ioDispatcher) {
+                    api.getCurrentUser()
+                }
+                store.saveUser(
+                    id = viewer.id,
+                    name = viewer.name,
+                    adult = viewer.options?.displayAdultContent ?: false,
+                    scoreFmt = viewer.mediaListOptions?.scoreFormat
+                )
+                refreshTrackingState()
+                _uiState.update {
+                    it.copy(
+                        tracking = it.tracking.copy(
+                            isLoggingIn = false,
+                            loginError = null
+                        )
                     )
                 }
-                refreshTrackingState()
-                _uiState.update { it.copy(tracking = it.tracking.copy(isSyncing = false)) }
             } catch (e: Exception) {
-                store.clear()
+                store.clearAuth()
+                refreshTrackingState()
                 _uiState.update {
                     it.copy(
                         tracking = it.tracking.copy(
                             isLoggedIn = false,
-                            isSyncing = false,
-                            syncError = "Login failed: ${e.message}"
+                            isLoggingIn = false,
+                            loginError = "Login failed: ${e.message}"
                         )
                     )
                 }
@@ -658,6 +693,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             themePreferences.setBlurAdultCovers(enabled)
         }
+    }
+
+    fun clearLoginError() {
+        _uiState.update { it.copy(tracking = it.tracking.copy(loginError = null)) }
     }
 
     fun clearSyncError() {

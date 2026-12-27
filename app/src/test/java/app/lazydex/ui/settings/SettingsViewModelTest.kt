@@ -7,7 +7,14 @@ import app.lazydex.backup.BackupManager
 import app.lazydex.backup.ImportedBackup
 import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.local.DisplayPreferences
+import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
+import app.lazydex.data.tracker.anilist.TokenBucketLimiter
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import app.lazydex.data.tracker.sync.SyncProgress
 import app.lazydex.data.tracker.sync.TrackerSyncEngine
 import kotlinx.coroutines.Job
@@ -410,6 +417,155 @@ class SettingsViewModelTest {
         assertFalse(viewModel.uiState.value.tracking.isLoggedIn)
         assertNull(viewModel.uiState.value.tracking.username)
         assertFalse(tokenStore.isLoggedIn)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testLogoutPreservesTrackingPreferencesAndClearsSyncState() = runTest(testDispatcher) {
+        val repo = FakeRepository()
+        val prefs = FakeThemePreferences()
+        val tokenStore = AnilistTokenStore(FakeTrackingSharedPreferences())
+        tokenStore.accessToken = "tok"
+        tokenStore.saveUser(id = 42, name = "Tester", adult = false)
+        tokenStore.trackOnAdd = false
+        tokenStore.autoUpdateAfterReading = false
+        tokenStore.autoUpdateOnMarkRead = "ASK"
+        tokenStore.autoSyncProgressFromTrackers = false
+        tokenStore.backgroundSyncEnabled = false
+
+        val viewModel = SettingsViewModel(
+            repository = repo,
+            themePreferences = prefs,
+            localCoversDir = tempCoversDir,
+            cacheDir = tempCacheDir,
+            tokenStore = tokenStore,
+            ioDispatcher = testDispatcher
+        )
+
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.logoutAniList()
+
+        val state = viewModel.uiState.value.tracking
+        assertFalse(state.isLoggedIn)
+        assertNull(state.username)
+        assertNull(state.loginError)
+        assertNull(state.syncError)
+        assertEquals(0, state.syncCurrent)
+        assertEquals(0, state.syncTotal)
+        assertFalse(tokenStore.trackOnAdd)
+        assertFalse(tokenStore.autoUpdateAfterReading)
+        assertEquals("ASK", tokenStore.autoUpdateOnMarkRead)
+        assertFalse(tokenStore.autoSyncProgressFromTrackers)
+        assertFalse(tokenStore.backgroundSyncEnabled)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testLoginWithTokenSuccessAndFailureIsolation() = runTest(testDispatcher) {
+        val repo = FakeRepository()
+        val prefs = FakeThemePreferences()
+        val tokenStore = AnilistTokenStore(FakeTrackingSharedPreferences()).apply {
+            trackOnAdd = false
+            autoUpdateOnMarkRead = "NEVER"
+        }
+        var shouldFail = false
+        val fakeClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val body = if (shouldFail) {
+                    """{"errors":[{"message":"Invalid token"}]}"""
+                } else {
+                    """{"data":{"Viewer":{"id":7,"name":"LazyUser","options":{"displayAdultContent":true},"mediaListOptions":{"scoreFormat":"POINT_10"}}}}"""
+                }
+                val code = if (shouldFail) 401 else 200
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (shouldFail) "Unauthorized" else "OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val api = AnilistApi(
+            okHttpClient = fakeClient,
+            tokenStore = tokenStore,
+            limiter = TokenBucketLimiter(capacity = 100, refillRatePerMinute = 100),
+            ioDispatcher = testDispatcher
+        )
+
+        val viewModel = SettingsViewModel(
+            repository = repo,
+            themePreferences = prefs,
+            localCoversDir = tempCoversDir,
+            cacheDir = tempCacheDir,
+            tokenStore = tokenStore,
+            client = api,
+            ioDispatcher = testDispatcher
+        )
+
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        // Blank token is a no-op
+        viewModel.loginWithToken("   ")
+        assertFalse(viewModel.uiState.value.tracking.isLoggedIn)
+        assertNull(viewModel.uiState.value.tracking.loginError)
+
+        // Successful login
+        viewModel.loginWithToken("valid_token")
+        assertTrue(viewModel.uiState.value.tracking.isLoggedIn)
+        assertEquals("LazyUser", viewModel.uiState.value.tracking.username)
+        assertFalse(viewModel.uiState.value.tracking.isLoggingIn)
+        assertNull(viewModel.uiState.value.tracking.loginError)
+        assertNull(viewModel.uiState.value.tracking.syncError)
+
+        // Failed login clears auth only, preserves tracking prefs, and isolates loginError
+        shouldFail = true
+        viewModel.loginWithToken("bad_token")
+        val afterFail = viewModel.uiState.value.tracking
+        assertFalse(afterFail.isLoggedIn)
+        assertFalse(afterFail.isLoggingIn)
+        assertNotNull(afterFail.loginError)
+        assertNull(afterFail.syncError)
+        assertFalse(tokenStore.trackOnAdd)
+        assertEquals("NEVER", tokenStore.autoUpdateOnMarkRead)
+
+        viewModel.clearLoginError()
+        assertNull(viewModel.uiState.value.tracking.loginError)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testLoginWithTokenWithoutClientReportsLoginError() = runTest(testDispatcher) {
+        val repo = FakeRepository()
+        val prefs = FakeThemePreferences()
+        val tokenStore = AnilistTokenStore(FakeTrackingSharedPreferences())
+        val viewModel = SettingsViewModel(
+            repository = repo,
+            themePreferences = prefs,
+            localCoversDir = tempCoversDir,
+            cacheDir = tempCacheDir,
+            tokenStore = tokenStore,
+            client = null,
+            ioDispatcher = testDispatcher
+        )
+
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        viewModel.loginWithToken("some_token")
+        val state = viewModel.uiState.value.tracking
+        assertFalse(state.isLoggedIn)
+        assertFalse(state.isLoggingIn)
+        assertEquals("AniList tracking is unavailable", state.loginError)
 
         collectJob.cancel()
     }

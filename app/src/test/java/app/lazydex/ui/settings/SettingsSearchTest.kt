@@ -63,6 +63,24 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun `tracking preference keys match search catalog`() {
+        val screenKeys = setOf(
+            TrackingPreferenceKeys.TRACK_ON_ADD,
+            TrackingPreferenceKeys.AUTO_UPDATE_PROGRESS,
+            TrackingPreferenceKeys.AUTO_UPDATE_COMPLETED,
+            TrackingPreferenceKeys.AUTO_SYNC_PROGRESS,
+            TrackingPreferenceKeys.ANILIST,
+            TrackingPreferenceKeys.BLUR_ADULT_COVERS,
+        )
+        val catalogKeys = SETTINGS_SEARCH_CATALOG
+            .filter { it.destination == SettingsDestination.TRACKING }
+            .map { it.title }
+            .toSet()
+
+        assertEquals(screenKeys, catalogKeys)
+    }
+
+    @Test
     fun `retains active data and storage search entries`() {
         val cache = filterSettingsSearch("Clear temporary cache")
         assertEquals(1, cache.size)

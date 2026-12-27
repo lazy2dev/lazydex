@@ -2,8 +2,6 @@
 
 package app.lazydex.ui.settings
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,28 +33,31 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import app.lazydex.ui.components.KomikkuScaffold
-import app.lazydex.ui.components.komikkuTopAppBarColors
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -65,13 +67,29 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.lazydex.R
+import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.komikkuTopAppBarColors
+import app.lazydex.ui.settings.components.InfoWidget
 import app.lazydex.ui.settings.components.ListPreferenceWidget
 import app.lazydex.ui.settings.components.LocalHighlightKey
 import app.lazydex.ui.settings.components.PreferenceGroupHeader
 import app.lazydex.ui.settings.components.SwitchPreferenceWidget
 import app.lazydex.ui.settings.components.TrackingPreferenceWidget
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+
+internal object TrackingPreferenceKeys {
+    const val TRACK_ON_ADD = "Track on adding to library"
+    const val AUTO_UPDATE_PROGRESS = "Update tracker on progress change"
+    const val AUTO_UPDATE_COMPLETED = "Update tracker when marked completed"
+    const val AUTO_SYNC_PROGRESS = "Auto sync progress from trackers"
+    const val ANILIST = "AniList"
+    const val BLUR_ADULT_COVERS = "Blur 18+ Adult Covers"
+}
 
 private const val ANILIST_CLIENT_ID = "46821"
 private const val ANILIST_AUTH_URL =
@@ -86,17 +104,42 @@ fun SettingsTrackingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val tracking = uiState.tracking
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
-    var showLoginDialog by remember { mutableStateOf(false) }
-    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutDialog by rememberSaveable { mutableStateOf(false) }
+    var wasLoggedIn by rememberSaveable { mutableStateOf(tracking.isLoggedIn) }
+
+    // Sync state when returning from browser deep-link OAuth (lazydex://anilist-auth).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshTrackingState()
+    }
+
+    LaunchedEffect(tracking.isLoggedIn) {
+        if (!wasLoggedIn && tracking.isLoggedIn) {
+            if (showLoginDialog) {
+                showLoginDialog = false
+                viewModel.clearLoginError()
+            }
+            val label = tracking.username?.takeIf { it.isNotBlank() }?.let { "Logged in as $it" } ?: "Logged in to AniList"
+            snackbarHostState.showSnackbar(
+                message = label,
+                duration = SnackbarDuration.Short,
+            )
+        }
+        wasLoggedIn = tracking.isLoggedIn
+    }
 
     if (showLoginDialog) {
         AniListLoginDialog(
-            isLoggingIn = tracking.isSyncing,
-            errorMessage = tracking.syncError,
+            isLoggingIn = tracking.isLoggingIn,
+            errorMessage = tracking.loginError,
             onDismissRequest = {
-                showLoginDialog = false
-                viewModel.clearSyncError()
+                if (!tracking.isLoggingIn) {
+                    showLoginDialog = false
+                    viewModel.clearLoginError()
+                }
             },
             onConfirmLogin = { token ->
                 viewModel.loginWithToken(token)
@@ -111,6 +154,12 @@ fun SettingsTrackingScreen(
             onConfirmLogout = {
                 viewModel.logoutAniList()
                 showLogoutDialog = false
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = "Logged out from AniList",
+                        duration = SnackbarDuration.Short,
+                    )
+                }
             }
         )
     }
@@ -120,16 +169,16 @@ fun SettingsTrackingScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Tracking Settings",
+                        text = "Tracking",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        fontSize = 18.sp
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Go back"
                         )
                     }
                 },
@@ -137,152 +186,109 @@ fun SettingsTrackingScreen(
                 scrollBehavior = scrollBehavior
             )
         },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = modifier
     ) { innerPadding ->
         CompositionLocalProvider(LocalHighlightKey provides highlightKey) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            // ==================== 1. TRACKING PREFERENCES (OPTION 2: MEDIA TRACKER) ====================
-            SwitchPreferenceWidget(
-                title = "Track on adding to library",
-                subtitle = "Automatically track items when added to library",
-                checked = tracking.trackOnAdd,
-                onCheckedChange = { viewModel.setTrackOnAdd(it) }
-            )
-
-            SwitchPreferenceWidget(
-                title = "Update tracker on progress change",
-                subtitle = "Sync latest chapter, episode, or volume progress to tracker",
-                checked = tracking.autoUpdateAfterReading,
-                onCheckedChange = { viewModel.setAutoUpdateAfterReading(it) }
-            )
-
-            ListPreferenceWidget(
-                title = "Update tracker when marked completed",
-                value = tracking.autoUpdateOnMarkRead,
-                entries = mapOf(
-                    "ALWAYS" to "Always",
-                    "ASK" to "Ask every time",
-                    "NEVER" to "Never"
-                ),
-                onValueChange = { viewModel.setAutoUpdateOnMarkRead(it) }
-            )
-
-            SwitchPreferenceWidget(
-                title = "Auto sync progress from trackers",
-                subtitle = "Fetch latest progress from linked tracking services",
-                checked = tracking.autoSyncProgressFromTrackers,
-                onCheckedChange = { viewModel.setAutoSyncProgressFromTrackers(it) }
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            // ==================== 2. SERVICES ====================
-            PreferenceGroupHeader(title = "SERVICES")
-
-            // Active Tracker: AniList
-            TrackingPreferenceWidget(
-                title = "AniList",
-                subtitle = if (tracking.isLoggedIn) {
-                    "Logged in as: ${tracking.username ?: "Unknown"}"
-                } else {
-                    "Tap to connect AniList account"
-                },
-                checked = tracking.isLoggedIn,
-                logoResId = R.drawable.brand_anilist,
-                onClick = {
-                    if (tracking.isLoggedIn) {
-                        showLogoutDialog = true
-                    } else {
-                        showLoginDialog = true
-                    }
-                }
-            )
-
-            // Safe Non-Destructive List Importer (available when logged into AniList)
-            if (tracking.isLoggedIn) {
-                AniListImportCard(
-                    isImporting = tracking.isSyncing,
-                    syncCurrent = tracking.syncCurrent,
-                    syncTotal = tracking.syncTotal,
-                    syncMessage = tracking.syncMessage,
-                    errorMessage = tracking.syncError,
-                    onImportNow = { viewModel.syncAniList() }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                SwitchPreferenceWidget(
+                    title = TrackingPreferenceKeys.TRACK_ON_ADD,
+                    subtitle = "Automatically track items when added to library",
+                    checked = tracking.trackOnAdd,
+                    onCheckedChange = { viewModel.setTrackOnAdd(it) }
                 )
+
+                SwitchPreferenceWidget(
+                    title = TrackingPreferenceKeys.AUTO_UPDATE_PROGRESS,
+                    subtitle = "Sync latest chapter, episode, or volume progress to tracker",
+                    checked = tracking.autoUpdateAfterReading,
+                    onCheckedChange = { viewModel.setAutoUpdateAfterReading(it) }
+                )
+
+                ListPreferenceWidget(
+                    title = TrackingPreferenceKeys.AUTO_UPDATE_COMPLETED,
+                    value = tracking.autoUpdateOnMarkRead,
+                    entries = mapOf(
+                        "ALWAYS" to "Always",
+                        "ASK" to "Ask every time",
+                        "NEVER" to "Never"
+                    ),
+                    onValueChange = { viewModel.setAutoUpdateOnMarkRead(it) }
+                )
+
+                SwitchPreferenceWidget(
+                    title = TrackingPreferenceKeys.AUTO_SYNC_PROGRESS,
+                    subtitle = "Fetch latest progress from linked tracking services",
+                    checked = tracking.autoSyncProgressFromTrackers,
+                    onCheckedChange = { viewModel.setAutoSyncProgressFromTrackers(it) }
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                PreferenceGroupHeader(title = "Services")
+
+                TrackingPreferenceWidget(
+                    title = TrackingPreferenceKeys.ANILIST,
+                    subtitle = if (tracking.isLoggedIn) {
+                        "Logged in as: ${tracking.username ?: "Unknown"}"
+                    } else {
+                        "Tap to connect AniList account"
+                    },
+                    checked = tracking.isLoggedIn,
+                    logoResId = R.drawable.brand_anilist,
+                    onClick = {
+                        if (tracking.isLoggedIn) {
+                            showLogoutDialog = true
+                        } else {
+                            viewModel.clearLoginError()
+                            showLoginDialog = true
+                        }
+                    }
+                )
+
+                if (tracking.isLoggedIn) {
+                    AniListImportCard(
+                        isImporting = tracking.isSyncing,
+                        syncCurrent = tracking.syncCurrent,
+                        syncTotal = tracking.syncTotal,
+                        syncMessage = tracking.syncMessage,
+                        errorMessage = tracking.syncError,
+                        onImportNow = { viewModel.syncAniList() }
+                    )
+                }
+
+                InfoWidget(
+                    text = "Connect AniList to synchronize progress, status, and scores for supported titles. Your local library always remains the primary copy."
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                PreferenceGroupHeader(title = "Content & privacy")
+
+                SwitchPreferenceWidget(
+                    title = TrackingPreferenceKeys.BLUR_ADULT_COVERS,
+                    subtitle = "Obscure 18+ adult covers across library and details",
+                    checked = tracking.blurAdultCovers,
+                    onCheckedChange = { viewModel.setBlurAdultCovers(it) }
+                )
+
+                InfoWidget(
+                    text = "Safe list import pulls your AniList items without overwriting existing local data."
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
-
-            // Placeholder Trackers (Komikku list)
-            TrackingPreferenceWidget(
-                title = "MyAnimeList",
-                subtitle = "Coming soon",
-                checked = false,
-                enabled = false,
-                logoResId = R.drawable.brand_myanimelist
-            )
-
-            TrackingPreferenceWidget(
-                title = "Kitsu",
-                subtitle = "Coming soon",
-                checked = false,
-                enabled = false,
-                logoResId = R.drawable.brand_kitsu
-            )
-
-            TrackingPreferenceWidget(
-                title = "MangaUpdates",
-                subtitle = "Coming soon",
-                checked = false,
-                enabled = false,
-                logoResId = R.drawable.brand_mangaupdates
-            )
-
-            TrackingPreferenceWidget(
-                title = "Shikimori",
-                subtitle = "Coming soon",
-                checked = false,
-                enabled = false,
-                logoResId = R.drawable.brand_shikimori
-            )
-
-            TrackingPreferenceWidget(
-                title = "Bangumi",
-                subtitle = "Coming soon",
-                checked = false,
-                enabled = false,
-                logoResId = R.drawable.brand_bangumi
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            // ==================== 3. CONTENT & PRIVACY ====================
-            PreferenceGroupHeader(title = "CONTENT & PRIVACY")
-
-            SwitchPreferenceWidget(
-                title = "Blur 18+ Adult Covers",
-                subtitle = "Obscure 18+ adult covers across library and details",
-                checked = tracking.blurAdultCovers,
-                onCheckedChange = { viewModel.setBlurAdultCovers(it) }
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Track progress as you read or watch, and safe list import pulls your AniList items without overwriting existing local data.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-        }
         }
     }
 }
@@ -353,7 +359,6 @@ private fun AniListImportCard(
                 }
             }
 
-            // Live progress bar
             if (isImporting || syncTotal > 0) {
                 Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -413,7 +418,6 @@ private fun AniListImportCard(
                 }
             }
 
-            // Error banner with retry affordance
             if (!errorMessage.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -461,22 +465,37 @@ private fun AniListLoginDialog(
     onConfirmLogin: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var token by remember { mutableStateOf("") }
+    val clipboardManager = LocalClipboardManager.current
+    var token by rememberSaveable { mutableStateOf("") }
     var hideToken by remember { mutableStateOf(true) }
+    var browserError by remember { mutableStateOf<String?>(null) }
+
+    val submitLogin: () -> Unit = {
+        if (!isLoggingIn && token.isNotBlank()) {
+            onConfirmLogin(token)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            dismissOnBackPress = !isLoggingIn,
+            dismissOnClickOutside = !isLoggingIn,
+        ),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Log In with AniList",
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismissRequest) {
+                IconButton(
+                    onClick = onDismissRequest,
+                    enabled = !isLoggingIn
+                ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close"
@@ -493,9 +512,16 @@ private fun AniListLoginDialog(
                 )
 
                 OutlinedButton(
+                    enabled = !isLoggingIn,
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ANILIST_AUTH_URL))
-                        context.startActivity(intent)
+                        browserError = null
+                        openExternalUrl(
+                            context = context,
+                            url = ANILIST_AUTH_URL,
+                            onError = {
+                                browserError = "Unable to open browser."
+                            },
+                        )
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -508,9 +534,33 @@ private fun AniListLoginDialog(
                     Text(text = "Open AniList Login in Browser")
                 }
 
+                if (browserError != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = browserError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                val copied = copyToClipboardSafely(clipboardManager, ANILIST_AUTH_URL)
+                                browserError = if (copied) "Login URL copied." else "Could not copy URL."
+                            }
+                        ) {
+                            Text("Copy URL")
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
+                    enabled = !isLoggingIn,
                     label = { Text("AniList Access Token") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -519,8 +569,14 @@ private fun AniListLoginDialog(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done
                     ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { submitLogin() }
+                    ),
                     trailingIcon = {
-                        IconButton(onClick = { hideToken = !hideToken }) {
+                        IconButton(
+                            onClick = { hideToken = !hideToken },
+                            enabled = !isLoggingIn
+                        ) {
                             Icon(
                                 imageVector = if (hideToken) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                 contentDescription = if (hideToken) "Show token" else "Hide token"
@@ -541,7 +597,7 @@ private fun AniListLoginDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirmLogin(token) },
+                onClick = submitLogin,
                 enabled = !isLoggingIn && token.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -556,14 +612,6 @@ private fun AniListLoginDialog(
                 } else {
                     Text("Log In")
                 }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismissRequest,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Cancel")
             }
         }
     )
@@ -617,4 +665,3 @@ private fun AniListLogoutDialog(
         }
     )
 }
-
