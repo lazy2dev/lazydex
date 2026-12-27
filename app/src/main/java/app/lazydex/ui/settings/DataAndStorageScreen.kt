@@ -4,8 +4,13 @@ package app.lazydex.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import app.lazydex.backup.BackupManager
+import app.lazydex.ui.settings.components.ListPreferenceWidget
+import app.lazydex.util.formatRelativeTime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +58,57 @@ import app.lazydex.ui.settings.components.TextPreferenceWidget
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
+internal object DataAndStoragePreferenceKeys {
+    const val STORAGE_LOCATION = "Storage location"
+    const val AUTO_BACKUP_INTERVAL = "Automatic backup frequency"
+    const val STORAGE_USAGE_GROUP = "Storage usage"
+}
+
+private val SAF_VOLUME_ID_REGEX = Regex("""^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$""")
+
+internal fun formatTreeDocumentId(docId: String): String {
+    val colonIndex = docId.indexOf(':')
+    if (colonIndex <= 0) return docId
+    val prefix = docId.substring(0, colonIndex)
+    val rawRel = docId.substring(colonIndex + 1)
+    val rel = rawRel.trimStart('/')
+    return when {
+        prefix == "raw" && rawRel.startsWith('/') -> rawRel
+        prefix == "primary" -> if (rel.isEmpty()) "/storage/emulated/0" else "/storage/emulated/0/$rel"
+        prefix == "home" -> if (rel.isEmpty()) "/storage/emulated/0/Documents" else "/storage/emulated/0/Documents/$rel"
+        SAF_VOLUME_ID_REGEX.matches(prefix) -> if (rel.isEmpty()) "/storage/$prefix" else "/storage/$prefix/$rel"
+        else -> docId
+    }
+}
+
+private val AUTO_BACKUP_INTERVAL_ENTRIES: Map<Int, String> = linkedMapOf(
+    0 to "Off",
+    1 to "Every 1 hour",
+    3 to "Every 3 hours",
+    6 to "Every 6 hours",
+    12 to "Every 12 hours",
+    24 to "Daily",
+    48 to "Every 2 days",
+    168 to "Weekly",
+)
+
+internal fun formatBackupLocationSubtitle(uriString: String): String {
+    if (uriString.isBlank()) return "No location set"
+    val uri = Uri.parse(uriString)
+    return when (uri.scheme) {
+        "file" -> uri.path?.takeIf { it.isNotBlank() } ?: "No location set"
+        "content" -> runCatching {
+            formatTreeDocumentId(DocumentsContract.getTreeDocumentId(uri))
+        }.getOrElse { uri.lastPathSegment ?: uriString }
+        else -> uriString
+    }
+}
+
+internal fun formatAutoBackupInfoText(lastBackupTimestamp: Long): String {
+    val relative = formatRelativeTime(lastBackupTimestamp.takeIf { it > 0L }) ?: "Never"
+    return "You should keep copies of backups in other places as well. Backups may contain sensitive data; be careful if sharing.\n\nLast automatically backed up: $relative"
+}
+
 internal fun formatCacheSubtitle(
     stats: StorageStats,
     isLoading: Boolean,
@@ -91,10 +147,21 @@ fun DataAndStorageScreen(
     onNavigateToRestoreBackup: (Uri) -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val isBusy = state.isExporting || state.isImporting || state.isCleaningStorage
+
+    // Launcher for picking persistent auto-backup storage folder (SAF OpenDocumentTree)
+    val storageLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+        onResult = { uri ->
+            if (uri != null) {
+                viewModel.setAutoBackupDirUri(context, uri)
+            }
+        }
+    )
 
     // Launcher for importing database (SAF OpenDocument)
     val importLauncher = rememberLauncherForActivityResult(
@@ -160,6 +227,34 @@ fun DataAndStorageScreen(
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // ==================== STORAGE LOCATION (Komikku 1:1 order) ====================
+                TextPreferenceWidget(
+                    title = DataAndStoragePreferenceKeys.STORAGE_LOCATION,
+                    subtitle = formatBackupLocationSubtitle(state.autoBackup.dirUri),
+                    enabled = !isBusy,
+                    onClick = {
+                        launchBackupDocumentPicker(
+                            launch = { storageLocationLauncher.launch(null) },
+                            onPickerUnavailable = {
+                                val fallbackDir = BackupManager.defaultFallbackBaseDir(context)
+                                if (!fallbackDir.exists()) fallbackDir.mkdirs()
+                                val fallbackUri = Uri.fromFile(fallbackDir)
+                                viewModel.setAutoBackupDirUri(context, fallbackUri)
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Using default directory: ${fallbackDir.absolutePath}",
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                )
+
+                InfoWidget(
+                    text = "Used for automatic backups."
+                )
+
                 // ==================== BACKUP & RESTORE (Komikku 1:1 order) ====================
                 PreferenceGroupHeader(title = "Backup and restore")
 
@@ -219,14 +314,24 @@ fun DataAndStorageScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                ListPreferenceWidget(
+                    title = DataAndStoragePreferenceKeys.AUTO_BACKUP_INTERVAL,
+                    value = state.autoBackup.intervalHours,
+                    entries = AUTO_BACKUP_INTERVAL_ENTRIES,
+                    onValueChange = { hours ->
+                        viewModel.setAutoBackupInterval(context, hours)
+                    },
+                    enabled = !isBusy,
+                )
+
                 InfoWidget(
-                    text = "You should keep copies of backups in other places as well. Backups may contain sensitive data; be careful if sharing."
+                    text = formatAutoBackupInfoText(state.autoBackup.lastBackupTimestamp)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // ==================== STORAGE SECTION ====================
-                PreferenceGroupHeader(title = "Storage space")
+                PreferenceGroupHeader(title = DataAndStoragePreferenceKeys.STORAGE_USAGE_GROUP)
 
                 StorageInfo(
                     modifier = Modifier

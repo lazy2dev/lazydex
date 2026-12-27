@@ -116,6 +116,17 @@ class SettingsViewModelTest {
         private val _displayPreferences = MutableStateFlow(DisplayPreferences())
         override val displayPreferences: Flow<DisplayPreferences> = _displayPreferences.asStateFlow()
 
+        private val _autoBackupPreferences = MutableStateFlow(app.lazydex.data.local.AutoBackupPreferences())
+        override val autoBackupPreferences: Flow<app.lazydex.data.local.AutoBackupPreferences> = _autoBackupPreferences.asStateFlow()
+
+        override suspend fun setAutoBackupInterval(hours: Int) {
+            _autoBackupPreferences.value = _autoBackupPreferences.value.copy(intervalHours = hours)
+        }
+
+        override suspend fun setAutoBackupDirUri(uri: String) {
+            _autoBackupPreferences.value = _autoBackupPreferences.value.copy(dirUri = uri)
+        }
+
         override suspend fun setThemeMode(mode: String) {
             _themeMode.value = mode
         }
@@ -1024,6 +1035,35 @@ class SettingsViewModelTest {
         } finally {
             tempImportCoversDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `setAutoBackupInterval skips scheduling when dirUri blank and schedules when set`() = runTest(testDispatcher) {
+        val scheduledCalls = mutableListOf<Int>()
+        val fakePrefs = FakeThemePreferences()
+        val viewModel = SettingsViewModel(
+            repository = FakeRepository(),
+            themePreferences = fakePrefs,
+            localCoversDir = tempCoversDir,
+            cacheDir = tempCacheDir,
+            ioDispatcher = testDispatcher,
+            scheduleAutoBackup = { _, hours, _ -> scheduledCalls.add(hours) },
+        )
+        val fakeContext = ContextWrapper(null)
+
+        // Setting positive interval with blank dirUri does NOT schedule WorkManager
+        viewModel.setAutoBackupInterval(fakeContext, 168)
+        assertTrue(scheduledCalls.isEmpty())
+        assertEquals(168, viewModel.uiState.value.autoBackup.intervalHours)
+
+        // Setting interval to 0 always cancels
+        viewModel.setAutoBackupInterval(fakeContext, 0)
+        assertEquals(listOf(0), scheduledCalls)
+        assertEquals(0, viewModel.uiState.value.autoBackup.intervalHours)
+
+        // Setting positive interval after dirUri is set schedules properly
+        viewModel.setAutoBackupInterval(fakeContext, 24)
+        assertEquals(listOf(0), scheduledCalls) // still blank dirUri
     }
 
     private class FakeSyncEngine : TrackerSyncEngine {

@@ -75,4 +75,33 @@ class DataAndStorageHelpersTest {
         assertTrue(launched)
         assertFalse(unavailableCalled)
     }
+
+    @Test
+    fun `formatTreeDocumentId maps primary home volume and raw SAF document IDs`() {
+        assertEquals("/storage/emulated/0/LazyDex/Backups", formatTreeDocumentId("primary:LazyDex/Backups"))
+        assertEquals("/storage/emulated/0", formatTreeDocumentId("primary:"))
+        assertEquals("/storage/emulated/0/Backups", formatTreeDocumentId("primary:/Backups"))
+        assertEquals("/storage/emulated/0/Backups:2026", formatTreeDocumentId("primary:Backups:2026"))
+        assertEquals("/storage/emulated/0/Documents/LazyDex", formatTreeDocumentId("home:LazyDex"))
+        assertEquals("/storage/1234-5678/Backups", formatTreeDocumentId("1234-5678:Backups"))
+        assertEquals("/storage/emulated/0/Backups", formatTreeDocumentId("raw:/storage/emulated/0/Backups"))
+    }
+
+    @Test
+    fun `formatTreeDocumentId preserves unknown and non-volume prefixes`() {
+        assertEquals("msf:1000001234", formatTreeDocumentId("msf:1000001234"))
+        assertEquals("downloads:public_downloads", formatTreeDocumentId("downloads:public_downloads"))
+        assertEquals("custom-provider-id", formatTreeDocumentId("custom-provider-id"))
+    }
+
+    @Test
+    fun `formatBackupLocationSubtitle returns fallback when blank`() {
+        assertEquals("No location set", formatBackupLocationSubtitle(""))
+        assertEquals("No location set", formatBackupLocationSubtitle("   "))
+    }
+
+    @Test
+    fun `formatAutoBackupInfoText shows Never when timestamp is zero`() {
+        assertTrue(formatAutoBackupInfoText(0L).contains("Never"))
+    }
 }

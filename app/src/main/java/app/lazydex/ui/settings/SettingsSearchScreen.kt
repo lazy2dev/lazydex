@@ -161,14 +161,28 @@ internal val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         destination = SettingsDestination.DATA_AND_STORAGE,
         screenTitle = "Data and storage",
-        groupTitle = "Storage space",
+        groupTitle = null,
+        title = DataAndStoragePreferenceKeys.STORAGE_LOCATION,
+        subtitle = "Folder for automatic backups"
+    ),
+    SettingsSearchEntry(
+        destination = SettingsDestination.DATA_AND_STORAGE,
+        screenTitle = "Data and storage",
+        groupTitle = "Backup and restore",
+        title = DataAndStoragePreferenceKeys.AUTO_BACKUP_INTERVAL,
+        subtitle = "Off, hourly, daily, or weekly"
+    ),
+    SettingsSearchEntry(
+        destination = SettingsDestination.DATA_AND_STORAGE,
+        screenTitle = "Data and storage",
+        groupTitle = DataAndStoragePreferenceKeys.STORAGE_USAGE_GROUP,
         title = "Clear temporary cache",
         subtitle = "Free space from transient image & network cache"
     ),
     SettingsSearchEntry(
         destination = SettingsDestination.DATA_AND_STORAGE,
         screenTitle = "Data and storage",
-        groupTitle = "Storage space",
+        groupTitle = DataAndStoragePreferenceKeys.STORAGE_USAGE_GROUP,
         title = "Clean orphaned covers",
         subtitle = "Delete cached covers no longer linked to any library item"
     ),

@@ -82,9 +82,20 @@ class SettingsSearchTest {
 
     @Test
     fun `retains active data and storage search entries`() {
+        val location = filterSettingsSearch(DataAndStoragePreferenceKeys.STORAGE_LOCATION)
+        assertEquals(1, location.size)
+        assertEquals(SettingsDestination.DATA_AND_STORAGE, location.first().destination)
+        assertEquals(DataAndStoragePreferenceKeys.STORAGE_LOCATION, location.first().highlightKey)
+
+        val interval = filterSettingsSearch(DataAndStoragePreferenceKeys.AUTO_BACKUP_INTERVAL)
+        assertEquals(1, interval.size)
+        assertEquals(SettingsDestination.DATA_AND_STORAGE, interval.first().destination)
+        assertEquals(DataAndStoragePreferenceKeys.AUTO_BACKUP_INTERVAL, interval.first().highlightKey)
+
         val cache = filterSettingsSearch("Clear temporary cache")
         assertEquals(1, cache.size)
         assertEquals(SettingsDestination.DATA_AND_STORAGE, cache.first().destination)
+        assertEquals("Data and storage > Storage usage", cache.first().breadcrumbs)
 
         val orphans = filterSettingsSearch("Clean orphaned covers")
         assertEquals(1, orphans.size)

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.lazydex.domain.model.SortDirection
@@ -124,6 +125,12 @@ data class StatsChartPreferences(
             tagsStyle == "HORIZONTAL_BAR"
 }
 
+data class AutoBackupPreferences(
+    val intervalHours: Int = 12,
+    val lastBackupTimestamp: Long = 0L,
+    val dirUri: String = "",
+)
+
 open class ThemePreferences(
     private val context: Context? = null,
     private val customDataStore: DataStore<Preferences>? = null
@@ -154,6 +161,9 @@ open class ThemePreferences(
         val STATS_STATUS_CHART_STYLE_KEY = stringPreferencesKey("stats_status_chart_style")
         val STATS_GENRES_CHART_STYLE_KEY = stringPreferencesKey("stats_genres_chart_style")
         val STATS_TAGS_CHART_STYLE_KEY = stringPreferencesKey("stats_tags_chart_style")
+        val AUTO_BACKUP_INTERVAL_KEY = intPreferencesKey("auto_backup_interval")
+        val LAST_AUTO_BACKUP_TIMESTAMP_KEY = longPreferencesKey("last_auto_backup_timestamp")
+        val AUTO_BACKUP_DIR_URI_KEY = stringPreferencesKey("auto_backup_dir_uri")
     }
 
     private val dataStore: DataStore<Preferences>
@@ -394,6 +404,41 @@ open class ThemePreferences(
             preferences.remove(STATS_STATUS_CHART_STYLE_KEY)
             preferences.remove(STATS_GENRES_CHART_STYLE_KEY)
             preferences.remove(STATS_TAGS_CHART_STYLE_KEY)
+        }
+    }
+
+    open val autoBackupPreferences: Flow<AutoBackupPreferences> by lazy {
+        if (context == null && customDataStore == null) {
+            flowOf(AutoBackupPreferences())
+        } else {
+            dataStore.data.map { preferences ->
+                AutoBackupPreferences(
+                    intervalHours = preferences[AUTO_BACKUP_INTERVAL_KEY] ?: 12,
+                    lastBackupTimestamp = preferences[LAST_AUTO_BACKUP_TIMESTAMP_KEY] ?: 0L,
+                    dirUri = preferences[AUTO_BACKUP_DIR_URI_KEY] ?: "",
+                )
+            }
+        }
+    }
+
+    open suspend fun setAutoBackupInterval(hours: Int) {
+        if (context == null && customDataStore == null) return
+        dataStore.edit { preferences ->
+            preferences[AUTO_BACKUP_INTERVAL_KEY] = hours
+        }
+    }
+
+    open suspend fun setLastAutoBackupTimestamp(timestamp: Long) {
+        if (context == null && customDataStore == null) return
+        dataStore.edit { preferences ->
+            preferences[LAST_AUTO_BACKUP_TIMESTAMP_KEY] = timestamp
+        }
+    }
+
+    open suspend fun setAutoBackupDirUri(uri: String) {
+        if (context == null && customDataStore == null) return
+        dataStore.edit { preferences ->
+            preferences[AUTO_BACKUP_DIR_URI_KEY] = uri
         }
     }
 }

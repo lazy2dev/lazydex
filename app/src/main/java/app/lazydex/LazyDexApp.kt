@@ -17,7 +17,10 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import org.koin.android.ext.android.get
@@ -47,6 +50,19 @@ class LazyDexApp : Application(), SingletonImageLoader.Factory {
         }
         if (tokenStore.isLoggedIn) {
             app.lazydex.data.tracker.service.MediaMetadataSyncWorker.setupTask(this)
+        }
+
+        val themePreferences = koinApp.koin.get<app.lazydex.data.local.ThemePreferences>()
+        val appScope = koinApp.koin.get<CoroutineScope>(org.koin.core.qualifier.named("appSyncScope"))
+        appScope.launch {
+            val autoBackup = themePreferences.autoBackupPreferences.first()
+            if (autoBackup.intervalHours > 0 && autoBackup.dirUri.isNotBlank()) {
+                app.lazydex.backup.AutoBackupWorker.setupTask(
+                    this@LazyDexApp,
+                    autoBackup.intervalHours,
+                    androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                )
+            }
         }
     }
 

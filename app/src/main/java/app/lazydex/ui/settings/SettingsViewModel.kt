@@ -1,15 +1,21 @@
 package app.lazydex.ui.settings
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingPeriodicWorkPolicy
+import app.lazydex.backup.AutoBackupWorker
+import app.lazydex.backup.BackupCoordinator
 import app.lazydex.backup.BackupManager
 import app.lazydex.backup.BackupProcessor
 import app.lazydex.backup.ImportedBackup
 import app.lazydex.data.cache.CoverCache
+import app.lazydex.data.local.AutoBackupPreferences
 import app.lazydex.data.local.ThemePreferences
+import kotlinx.coroutines.sync.withLock
 import app.lazydex.data.local.ThemePreset
 import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
@@ -74,7 +80,8 @@ data class SettingsUiState(
     val isImporting: Boolean = false,
     val errorMsg: String? = null,
     val successMsg: String? = null,
-    val tracking: TrackingSettingsUiState = TrackingSettingsUiState()
+    val tracking: TrackingSettingsUiState = TrackingSettingsUiState(),
+    val autoBackup: AutoBackupPreferences = AutoBackupPreferences(),
 )
 
 fun formatBytes(bytes: Long): String {
@@ -96,6 +103,7 @@ class SettingsViewModel(
     private val syncEngine: TrackerSyncEngine? = null,
     private val client: AnilistApi? = null,
     private val coverCache: CoverCache? = null,
+    private val scheduleAutoBackup: (Context, Int, ExistingPeriodicWorkPolicy) -> Unit = AutoBackupWorker::setupTask,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -133,6 +141,13 @@ class SettingsViewModel(
                     current.copy(
                         tracking = current.tracking.copy(blurAdultCovers = blur)
                     )
+                }
+            }
+        }
+        viewModelScope.launch {
+            themePreferences.autoBackupPreferences.collect { prefs ->
+                _uiState.update { current ->
+                    current.copy(autoBackup = prefs)
                 }
             }
         }
@@ -251,10 +266,12 @@ class SettingsViewModel(
         _uiState.update { it.copy(isCleaningStorage = true) }
         viewModelScope.launch {
             try {
-                withContext(ioDispatcher) {
-                    if (cacheDir.exists()) {
-                        cacheDir.listFiles()?.forEach { file ->
-                            file.deleteRecursively()
+                BackupCoordinator.mutex.withLock {
+                    withContext(ioDispatcher) {
+                        if (cacheDir.exists()) {
+                            cacheDir.listFiles()?.forEach { file ->
+                                file.deleteRecursively()
+                            }
                         }
                     }
                 }
@@ -276,49 +293,51 @@ class SettingsViewModel(
         _uiState.update { it.copy(isCleaningStorage = true) }
         viewModelScope.launch {
             try {
-                val (deletedCount, freedBytes) = withContext(ioDispatcher) {
-                    val items = repository.getAll()
-                    val activeIds = items.map { it.id }.toSet()
-                    val activeCoverFileNames = items.mapNotNull { item ->
-                        item.coverImagePath.takeIf { it.isNotBlank() }?.let { File(it).name }
-                    }.toSet()
-                    val activePaths = buildSet {
-                        items.forEach { item ->
-                            item.coverImagePath.takeIf { it.isNotBlank() }?.let { add(it) }
-                            coverCache?.getCustomCoverFile(item.id)?.absolutePath?.let { add(it) }
-                            coverCache?.getCoverFile(item.coverImageUrl)?.absolutePath?.let { add(it) }
+                val (deletedCount, freedBytes) = BackupCoordinator.mutex.withLock {
+                    withContext(ioDispatcher) {
+                        val items = repository.getAll()
+                        val activeIds = items.map { it.id }.toSet()
+                        val activeCoverFileNames = items.mapNotNull { item ->
+                            item.coverImagePath.takeIf { it.isNotBlank() }?.let { File(it).name }
+                        }.toSet()
+                        val activePaths = buildSet {
+                            items.forEach { item ->
+                                item.coverImagePath.takeIf { it.isNotBlank() }?.let { add(it) }
+                                coverCache?.getCustomCoverFile(item.id)?.absolutePath?.let { add(it) }
+                                coverCache?.getCoverFile(item.coverImageUrl)?.absolutePath?.let { add(it) }
+                            }
                         }
-                    }
-                    val activeCanonicalPaths = activePaths.mapNotNull { path ->
-                        runCatching { File(path).canonicalPath }.getOrNull()
-                    }.toSet()
+                        val activeCanonicalPaths = activePaths.mapNotNull { path ->
+                            runCatching { File(path).canonicalPath }.getOrNull()
+                        }.toSet()
 
-                    var count = 0
-                    var freed = 0L
+                        var count = 0
+                        var freed = 0L
 
-                    for (dir in coverDirectories()) {
-                        if (dir.exists() && dir.isDirectory) {
-                            val files = dir.listFiles() ?: emptyArray()
-                            for (file in files) {
-                                if (file.isFile) {
-                                    val canonical = runCatching { file.canonicalPath }.getOrNull()
-                                    val isReferenced = activeIds.contains(file.name) ||
-                                            activeIds.contains(file.nameWithoutExtension) ||
-                                            activeCoverFileNames.contains(file.name) ||
-                                            activePaths.contains(file.absolutePath) ||
-                                            (canonical != null && activeCanonicalPaths.contains(canonical))
-                                    if (!isReferenced) {
-                                        val size = file.length()
-                                        if (file.delete()) {
-                                            count++
-                                            freed += size
+                        for (dir in coverDirectories()) {
+                            if (dir.exists() && dir.isDirectory) {
+                                val files = dir.listFiles() ?: emptyArray()
+                                for (file in files) {
+                                    if (file.isFile) {
+                                        val canonical = runCatching { file.canonicalPath }.getOrNull()
+                                        val isReferenced = activeIds.contains(file.name) ||
+                                                activeIds.contains(file.nameWithoutExtension) ||
+                                                activeCoverFileNames.contains(file.name) ||
+                                                activePaths.contains(file.absolutePath) ||
+                                                (canonical != null && activeCanonicalPaths.contains(canonical))
+                                        if (!isReferenced) {
+                                            val size = file.length()
+                                            if (file.delete()) {
+                                                count++
+                                                freed += size
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        count to freed
                     }
-                    count to freed
                 }
                 refreshStorageMetrics()
                 if (deletedCount > 0) {
@@ -338,6 +357,48 @@ class SettingsViewModel(
 
     // ==================== BACKUP & RESTORE ====================
 
+    fun setAutoBackupInterval(context: Context, hours: Int) {
+        _uiState.update { it.copy(autoBackup = it.autoBackup.copy(intervalHours = hours)) }
+        viewModelScope.launch {
+            themePreferences.setAutoBackupInterval(hours)
+            val dirUri = _uiState.value.autoBackup.dirUri
+            if (hours <= 0) {
+                scheduleAutoBackup(context, 0, ExistingPeriodicWorkPolicy.UPDATE)
+            } else if (dirUri.isNotBlank()) {
+                scheduleAutoBackup(context, hours, ExistingPeriodicWorkPolicy.UPDATE)
+            }
+        }
+    }
+
+    fun setAutoBackupDirUri(context: Context, uri: Uri) {
+        val oldUriString = _uiState.value.autoBackup.dirUri
+        val newUriString = uri.toString()
+
+        if (uri.scheme == "content") {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            if (oldUriString.isNotBlank() && oldUriString != newUriString) {
+                val oldUri = Uri.parse(oldUriString)
+                if (oldUri.scheme == "content") {
+                    runCatching {
+                        context.contentResolver.releasePersistableUriPermission(oldUri, flags)
+                    }
+                }
+            }
+        }
+
+        _uiState.update { it.copy(autoBackup = it.autoBackup.copy(dirUri = newUriString)) }
+        viewModelScope.launch {
+            themePreferences.setAutoBackupDirUri(newUriString)
+            val interval = _uiState.value.autoBackup.intervalHours
+            if (interval > 0 && newUriString.isNotBlank()) {
+                scheduleAutoBackup(context, interval, ExistingPeriodicWorkPolicy.UPDATE)
+            }
+        }
+    }
+
     fun clearMessages() {
         _uiState.update { it.copy(errorMsg = null, successMsg = null) }
     }
@@ -352,27 +413,30 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             try {
-                var items = repository.getAll()
-                if (options.selectedTypes.isNotEmpty()) {
-                    items = items.filter {
-                        it.type.uppercase() in options.selectedTypes || it.format.uppercase() in options.selectedTypes
+                val exportedCount = BackupCoordinator.mutex.withLock {
+                    var items = repository.getAll()
+                    if (options.selectedTypes.isNotEmpty()) {
+                        items = items.filter {
+                            it.type.uppercase() in options.selectedTypes || it.format.uppercase() in options.selectedTypes
+                        }
                     }
-                }
-                if (options.excludeAniList) {
-                    val linkedIds = repository.getLinkedMediaIds("anilist")
-                    items = items.filter { item ->
-                        !linkedIds.contains(item.id) &&
-                        item.anilistId == null &&
-                        item.sourceUrl?.contains("anilist.co", ignoreCase = true) != true &&
-                        item.coverImageUrl?.contains("anilist.co", ignoreCase = true) != true
+                    if (options.excludeAniList) {
+                        val linkedIds = repository.getLinkedMediaIds("anilist")
+                        items = items.filter { item ->
+                            !linkedIds.contains(item.id) &&
+                            item.anilistId == null &&
+                            item.sourceUrl?.contains("anilist.co", ignoreCase = true) != true &&
+                            item.coverImageUrl?.contains("anilist.co", ignoreCase = true) != true
+                        }
                     }
+                    BackupManager.export(context, uri, items, options.includeCovers, localCoversDir, coverCache)
+                    items.size
                 }
-                BackupManager.export(context, uri, items, options.includeCovers, localCoversDir, coverCache)
                 refreshStorageMetrics()
                 _uiState.update {
                     it.copy(
                         isExporting = false,
-                        successMsg = "Backup exported successfully (${items.size} items)"
+                        successMsg = "Backup exported successfully ($exportedCount items)"
                     )
                 }
             } catch (e: Exception) {
@@ -441,34 +505,36 @@ class SettingsViewModel(
         _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
             try {
-                withContext(ioDispatcher) {
-                    val local = repository.getAll()
-                    val mergeResult = BackupProcessor.merge(local, imported.items, imported.schemaVersion)
+                BackupCoordinator.mutex.withLock {
+                    withContext(ioDispatcher) {
+                        val local = repository.getAll()
+                        val mergeResult = BackupProcessor.merge(local, imported.items, imported.schemaVersion)
 
-                    if (restoreCovers && !localCoversDir.exists()) localCoversDir.mkdirs()
+                        if (restoreCovers && !localCoversDir.exists()) localCoversDir.mkdirs()
 
-                    val finalItems = mergeResult.mergedItems.map { mergedItem ->
-                        val matchedImported = imported.items.firstOrNull {
-                            it.id == mergedItem.id ||
-                            (it.sourceUrl != null && it.sourceUrl == mergedItem.sourceUrl) ||
-                            (it.title.trim().equals(mergedItem.title.trim(), ignoreCase = true) && it.type.equals(mergedItem.type, ignoreCase = true))
-                        }
-                        if (restoreCovers && matchedImported != null && mergeResult.coverIdsToRestore.contains(matchedImported.id)) {
-                            val srcFile = File(imported.tempCoversDir, matchedImported.id)
-                            if (srcFile.exists()) {
-                                val destFile = File(localCoversDir, mergedItem.id)
-                                srcFile.copyTo(destFile, overwrite = true)
-                                return@map mergedItem.copy(coverImagePath = destFile.absolutePath)
+                        val finalItems = mergeResult.mergedItems.map { mergedItem ->
+                            val matchedImported = imported.items.firstOrNull {
+                                it.id == mergedItem.id ||
+                                (it.sourceUrl != null && it.sourceUrl == mergedItem.sourceUrl) ||
+                                (it.title.trim().equals(mergedItem.title.trim(), ignoreCase = true) && it.type.equals(mergedItem.type, ignoreCase = true))
+                            }
+                            if (restoreCovers && matchedImported != null && mergeResult.coverIdsToRestore.contains(matchedImported.id)) {
+                                val srcFile = File(imported.tempCoversDir, matchedImported.id)
+                                if (srcFile.exists()) {
+                                    val destFile = File(localCoversDir, mergedItem.id)
+                                    srcFile.copyTo(destFile, overwrite = true)
+                                    return@map mergedItem.copy(coverImagePath = destFile.absolutePath)
+                                }
+                            }
+                            if (mergedItem.coverImagePath.isNotBlank() && !File(mergedItem.coverImagePath).exists()) {
+                                mergedItem.copy(coverImagePath = "")
+                            } else {
+                                mergedItem
                             }
                         }
-                        if (mergedItem.coverImagePath.isNotBlank() && !File(mergedItem.coverImagePath).exists()) {
-                            mergedItem.copy(coverImagePath = "")
-                        } else {
-                            mergedItem
-                        }
-                    }
 
-                    repository.upsertAll(finalItems)
+                        repository.upsertAll(finalItems)
+                    }
                 }
                 refreshStorageMetrics()
 
@@ -502,28 +568,30 @@ class SettingsViewModel(
         _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
             try {
-                withContext(ioDispatcher) {
-                    coverDirectories().forEach { dir ->
-                        if (dir.exists()) {
-                            dir.deleteRecursively()
+                BackupCoordinator.mutex.withLock {
+                    withContext(ioDispatcher) {
+                        coverDirectories().forEach { dir ->
+                            if (dir.exists()) {
+                                dir.deleteRecursively()
+                            }
                         }
-                    }
-                    if (restoreCovers) {
-                        localCoversDir.mkdirs()
-                    }
-
-                    val finalItems = imported.items.map { item ->
-                        val srcFile = File(imported.tempCoversDir, item.id)
-                        if (restoreCovers && srcFile.exists()) {
-                            val destFile = File(localCoversDir, item.id)
-                            srcFile.copyTo(destFile, overwrite = true)
-                            item.copy(coverImagePath = destFile.absolutePath)
-                        } else {
-                            item.copy(coverImagePath = if (File(item.coverImagePath).exists()) item.coverImagePath else "")
+                        if (restoreCovers) {
+                            localCoversDir.mkdirs()
                         }
-                    }
 
-                    repository.replaceAll(finalItems)
+                        val finalItems = imported.items.map { item ->
+                            val srcFile = File(imported.tempCoversDir, item.id)
+                            if (restoreCovers && srcFile.exists()) {
+                                val destFile = File(localCoversDir, item.id)
+                                srcFile.copyTo(destFile, overwrite = true)
+                                item.copy(coverImagePath = destFile.absolutePath)
+                            } else {
+                                item.copy(coverImagePath = if (File(item.coverImagePath).exists()) item.coverImagePath else "")
+                            }
+                        }
+
+                        repository.replaceAll(finalItems)
+                    }
                 }
                 refreshStorageMetrics()
 
