@@ -814,6 +814,62 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun `refreshStorageMetrics clears isLoadingStorageStats and clearMessages resets flags`() = runTest(testDispatcher) {
+        val viewModel = SettingsViewModel(
+            repository = FakeRepository(),
+            themePreferences = FakeThemePreferences(),
+            localCoversDir = tempCoversDir,
+            cacheDir = tempCacheDir,
+            ioDispatcher = testDispatcher,
+        )
+
+        assertFalse(viewModel.uiState.value.isLoadingStorageStats)
+        assertFalse(viewModel.uiState.value.isCleaningStorage)
+
+        viewModel.clearTemporaryCache()
+        assertFalse(viewModel.uiState.value.isCleaningStorage)
+        assertNotNull(viewModel.uiState.value.successMsg)
+
+        viewModel.clearMessages()
+        assertNull(viewModel.uiState.value.successMsg)
+        assertNull(viewModel.uiState.value.errorMsg)
+    }
+
+    @Test
+    fun `clearTemporaryCache and cleanOrphanCovers guard against active importedBackup`() = runTest(testDispatcher) {
+        val dummyCache = File(tempCacheDir, "active_backup.tmp").apply { writeText("keep me") }
+        val tempImportCoversDir = Files.createTempDirectory("lazydex_guard_import").toFile()
+        try {
+            val viewModel = SettingsViewModel(
+                repository = FakeRepository(),
+                themePreferences = FakeThemePreferences(),
+                localCoversDir = tempCoversDir,
+                cacheDir = tempCacheDir,
+                ioDispatcher = testDispatcher,
+            )
+            viewModel.setImportedBackupForTest(
+                ImportedBackup(
+                    schemaVersion = 3,
+                    items = emptyList(),
+                    tempCoversDir = tempImportCoversDir,
+                )
+            )
+
+            viewModel.clearTemporaryCache()
+            assertTrue("cacheDir must not be wiped during active import", dummyCache.exists())
+            assertNotNull(viewModel.uiState.value.errorMsg)
+            assertFalse(viewModel.uiState.value.isCleaningStorage)
+
+            viewModel.clearMessages()
+            viewModel.cleanOrphanCovers()
+            assertNotNull(viewModel.uiState.value.errorMsg)
+            assertFalse(viewModel.uiState.value.isCleaningStorage)
+        } finally {
+            tempImportCoversDir.deleteRecursively()
+        }
+    }
+
     private class FakeSyncEngine : TrackerSyncEngine {
         val progressFlow = MutableStateFlow(SyncProgress())
         var launchSyncCalled = false

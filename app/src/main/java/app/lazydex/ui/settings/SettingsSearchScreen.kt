@@ -34,7 +34,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -172,13 +171,6 @@ internal val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
         groupTitle = "Storage space",
         title = "Clean orphaned covers",
         subtitle = "Delete cached covers no longer linked to any library item"
-    ),
-    SettingsSearchEntry(
-        destination = SettingsDestination.DATA_AND_STORAGE,
-        screenTitle = "Data and storage",
-        groupTitle = "Backup and restore",
-        title = "Show restoring progress banner",
-        subtitle = "Display notification banner while restoring database"
     ),
 
     // About
@@ -366,13 +358,12 @@ private fun SettingsSearchResults(
     }
 
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val results by produceState<List<SettingsSearchResult>?>(initialValue = null, searchQuery, isLtr) {
-        value = filterSettingsSearch(query = searchQuery, isLtr = isLtr)
+    val results = remember(searchQuery, isLtr) {
+        filterSettingsSearch(query = searchQuery, isLtr = isLtr)
     }
 
     Crossfade(targetState = results, label = "settings_search_results") { currentResults ->
         when {
-            currentResults == null -> Unit
             currentResults.isEmpty() -> {
                 EmptyScreen(
                     message = "No results found",

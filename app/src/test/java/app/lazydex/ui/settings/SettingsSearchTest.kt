@@ -56,4 +56,20 @@ class SettingsSearchTest {
         val results = filterSettingsSearch("MyAnimeList")
         assertTrue(results.isEmpty())
     }
+
+    @Test
+    fun `excludes removed restoring progress banner toggle`() {
+        assertTrue(filterSettingsSearch("restoring progress banner").isEmpty())
+    }
+
+    @Test
+    fun `retains active data and storage search entries`() {
+        val cache = filterSettingsSearch("Clear temporary cache")
+        assertEquals(1, cache.size)
+        assertEquals(SettingsDestination.DATA_AND_STORAGE, cache.first().destination)
+
+        val orphans = filterSettingsSearch("Clean orphaned covers")
+        assertEquals(1, orphans.size)
+        assertEquals(SettingsDestination.DATA_AND_STORAGE, orphans.first().destination)
+    }
 }

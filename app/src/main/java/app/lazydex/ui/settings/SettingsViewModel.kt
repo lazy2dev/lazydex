@@ -64,6 +64,8 @@ data class SettingsUiState(
     val coverTheming: Boolean = true,
     val bottomBarLabels: Boolean = true,
     val storageStats: StorageStats = StorageStats(),
+    val isLoadingStorageStats: Boolean = true,
+    val isCleaningStorage: Boolean = false,
     val importedBackup: ImportedBackup? = null,
     val importError: String? = null,
     val isExporting: Boolean = false,
@@ -199,38 +201,52 @@ class SettingsViewModel(
 
     fun refreshStorageMetrics() {
         viewModelScope.launch {
-            val stats = withContext(ioDispatcher) {
-                val (total, available) = try {
-                    val statFs = StatFs(cacheDir.absolutePath)
-                    statFs.totalBytes to statFs.availableBytes
-                } catch (_: Throwable) {
-                    cacheDir.totalSpace to cacheDir.usableSpace
-                }
+            try {
+                val stats = withContext(ioDispatcher) {
+                    val (total, available) = try {
+                        val statFs = StatFs(cacheDir.absolutePath)
+                        statFs.totalBytes to statFs.availableBytes
+                    } catch (_: Throwable) {
+                        cacheDir.totalSpace to cacheDir.usableSpace
+                    }
 
-                val cacheSize = calculateDirectorySize(cacheDir)
-                val distinctTopLevelDirs = coverDirectories().let { dirs ->
-                    val canonicals = dirs.map { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
-                    dirs.filterIndexed { index, _ ->
-                        val path = canonicals[index]
-                        canonicals.none { other ->
-                            other != path && path.startsWith(other.trimEnd(File.separatorChar) + File.separatorChar)
+                    val cacheSize = calculateDirectorySize(cacheDir)
+                    val distinctTopLevelDirs = coverDirectories().let { dirs ->
+                        val canonicals = dirs.map { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+                        dirs.filterIndexed { index, _ ->
+                            val path = canonicals[index]
+                            canonicals.none { other ->
+                                other != path && path.startsWith(other.trimEnd(File.separatorChar) + File.separatorChar)
+                            }
                         }
                     }
-                }
-                val coversSize = distinctTopLevelDirs.sumOf { calculateDirectorySize(it) }
+                    val coversSize = distinctTopLevelDirs.sumOf { calculateDirectorySize(it) }
 
-                StorageStats(
-                    totalBytes = total,
-                    availableBytes = available,
-                    cacheBytes = cacheSize,
-                    coversBytes = coversSize
-                )
+                    StorageStats(
+                        totalBytes = total,
+                        availableBytes = available,
+                        cacheBytes = cacheSize,
+                        coversBytes = coversSize
+                    )
+                }
+                _uiState.update { it.copy(storageStats = stats) }
+            } finally {
+                _uiState.update { it.copy(isLoadingStorageStats = false) }
             }
-            _uiState.value = _uiState.value.copy(storageStats = stats)
         }
     }
 
+    private fun isBackupOrStorageBusy(): Boolean {
+        val current = _uiState.value
+        return current.isExporting || current.isImporting || current.isCleaningStorage || current.importedBackup != null
+    }
+
     fun clearTemporaryCache() {
+        if (isBackupOrStorageBusy()) {
+            _uiState.update { it.copy(errorMsg = "Wait for the current backup or storage task to finish") }
+            return
+        }
+        _uiState.update { it.copy(isCleaningStorage = true) }
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
@@ -241,14 +257,21 @@ class SettingsViewModel(
                     }
                 }
                 refreshStorageMetrics()
-                _uiState.value = _uiState.value.copy(successMsg = "Temporary cache cleared")
+                _uiState.update { it.copy(successMsg = "Temporary cache cleared") }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(errorMsg = "Failed to clear cache: ${e.message}")
+                _uiState.update { it.copy(errorMsg = "Failed to clear cache: ${e.message}") }
+            } finally {
+                _uiState.update { it.copy(isCleaningStorage = false) }
             }
         }
     }
 
     fun cleanOrphanCovers() {
+        if (isBackupOrStorageBusy()) {
+            _uiState.update { it.copy(errorMsg = "Wait for the current backup or storage task to finish") }
+            return
+        }
+        _uiState.update { it.copy(isCleaningStorage = true) }
         viewModelScope.launch {
             try {
                 val (deletedCount, freedBytes) = withContext(ioDispatcher) {
@@ -297,16 +320,16 @@ class SettingsViewModel(
                 }
                 refreshStorageMetrics()
                 if (deletedCount > 0) {
-                    _uiState.value = _uiState.value.copy(
-                        successMsg = "Cleaned $deletedCount orphaned covers (${formatBytes(freedBytes)} freed)"
-                    )
+                    _uiState.update {
+                        it.copy(successMsg = "Cleaned $deletedCount orphaned covers (${formatBytes(freedBytes)} freed)")
+                    }
                 } else {
-                    _uiState.value = _uiState.value.copy(
-                        successMsg = "No orphaned covers found"
-                    )
+                    _uiState.update { it.copy(successMsg = "No orphaned covers found") }
                 }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(errorMsg = "Failed to clean orphan covers: ${e.message}")
+                _uiState.update { it.copy(errorMsg = "Failed to clean orphan covers: ${e.message}") }
+            } finally {
+                _uiState.update { it.copy(isCleaningStorage = false) }
             }
         }
     }
@@ -314,15 +337,17 @@ class SettingsViewModel(
     // ==================== BACKUP & RESTORE ====================
 
     fun clearMessages() {
-        _uiState.value = _uiState.value.copy(errorMsg = null, successMsg = null)
+        _uiState.update { it.copy(errorMsg = null, successMsg = null) }
     }
 
     fun exportBackup(context: Context, uri: Uri, options: BackupExportOptions = BackupExportOptions()) {
-        _uiState.value = _uiState.value.copy(
-            isExporting = true,
-            errorMsg = null,
-            successMsg = null
-        )
+        _uiState.update {
+            it.copy(
+                isExporting = true,
+                errorMsg = null,
+                successMsg = null
+            )
+        }
         viewModelScope.launch {
             try {
                 var items = repository.getAll()
@@ -342,15 +367,19 @@ class SettingsViewModel(
                 }
                 BackupManager.export(context, uri, items, options.includeCovers, localCoversDir, coverCache)
                 refreshStorageMetrics()
-                _uiState.value = _uiState.value.copy(
-                    isExporting = false,
-                    successMsg = "Backup exported successfully (${items.size} items)"
-                )
+                _uiState.update {
+                    it.copy(
+                        isExporting = false,
+                        successMsg = "Backup exported successfully (${items.size} items)"
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isExporting = false,
-                    errorMsg = "Export failed: ${e.message}"
-                )
+                _uiState.update {
+                    it.copy(
+                        isExporting = false,
+                        errorMsg = "Export failed: ${e.message}"
+                    )
+                }
             }
         }
     }
@@ -360,28 +389,34 @@ class SettingsViewModel(
     }
 
     fun importBackup(context: Context, uri: Uri) {
-        _uiState.value = _uiState.value.copy(
-            isImporting = true,
-            importedBackup = null,
-            importError = null,
-            errorMsg = null,
-            successMsg = null,
-        )
+        _uiState.update {
+            it.copy(
+                isImporting = true,
+                importedBackup = null,
+                importError = null,
+                errorMsg = null,
+                successMsg = null,
+            )
+        }
         viewModelScope.launch {
             try {
                 val imported = BackupManager.readZipContent(context, uri)
 
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = imported,
-                    importError = null,
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = imported,
+                        importError = null,
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = null,
-                    importError = e.message ?: "Failed to read backup file",
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = null,
+                        importError = e.message ?: "Failed to read backup file",
+                    )
+                }
             }
         }
     }
@@ -391,17 +426,17 @@ class SettingsViewModel(
         if (imported != null) {
             BackupManager.cleanTempDir(imported.tempCoversDir)
         }
-        _uiState.value = _uiState.value.copy(importedBackup = null, importError = null)
+        _uiState.update { it.copy(importedBackup = null, importError = null) }
     }
 
     @androidx.annotation.VisibleForTesting
     internal fun setImportedBackupForTest(imported: ImportedBackup?) {
-        _uiState.value = _uiState.value.copy(importedBackup = imported)
+        _uiState.update { it.copy(importedBackup = imported) }
     }
 
     fun restoreBackup(restoreCovers: Boolean = true) {
         val imported = _uiState.value.importedBackup ?: return
-        _uiState.value = _uiState.value.copy(isImporting = true)
+        _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
@@ -435,17 +470,21 @@ class SettingsViewModel(
                 }
                 refreshStorageMetrics()
 
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = null,
-                    successMsg = "Backup restored successfully"
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = null,
+                        successMsg = "Backup restored successfully"
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = null,
-                    errorMsg = "Restore failed: ${e.message}"
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = null,
+                        errorMsg = "Restore failed: ${e.message}"
+                    )
+                }
             } finally {
                 withContext(ioDispatcher) {
                     BackupManager.cleanTempDir(imported.tempCoversDir)
@@ -458,7 +497,7 @@ class SettingsViewModel(
 
     fun executeOverwrite(restoreCovers: Boolean = true) {
         val imported = _uiState.value.importedBackup ?: return
-        _uiState.value = _uiState.value.copy(isImporting = true)
+        _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
@@ -486,17 +525,21 @@ class SettingsViewModel(
                 }
                 refreshStorageMetrics()
 
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = null,
-                    successMsg = "Backup restored successfully (database overwritten)"
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = null,
+                        successMsg = "Backup restored successfully (database overwritten)"
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isImporting = false,
-                    importedBackup = null,
-                    errorMsg = "Overwrite failed: ${e.message}"
-                )
+                _uiState.update {
+                    it.copy(
+                        isImporting = false,
+                        importedBackup = null,
+                        errorMsg = "Overwrite failed: ${e.message}"
+                    )
+                }
             } finally {
                 withContext(ioDispatcher) {
                     BackupManager.cleanTempDir(imported.tempCoversDir)
