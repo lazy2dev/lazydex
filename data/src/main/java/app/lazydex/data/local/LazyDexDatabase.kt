@@ -78,7 +78,7 @@ fun SupportSQLiteDatabase.setupInitialTriggersAndSeeds() {
     views = [
         ActiveMediaItemView::class
     ],
-    version = 2,
+    version = LazyDexDatabase.SCHEMA_VERSION,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -90,6 +90,8 @@ abstract class LazyDexDatabase : RoomDatabase() {
     abstract fun typeConfigDao(): TypeConfigDao
 
     companion object {
+        const val SCHEMA_VERSION = 2
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.seedBuiltInTypeConfigs()
