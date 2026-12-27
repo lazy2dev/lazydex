@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -42,7 +43,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +72,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +84,7 @@ import androidx.compose.ui.zIndex
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.validateTypeName
 import app.lazydex.ui.components.EmptyScreen
+import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.ui.components.typeColorForKey
@@ -102,6 +104,55 @@ private val TYPE_ICON_OPTIONS = listOf(
     "bookmark" to "Bookmark",
     "folder" to "Folder",
 )
+
+internal fun formatTypeSubtitle(
+    unitName: String?,
+    itemCount: Int,
+    isBuiltIn: Boolean,
+): String {
+    val unitLabel = unitName?.trim()?.takeIf { it.isNotEmpty() } ?: "Item"
+    val countLabel = if (itemCount == 1) "1 item" else "$itemCount items"
+    val builtInTag = if (isBuiltIn) " • Built-in" else ""
+    return "$unitLabel • $countLabel$builtInTag"
+}
+
+internal fun hasTypeEditChanged(
+    editingType: TypeConfig?,
+    name: String,
+    unitName: String,
+    actionVerb: String,
+    icon: String,
+): Boolean {
+    if (editingType == null) return true
+    val normalizedName = name.trim()
+    val normalizedUnit = unitName.trim().ifEmpty { "Item" }
+    val normalizedVerb = actionVerb.trim().ifEmpty { "Track" }
+    val normalizedIcon = icon.trim()
+
+    val originalName = editingType.name.trim()
+    val originalUnit = editingType.unitName.orEmpty().trim().ifEmpty { "Item" }
+    val originalVerb = editingType.actionVerb.orEmpty().trim().ifEmpty { "Track" }
+    val originalIcon = editingType.icon.orEmpty().trim()
+
+    return normalizedName != originalName ||
+        normalizedUnit != originalUnit ||
+        normalizedVerb != originalVerb ||
+        !normalizedIcon.equals(originalIcon, ignoreCase = true)
+}
+
+internal fun computeReorderedIds(
+    current: List<TypeConfig>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<String>? {
+    if (fromIndex == toIndex) return null
+    if (fromIndex !in current.indices || toIndex !in current.indices) return null
+    val mutable = current.toMutableList()
+    val moved = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, moved)
+    val newIds = mutable.map { it.id }
+    return newIds.takeIf { it != current.map { type -> type.id } }
+}
 
 @Composable
 fun ManageTypesScreen(
@@ -130,6 +181,8 @@ fun ManageTypesScreen(
         }
     }
 
+    val showFab = !state.isLoading && state.errorMessage == null && state.types.isNotEmpty()
+
     KomikkuScaffold(
         topBar = { scrollBehavior ->
             TopAppBar(
@@ -153,16 +206,19 @@ fun ManageTypesScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                text = { Text(text = "Add") },
-                icon = { Icon(imageVector = Icons.Outlined.Add, contentDescription = null) },
-                onClick = { showCreateDialog = true },
-                expanded = isFabExpanded,
-            )
+            if (showFab) {
+                ExtendedFloatingActionButton(
+                    text = { Text(text = "Add") },
+                    icon = { Icon(imageVector = Icons.Outlined.Add, contentDescription = null) },
+                    onClick = { showCreateDialog = true },
+                    expanded = isFabExpanded,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
     ) { paddingValues ->
+        val errorMessage = state.errorMessage
         when {
             state.isLoading -> {
                 Box(
@@ -171,12 +227,34 @@ fun ManageTypesScreen(
                         .padding(paddingValues),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(
+                        modifier = Modifier.semantics { contentDescription = "Loading types" },
+                    )
                 }
+            }
+            errorMessage != null -> {
+                EmptyScreen(
+                    message = errorMessage,
+                    actions = listOf(
+                        EmptyScreenAction(
+                            label = "Retry",
+                            icon = Icons.Outlined.Refresh,
+                            onClick = { viewModel.retry() },
+                        ),
+                    ),
+                    modifier = Modifier.padding(paddingValues),
+                )
             }
             state.types.isEmpty() -> {
                 EmptyScreen(
                     message = "No types configured yet.",
+                    actions = listOf(
+                        EmptyScreenAction(
+                            label = "Add type",
+                            icon = Icons.Outlined.Add,
+                            onClick = { showCreateDialog = true },
+                        ),
+                    ),
                     modifier = Modifier.padding(paddingValues),
                 )
             }
@@ -184,6 +262,7 @@ fun ManageTypesScreen(
                 ManageTypesContent(
                     types = state.types,
                     itemCounts = state.itemCounts,
+                    reorderRevision = state.reorderRevision,
                     lazyListState = lazyListState,
                     paddingValues = paddingValues,
                     onEdit = { editingType = it },
@@ -263,6 +342,7 @@ fun ManageTypesScreen(
 private fun ManageTypesContent(
     types: List<TypeConfig>,
     itemCounts: Map<String, Int>,
+    reorderRevision: Int,
     lazyListState: LazyListState,
     paddingValues: PaddingValues,
     onEdit: (TypeConfig) -> Unit,
@@ -274,12 +354,30 @@ private fun ManageTypesContent(
     val typesState = remember { mutableStateListOf<TypeConfig>() }
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var pendingOrderedIds by remember { mutableStateOf<List<String>?>(null) }
+    val canReorder = types.size > 1
 
-    LaunchedEffect(types, draggedId) {
-        if (draggedId == null) {
-            typesState.clear()
-            typesState.addAll(types)
+    // Clear optimistic pending order if a reorder request failed in the ViewModel
+    LaunchedEffect(reorderRevision) {
+        if (pendingOrderedIds != null) {
+            pendingOrderedIds = null
+            if (draggedId == null) {
+                typesState.clear()
+                typesState.addAll(types)
+            }
         }
+    }
+
+    LaunchedEffect(types, draggedId, pendingOrderedIds) {
+        if (draggedId != null) return@LaunchedEffect
+        val incomingIds = types.map { it.id }
+        val pending = pendingOrderedIds
+        if (pending != null && incomingIds != pending) {
+            return@LaunchedEffect
+        }
+        pendingOrderedIds = null
+        typesState.clear()
+        typesState.addAll(types)
     }
 
     LazyColumn(
@@ -293,28 +391,30 @@ private fun ManageTypesContent(
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(
+        itemsIndexed(
             items = typesState,
-            key = { it.id },
-        ) { type ->
+            key = { _, item -> item.id },
+        ) { index, type ->
             val isDragging = draggedId == type.id
             val elevation by animateDpAsState(if (isDragging) 8.dp else 1.dp, label = "dragElevation")
-            val index = typesState.indexOfFirst { it.id == type.id }
 
             TypeListItem(
                 type = type,
                 itemCount = itemCounts[type.id.uppercase()] ?: 0,
+                canReorder = canReorder,
                 isDragging = isDragging,
                 elevation = elevation,
                 onEdit = { onEdit(type) },
                 onToggleHide = { onToggleHide(type) },
                 onDelete = { onDelete(type) },
                 onDragStart = {
+                    if (!canReorder) return@TypeListItem
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     draggedId = type.id
                     dragOffsetY = 0f
                 },
                 onDragDelta = { deltaY ->
+                    if (!canReorder) return@TypeListItem
                     dragOffsetY += deltaY
                     val currentIdx = typesState.indexOfFirst { it.id == type.id }
                     if (currentIdx == -1) return@TypeListItem
@@ -343,22 +443,40 @@ private fun ManageTypesContent(
                     }
                 },
                 onDragEnd = {
+                    val newIds = typesState.map { it.id }
+                    val originalIds = types.map { it.id }
                     draggedId = null
                     dragOffsetY = 0f
-                    onReorder(typesState.map { it.id })
+                    if (newIds != originalIds) {
+                        pendingOrderedIds = newIds
+                        onReorder(newIds)
+                    }
                 },
-                onMoveUp = if (index > 0) {
+                onDragCancel = {
+                    draggedId = null
+                    dragOffsetY = 0f
+                    pendingOrderedIds = null
+                    typesState.clear()
+                    typesState.addAll(types)
+                },
+                onMoveUp = if (canReorder && index > 0) {
                     {
-                        val moved = typesState.removeAt(index)
-                        typesState.add(index - 1, moved)
-                        onReorder(typesState.map { it.id })
+                        computeReorderedIds(typesState, index, index - 1)?.let { newIds ->
+                            val moved = typesState.removeAt(index)
+                            typesState.add(index - 1, moved)
+                            pendingOrderedIds = newIds
+                            onReorder(newIds)
+                        }
                     }
                 } else null,
-                onMoveDown = if (index in 0 until typesState.lastIndex) {
+                onMoveDown = if (canReorder && index in 0 until typesState.lastIndex) {
                     {
-                        val moved = typesState.removeAt(index)
-                        typesState.add(index + 1, moved)
-                        onReorder(typesState.map { it.id })
+                        computeReorderedIds(typesState, index, index + 1)?.let { newIds ->
+                            val moved = typesState.removeAt(index)
+                            typesState.add(index + 1, moved)
+                            pendingOrderedIds = newIds
+                            onReorder(newIds)
+                        }
                     }
                 } else null,
                 modifier = Modifier
@@ -380,6 +498,7 @@ private fun ManageTypesContent(
 private fun TypeListItem(
     type: TypeConfig,
     itemCount: Int,
+    canReorder: Boolean,
     isDragging: Boolean,
     elevation: androidx.compose.ui.unit.Dp,
     onEdit: () -> Unit,
@@ -388,20 +507,29 @@ private fun TypeListItem(
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val accentColor = typeColorForKey(type.id, type.icon)
-    val a11yActions = buildList {
-        onMoveUp?.let { add(CustomAccessibilityAction("Move up") { it(); true }) }
-        onMoveDown?.let { add(CustomAccessibilityAction("Move down") { it(); true }) }
+    val a11yActions = if (canReorder) {
+        buildList {
+            onMoveUp?.let { add(CustomAccessibilityAction("Move up") { it(); true }) }
+            onMoveDown?.let { add(CustomAccessibilityAction("Move down") { it(); true }) }
+        }
+    } else {
+        emptyList()
     }
 
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .semantics { customActions = a11yActions },
+            .semantics {
+                if (a11yActions.isNotEmpty()) {
+                    customActions = a11yActions
+                }
+            },
         elevation = androidx.compose.material3.CardDefaults.elevatedCardElevation(defaultElevation = elevation),
     ) {
         Row(
@@ -415,23 +543,33 @@ private fun TypeListItem(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .pointerInput(type.id) {
-                        detectDragGestures(
-                            onDragStart = { onDragStart() },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                onDragDelta(dragAmount.y)
-                            },
-                            onDragEnd = { onDragEnd() },
-                            onDragCancel = { onDragEnd() },
-                        )
-                    },
+                    .then(
+                        if (canReorder) {
+                            Modifier.pointerInput(type.id, canReorder) {
+                                detectDragGestures(
+                                    onDragStart = { onDragStart() },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        onDragDelta(dragAmount.y)
+                                    },
+                                    onDragEnd = { onDragEnd() },
+                                    onDragCancel = { onDragCancel() },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.DragHandle,
-                    contentDescription = "Reorder ${type.name}",
-                    tint = if (isDragging) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.7f),
+                    contentDescription = if (canReorder) "Reorder ${type.name}" else null,
+                    tint = when {
+                        !canReorder -> LocalContentColor.current.copy(alpha = 0.25f)
+                        isDragging -> MaterialTheme.colorScheme.primary
+                        else -> LocalContentColor.current.copy(alpha = 0.7f)
+                    },
                 )
             }
 
@@ -454,10 +592,12 @@ private fun TypeListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val unitLabel = type.unitName?.takeIf { it.isNotBlank() } ?: "Item"
-                val builtInTag = if (type.isBuiltIn) " • Built-in" else ""
                 Text(
-                    text = "$unitLabel • $itemCount items$builtInTag",
+                    text = formatTypeSubtitle(
+                        unitName = type.unitName,
+                        itemCount = itemCount,
+                        isBuiltIn = type.isBuiltIn,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.let {
                         if (type.isHidden) it.copy(alpha = 0.6f) else it
@@ -525,6 +665,16 @@ private fun TypeEditDialog(
 
     val reservedError = remember(trimmed, existingTypes, editingType) {
         if (trimmed.isEmpty()) null else validateTypeName(trimmed, existingTypes, editingType?.id)
+    }
+
+    val hasChanged = remember(editingType, name, unitName, actionVerb, selectedIcon) {
+        hasTypeEditChanged(
+            editingType = editingType,
+            name = name,
+            unitName = unitName,
+            actionVerb = actionVerb,
+            icon = selectedIcon,
+        )
     }
 
     AlertDialog(
@@ -620,7 +770,7 @@ private fun TypeEditDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = trimmed.isNotEmpty() && reservedError == null,
+                enabled = trimmed.isNotEmpty() && reservedError == null && hasChanged,
                 onClick = {
                     onConfirm(
                         trimmed,
