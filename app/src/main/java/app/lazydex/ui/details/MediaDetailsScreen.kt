@@ -837,7 +837,6 @@ fun MediaDetailsScreen(
             ActiveDialog.Status -> {
                 TrackStatusSelector(
                     currentStatus = state.userStatus,
-                    mediaType = state.mediaType,
                     onStatusSelected = { status ->
                         if (status != state.userStatus) {
                             viewModel.updateUserStatus(status)

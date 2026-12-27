@@ -23,6 +23,7 @@ import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.domain.model.toTopLevelId
 import app.lazydex.domain.repository.MediaRepository
 import app.lazydex.util.combine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,7 +81,16 @@ data class DexUiState(
     val statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
     val selectedIds: Set<String> = emptySet(),
     val isSelectionMode: Boolean = selectedIds.isNotEmpty(),
+    val initialBatchStatus: UserStatus? = null,
+    val isMixedBatchSelection: Boolean = false,
+    val statusMessage: String? = null,
     val isLoading: Boolean = true
+)
+
+private data class BatchSelectionSummary(
+    val selectedIds: Set<String> = emptySet(),
+    val initialStatus: UserStatus? = null,
+    val isMixed: Boolean = false,
 )
 
 private data class MutableFilterState(
@@ -142,6 +152,7 @@ class DexViewModel(
     private val mutableFilterState = MutableStateFlow(MutableFilterState())
     val searchQuery = MutableStateFlow<String?>(null)
     val selectedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _statusMessage = MutableStateFlow<String?>(null)
     private var lastSelectedId: String? = null
 
     fun setSearchQuery(query: String?) {
@@ -238,6 +249,28 @@ class DexViewModel(
     private val dbFiltered = repository.observeFilteredByTypeId(null, StatusFilter.ALL)
         .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val batchSelectionSummary: Flow<BatchSelectionSummary> = combine(
+        dbFiltered,
+        selectedIds,
+    ) { allItems, ids ->
+        if (ids.isEmpty()) {
+            BatchSelectionSummary()
+        } else {
+            val seen = mutableSetOf<UserStatus>()
+            for (item in allItems) {
+                if (item.id in ids) {
+                    seen.add(item.userStatus)
+                    if (seen.size > 1) break
+                }
+            }
+            BatchSelectionSummary(
+                selectedIds = ids,
+                initialStatus = seen.singleOrNull(),
+                isMixed = seen.size > 1,
+            )
+        }
+    }.flowOn(defaultDispatcher).distinctUntilChanged()
 
     private val perStatusCounts: Flow<Map<StatusFilter, Int>> = combine(
         dbFiltered,
@@ -383,11 +416,16 @@ class DexViewModel(
             statusShortcutMode = dp.statusShortcutMode
         )
     }
-    .combine(selectedIds) { state, ids ->
+    .combine(batchSelectionSummary) { state, summary ->
         state.copy(
-            selectedIds = ids,
-            isSelectionMode = ids.isNotEmpty()
+            selectedIds = summary.selectedIds,
+            isSelectionMode = summary.selectedIds.isNotEmpty(),
+            initialBatchStatus = summary.initialStatus,
+            isMixedBatchSelection = summary.isMixed,
         )
+    }
+    .combine(_statusMessage) { state, message ->
+        state.copy(statusMessage = message)
     }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DexUiState())
 
@@ -640,12 +678,23 @@ class DexViewModel(
         lastSelectedId = null
     }
 
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
     fun updateStatusForSelected(status: UserStatus) {
         val idsToUpdate = selectedIds.value
         if (idsToUpdate.isEmpty()) return
-        clearSelection()
         viewModelScope.launch {
-            repository.updateStatus(idsToUpdate, status)
+            try {
+                repository.updateStatus(idsToUpdate, status)
+                selectedIds.update { it - idsToUpdate }
+                lastSelectedId = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _statusMessage.value = "Couldn't update status. Please try again."
+            }
         }
     }
 

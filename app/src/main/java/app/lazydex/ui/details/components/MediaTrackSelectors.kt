@@ -44,6 +44,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import app.lazydex.ui.components.StatusSelectorList
 import app.lazydex.ui.components.WheelNumberPicker
 import app.lazydex.ui.components.WheelTextPicker
 import androidx.compose.material3.Switch
@@ -298,48 +299,24 @@ fun TrackClassificationSelector(
 @Composable
 fun TrackStatusSelector(
     currentStatus: UserStatus,
-    mediaType: MediaType = MediaType.NOVEL,
     onStatusSelected: (UserStatus) -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf(currentStatus) }
-    val availableStatuses = remember { UserStatus.entries }
+    var selected by remember(currentStatus) { mutableStateOf(currentStatus) }
 
     BaseSelector(
         title = "Status",
         content = {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                items(availableStatuses) { status ->
-                    val isSelected = status == selected
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { selected = status }
-                            .padding(vertical = 12.dp, horizontal = 8.dp)
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { selected = status }
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = status.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
+            StatusSelectorList(
+                selectedStatus = selected,
+                onSelect = { selected = it },
+            )
         },
         onConfirm = {
             onStatusSelected(selected)
             onDismissRequest()
         },
-        onDismissRequest = onDismissRequest
+        onDismissRequest = onDismissRequest,
     )
 }
 
