@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
@@ -61,10 +64,12 @@ import app.lazydex.domain.model.resolveMediaType
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import app.lazydex.ui.components.AdaptiveSheet
+import app.lazydex.ui.components.DexTabs
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.Pill
 import app.lazydex.ui.components.SectionCard
 import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
@@ -107,7 +112,7 @@ fun StatisticsScreen(
         StatsChartStyle.fromNameOrDefault(chartPrefs.tagsStyle, StatsChartStyle.HORIZONTAL_BAR)
     }
 
-    val tabs = remember(uiState.topLevelTypes, uiState.typeCounts) {
+    val tabs = remember(uiState.topLevelTypes, uiState.libraryTypeCounts) {
         val baseTypes = if (uiState.topLevelTypes.isNotEmpty()) {
             uiState.topLevelTypes
         } else {
@@ -122,9 +127,10 @@ fun StatisticsScreen(
         }
         baseTypes.filter { tab ->
             val mediaType = MediaType.fromString(tab.id)
-            !tab.isHidden && mediaType != null && (uiState.typeCounts[mediaType] ?: 0) > 0
+            !tab.isHidden && mediaType != null && (uiState.libraryTypeCounts[mediaType] ?: 0) > 0
         }
     }
+    val showTabsStrip = uiState.showTypeTabs && tabs.size > 1
 
     val initialTabIndex = remember(tabs, uiState.selectedType) {
         if (uiState.selectedType != null) {
@@ -182,32 +188,63 @@ fun StatisticsScreen(
                     val activeTab = tabs.getOrNull(activeIndex)
                     KomikkuBadgeTitle(
                         title = "Statistics",
-                        badge = if (tabs.size > 1) activeTab?.name else null,
-                    )
+                        badge = if (!showTabsStrip && tabs.size > 1) activeTab?.name else null,
+                    ) {
+                        if (uiState.showItemCount && tabs.isNotEmpty() && !showTabsStrip) {
+                            val activeMediaType = activeTab?.let { MediaType.fromString(it.id) }
+                            val activeCount = activeMediaType?.let { uiState.typeCounts[it] } ?: 0
+                            Pill(
+                                text = "$activeCount",
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
                 },
                 actions = {
                     val isDateFiltered = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
                     IconButton(onClick = { showDateSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.DateRange,
-                            contentDescription = "Date range: ${uiState.dateRange.displayLabel}",
-                            tint = if (isDateFiltered) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
+                        BadgedBox(
+                            badge = {
+                                if (isDateFiltered) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(7.dp)
+                                    )
+                                }
                             }
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DateRange,
+                                contentDescription = "Date range: ${uiState.dateRange.displayLabel}",
+                                tint = if (isDateFiltered) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
                     }
                     IconButton(onClick = { showChartSettingsSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = "Chart settings",
-                            tint = if (!chartPrefs.isDefault) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
+                        BadgedBox(
+                            badge = {
+                                if (!chartPrefs.isDefault) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(7.dp)
+                                    )
+                                }
                             }
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = "Chart settings",
+                                tint = if (!chartPrefs.isDefault) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
                     }
                 },
                 colors = komikkuTopAppBarColors(),
@@ -216,15 +253,37 @@ fun StatisticsScreen(
         },
         modifier = modifier
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            val overview = uiState.overview
-            val hasBoundedFilter = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
+            if (showTabsStrip) {
+                DexTabs(
+                    tabs = tabs,
+                    pagerState = pagerState,
+                    getItemCountForTab = { tab ->
+                        if (uiState.showItemCount) {
+                            val mediaType = MediaType.fromString(tab.id)
+                            mediaType?.let { uiState.typeCounts[it] } ?: 0
+                        } else {
+                            null
+                        }
+                    },
+                    onTabItemClick = { index ->
+                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val overview = uiState.overview
+                val hasBoundedFilter = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
 
-            if (tabs.isEmpty() || (overview.totalCount == 0 && !uiState.isLoading)) {
+                if (!uiState.isLoading && (tabs.isEmpty() || overview.totalCount == 0)) {
                 EmptyScreen(
                     message = when {
                         hasBoundedFilter && uiState.selectedType != null ->
@@ -368,6 +427,7 @@ fun StatisticsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

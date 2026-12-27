@@ -60,6 +60,12 @@ class StatisticsViewModel(
         themePreferences?.displayPreferences?.map { it.blurAdultCovers }?.distinctUntilChanged()
             ?: flowOf(false)
 
+    private val headerDisplayPrefsFlow: Flow<Pair<Boolean, Boolean>> =
+        themePreferences?.displayPreferences
+            ?.map { it.showTypeTabs to it.showItemCount }
+            ?.distinctUntilChanged()
+            ?: flowOf(true to false)
+
     val chartPreferences: StateFlow<StatsChartPreferences> =
         (themePreferences?.statsChartPreferences ?: flowOf(StatsChartPreferences()))
             .stateIn(
@@ -94,6 +100,11 @@ class StatisticsViewModel(
                 topLevelTypes = topLevelTypes
             )
         }.flowOn(computeDispatcher)
+    }.combine(headerDisplayPrefsFlow) { state, (showTypeTabs, showItemCount) ->
+        state.copy(
+            showTypeTabs = showTypeTabs,
+            showItemCount = showItemCount
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -234,6 +245,7 @@ class StatisticsViewModel(
             topLevelTypes = topLevelTypes,
             selectedType = selectedType,
             typeCounts = tabCounts,
+            libraryTypeCounts = typeCountsMap,
             dateRange = resolvedRange.toUiState(),
             overview = overview,
             consumptionStats = consumptionStats,

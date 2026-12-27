@@ -12,6 +12,7 @@ import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -364,6 +365,43 @@ class StatisticsViewModelTest {
         assertEquals(1, weekState.overview.totalCount)
         assertEquals(1, weekState.typeCounts[MediaType.NOVEL])
         assertEquals(0, weekState.typeCounts[MediaType.MANGA])
+        // All-time library counts remain intact for stable tab visibility
+        assertEquals(1, weekState.libraryTypeCounts[MediaType.NOVEL])
+        assertEquals(1, weekState.libraryTypeCounts[MediaType.MANGA])
+        assertEquals(1, weekState.libraryTypeCounts[MediaType.GAME])
+
+        job.cancel()
+    }
+
+    @Test
+    fun testHeaderDisplayPreferencesDefaultsAndPropagation() = runTest {
+        val items = listOf(
+            MediaItem(id = "1", mediaType = MediaType.MANGA, title = "A", userStatus = UserStatus.CURRENT)
+        )
+        // Null themePreferences defaults match DisplayPreferences (showTypeTabs=true, showItemCount=false)
+        val defaultVm = StatisticsViewModel(FakeRepository(items), computeDispatcher = testDispatcher)
+        val defaultJob = launch(UnconfinedTestDispatcher(testScheduler)) { defaultVm.uiState.collect {} }
+        assertTrue(defaultVm.uiState.value.showTypeTabs)
+        assertFalse(defaultVm.uiState.value.showItemCount)
+        defaultJob.cancel()
+
+        // Explicit DisplayPreferences propagate cleanly
+        val prefsFlow = MutableStateFlow(DisplayPreferences(showTypeTabs = false, showItemCount = true))
+        val fakeThemePrefs = object : ThemePreferences(null) {
+            override val displayPreferences: Flow<DisplayPreferences> = prefsFlow
+        }
+        val vm = StatisticsViewModel(
+            repository = FakeRepository(items),
+            themePreferences = fakeThemePrefs,
+            computeDispatcher = testDispatcher
+        )
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        assertFalse(vm.uiState.value.showTypeTabs)
+        assertTrue(vm.uiState.value.showItemCount)
+
+        prefsFlow.value = DisplayPreferences(showTypeTabs = true, showItemCount = false)
+        assertTrue(vm.uiState.value.showTypeTabs)
+        assertFalse(vm.uiState.value.showItemCount)
 
         job.cancel()
     }

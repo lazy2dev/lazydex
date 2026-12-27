@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.BuildConfig
@@ -48,10 +49,9 @@ fun SettingsMainScreen(
         topBar = { scrollBehavior ->
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Settings",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                    KomikkuBadgeTitle(
+                        title = "Settings",
+                        badge = null,
                     )
                 },
                 actions = {
