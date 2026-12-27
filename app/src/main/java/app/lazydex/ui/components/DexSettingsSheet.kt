@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lazydex.data.local.LibraryDisplayMode
+import app.lazydex.data.local.LibraryGroupMode
 import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
@@ -51,6 +54,7 @@ import app.lazydex.domain.model.SortDirection
 import app.lazydex.domain.model.SortField
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
+import java.util.Calendar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -96,8 +100,18 @@ fun DexSettingsSheet(
     statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
     onSelectStatusShortcutMode: (StatusShortcutMode) -> Unit = {},
     onNavigateToManageTypes: (() -> Unit)? = null,
+    minRating: Double? = null,
+    onSelectMinRating: (Double?) -> Unit = {},
+    dateRangeStart: Long? = null,
+    onSelectDateRangeStart: (Long?) -> Unit = {},
+    groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT,
+    onSelectGroupMode: (LibraryGroupMode) -> Unit = {},
+    availableTypes: List<TypeConfig> = emptyList(),
+    selectedTypeId: String? = null,
+    onSelectTypeId: (String) -> Unit = {},
+    showTypeSwitcher: Boolean = false,
 ) {
-    val tabs = remember { listOf("Filter", "Sort", "Display") }
+    val tabs = remember { listOf("Filter", "Sort", "Display", "Group") }
     val pagerState = rememberPagerState { tabs.size }
     val coroutineScope = rememberCoroutineScope()
 
@@ -142,12 +156,14 @@ fun DexSettingsSheet(
                 state = pagerState,
                 userScrollEnabled = false,
                 verticalAlignment = Alignment.Top,
+                modifier = Modifier.animateContentSize(),
             ) { page ->
                 when (page) {
                     0 -> FilterPage(
                         selectedStatus = selectedStatus,
                         perStatusCounts = perStatusCounts,
                         onSelectStatus = onSelectStatus,
+                        showStatusFilter = groupMode != LibraryGroupMode.BY_STATUS,
                         selectedFormatId = selectedFormatId,
                         availableFormats = availableFormats,
                         onSelectFormatId = onSelectFormatId,
@@ -159,6 +175,14 @@ fun DexSettingsSheet(
                         availableTags = availableTags,
                         onSetGenreFilters = onSetGenreFilters,
                         onSetTagFilters = onSetTagFilters,
+                        minRating = minRating,
+                        onSelectMinRating = onSelectMinRating,
+                        dateRangeStart = dateRangeStart,
+                        onSelectDateRangeStart = onSelectDateRangeStart,
+                        availableTypes = availableTypes,
+                        selectedTypeId = selectedTypeId,
+                        onSelectTypeId = onSelectTypeId,
+                        showTypeSwitcher = showTypeSwitcher && groupMode == LibraryGroupMode.BY_DEFAULT,
                         onClearAll = onClearAll,
                     )
                     1 -> SortPage(
@@ -193,6 +217,10 @@ fun DexSettingsSheet(
                             }
                         },
                     )
+                    3 -> GroupPage(
+                        groupMode = groupMode,
+                        onSelectGroupMode = onSelectGroupMode,
+                    )
                 }
             }
         }
@@ -212,6 +240,7 @@ private fun FilterPage(
     selectedStatus: StatusFilter,
     perStatusCounts: Map<StatusFilter, Int>,
     onSelectStatus: (StatusFilter) -> Unit,
+    showStatusFilter: Boolean,
     selectedFormatId: String?,
     availableFormats: List<TypeConfig>,
     onSelectFormatId: (String?) -> Unit,
@@ -223,9 +252,59 @@ private fun FilterPage(
     availableTags: List<String>,
     onSetGenreFilters: (Set<String>, Set<String>) -> Unit,
     onSetTagFilters: (Set<String>, Set<String>) -> Unit,
+    minRating: Double?,
+    onSelectMinRating: (Double?) -> Unit,
+    dateRangeStart: Long?,
+    onSelectDateRangeStart: (Long?) -> Unit,
+    availableTypes: List<TypeConfig>,
+    selectedTypeId: String?,
+    onSelectTypeId: (String) -> Unit,
+    showTypeSwitcher: Boolean,
     onClearAll: () -> Unit,
 ) {
     var activeTriStateDialog by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val ratingOptions = remember {
+        listOf(
+            null to "Any",
+            2.0 to "2+★",
+            3.0 to "3+★",
+            4.0 to "4+★",
+            4.5 to "4.5+★",
+        )
+    }
+
+    val dateOptions = remember {
+        val now = Calendar.getInstance()
+        val startOf7Days = (now.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -7)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val startOf30Days = (now.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -30)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val startOfYear = (now.clone() as Calendar).apply {
+            set(Calendar.MONTH, Calendar.JANUARY)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        listOf(
+            null to "Any",
+            startOf7Days to "Last 7d",
+            startOf30Days to "Last 30d",
+            startOfYear to "This year",
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -233,23 +312,38 @@ private fun FilterPage(
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp)
     ) {
-        SettingsChipRow(title = "Status") {
-            StatusFilter.entries.forEach { status ->
-                val count = perStatusCounts[status] ?: 0
-                val isSelected = selectedStatus == status
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectStatus(status) },
-                    label = {
-                        Text(
-                            if (count > 0 || status == StatusFilter.ALL) {
-                                "${status.displayName} ($count)"
-                            } else {
-                                status.displayName
-                            }
-                        )
-                    }
-                )
+        if (showTypeSwitcher && availableTypes.size > 1) {
+            SettingsChipRow(title = "Type") {
+                availableTypes.forEach { type ->
+                    val isSelected = type.id == selectedTypeId
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectTypeId(type.id) },
+                        label = { Text(type.name) },
+                    )
+                }
+            }
+        }
+
+        if (showStatusFilter) {
+            SettingsChipRow(title = "Status") {
+                StatusFilter.entries.forEach { status ->
+                    val count = perStatusCounts[status] ?: 0
+                    val isSelected = selectedStatus == status
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectStatus(status) },
+                        label = {
+                            Text(
+                                if (count > 0 || status == StatusFilter.ALL) {
+                                    "${status.displayName} ($count)"
+                                } else {
+                                    status.displayName
+                                }
+                            )
+                        }
+                    )
+                }
             }
         }
 
@@ -271,6 +365,32 @@ private fun FilterPage(
                         label = { Text(format.name) }
                     )
                 }
+            }
+        }
+
+        SettingsChipRow(title = "Rating") {
+            ratingOptions.forEach { (value, label) ->
+                val isSelected = minRating == value
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        onSelectMinRating(if (isSelected && value != null) null else value)
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        SettingsChipRow(title = "Started") {
+            dateOptions.forEach { (value, label) ->
+                val isSelected = dateRangeStart == value
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        onSelectDateRangeStart(if (isSelected && value != null) null else value)
+                    },
+                    label = { Text(label) },
+                )
             }
         }
 
@@ -528,6 +648,36 @@ private fun DisplayPage(
                     )
                 },
                 onClick = onNavigateToManageTypes,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupPage(
+    groupMode: LibraryGroupMode,
+    onSelectGroupMode: (LibraryGroupMode) -> Unit,
+) {
+    val options = remember {
+        listOf(
+            Triple(LibraryGroupMode.BY_DEFAULT, "By type", Icons.AutoMirrored.Outlined.Label),
+            Triple(LibraryGroupMode.BY_STATUS, "By status", Icons.Outlined.Schedule),
+            Triple(LibraryGroupMode.UNGROUPED, "Ungrouped", Icons.Outlined.Dashboard),
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp)
+    ) {
+        options.forEach { (mode, label, icon) ->
+            IconItem(
+                label = label,
+                icon = icon,
+                selected = groupMode == mode,
+                onClick = { onSelectGroupMode(mode) },
             )
         }
     }

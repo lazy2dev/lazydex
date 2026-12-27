@@ -77,7 +77,7 @@ data class DexUiState(
     val showScoreBadge: Boolean = true,
     val showItemCount: Boolean = false,
     val blurAdultCovers: Boolean = false,
-    val groupMode: LibraryGroupMode = LibraryGroupMode.BY_STATUS,
+    val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT,
     val statusShortcutMode: StatusShortcutMode = StatusShortcutMode.SHEET_ONLY,
     val selectedIds: Set<String> = emptySet(),
     val isSelectionMode: Boolean = selectedIds.isNotEmpty(),
@@ -315,6 +315,10 @@ class DexViewModel(
         val excludedTags: Set<String>,
     )
 
+    private val currentGroupMode: Flow<LibraryGroupMode> = themePreferences.displayPreferences
+        .map { it.groupMode }
+        .distinctUntilChanged()
+
     private val sortedItems: Flow<List<MediaItem>> = combine(
         dbFiltered,
         tabStatusFilters,
@@ -324,8 +328,21 @@ class DexViewModel(
         }.distinctUntilChanged(),
         advancedFilterState,
         debouncedSearchQuery,
-        combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) }
-    ) { items, statusFilters, formatFilters, gtFilters, afs, search, ss ->
+        combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) },
+        currentGroupMode,
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val items = args[0] as List<MediaItem>
+        @Suppress("UNCHECKED_CAST")
+        val statusFilters = args[1] as Map<String, StatusFilter>
+        @Suppress("UNCHECKED_CAST")
+        val formatFilters = args[2] as Map<String, String?>
+        val gtFilters = args[3] as GenreTagFilters
+        val afs = args[4] as AdvancedFilterBundle
+        val search = args[5] as String?
+        val ss = args[6] as SortBundle
+        val groupMode = args[7] as LibraryGroupMode
+
         val selectedGenres = gtFilters.includedGenres
         val excludedGenres = gtFilters.excludedGenres
         val selectedTags = gtFilters.includedTags
@@ -337,9 +354,11 @@ class DexViewModel(
             } else {
                 item.type.uppercase()
             }
-            val targetStatus = statusFilters[itemTabId] ?: statusFilters["ALL"] ?: StatusFilter.ALL
-            val expectedUserStatus = targetStatus.toUserStatus()
-            if (expectedUserStatus != null && item.userStatus != expectedUserStatus) return@filter false
+            if (groupMode != LibraryGroupMode.BY_STATUS) {
+                val targetStatus = statusFilters[itemTabId] ?: statusFilters["ALL"] ?: StatusFilter.ALL
+                val expectedUserStatus = targetStatus.toUserStatus()
+                if (expectedUserStatus != null && item.userStatus != expectedUserStatus) return@filter false
+            }
 
             val targetFormat = formatFilters[itemTabId] ?: formatFilters["ALL"]
             if (targetFormat != null && !item.matchesFormat(targetFormat)) return@filter false
@@ -791,10 +810,25 @@ class DexViewModel(
             SortField.TOTAL_COUNT -> compareBy { it.totalItems ?: 0 }
             SortField.LAST_READ -> compareBy<MediaItem> { it.progress > 0 }
                 .thenBy { it.lastUpdated }
-            SortField.UNREAD_COUNT -> compareBy { (it.totalItems ?: 0) - it.currentProgress }
+            SortField.UNREAD_COUNT -> {
+                val unread: (MediaItem) -> Int? = { item ->
+                    item.totalItems?.let { total -> (total - item.currentProgress).coerceAtLeast(0) }
+                }
+                return if (direction == SortDirection.DESCENDING) {
+                    items.sortedWith(compareBy<MediaItem, Int?>(nullsLast(reverseOrder()), unread))
+                } else {
+                    items.sortedWith(compareBy<MediaItem, Int?>(nullsLast(), unread))
+                }
+            }
             SortField.CURRENT_PROGRESS -> compareBy { it.currentProgress }
             SortField.DATE_ADDED -> compareBy { it.dateAdded }
-            SortField.RATING -> compareBy { it.rating ?: 0.0 }
+            SortField.RATING -> {
+                return if (direction == SortDirection.DESCENDING) {
+                    items.sortedWith(compareBy<MediaItem, Double?>(nullsLast(reverseOrder())) { it.rating })
+                } else {
+                    items.sortedWith(compareBy<MediaItem, Double?>(nullsLast()) { it.rating })
+                }
+            }
             SortField.RANDOM -> return items
         }
 

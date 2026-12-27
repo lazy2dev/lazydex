@@ -14,11 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.lazydex.domain.model.TypeConfig
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DexTabs(
     tabs: List<TypeConfig>,
@@ -28,21 +26,40 @@ fun DexTabs(
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
-    val currentPageIndex = pagerState.currentPage.coerceIn(0, tabs.lastIndex)
+    DexLabelTabs(
+        labels = tabs.map { it.name },
+        pagerState = pagerState,
+        getBadgeCount = { index -> getItemCountForTab(tabs[index]) },
+        onTabItemClick = onTabItemClick,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DexLabelTabs(
+    labels: List<String>,
+    pagerState: PagerState,
+    getBadgeCount: (Int) -> Int?,
+    onTabItemClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (labels.isEmpty()) return
+    val currentPageIndex = pagerState.currentPage.coerceIn(0, labels.lastIndex)
     Column(modifier = modifier.zIndex(2f)) {
         PrimaryScrollableTabRow(
             selectedTabIndex = currentPageIndex,
             edgePadding = 0.dp,
             divider = {},
         ) {
-            tabs.forEachIndexed { index, tab ->
+            labels.forEachIndexed { index, label ->
                 Tab(
                     selected = currentPageIndex == index,
                     onClick = { onTabItemClick(index) },
                     text = {
                         TabText(
-                            text = tab.name,
-                            badgeCount = getItemCountForTab(tab),
+                            text = label,
+                            badgeCount = getBadgeCount(index),
                         )
                     },
                     unselectedContentColor = MaterialTheme.colorScheme.onSurface,
@@ -70,7 +87,7 @@ fun TabText(
         if (badgeCount != null) {
             Pill(
                 text = "$badgeCount",
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
     }

@@ -965,5 +965,61 @@ class DexViewModelTest {
         advanceUntilIdle()
         assertEquals(ListVariant.COMPACT, viewModel.uiState.value.listVariant)
     }
+
+    @Test
+    fun `rating sort keeps unrated items last in both directions`() = runTest(testDispatcher) {
+        val unrated = MediaItem(id = "u", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "Unrated", rating = null, lastUpdated = 1L, dateAdded = 1L)
+        val low = MediaItem(id = "l", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "Low", rating = 2.0, lastUpdated = 2L, dateAdded = 2L)
+        val high = MediaItem(id = "h", mediaType = MediaType.ANIME, userStatus = UserStatus.CURRENT, title = "High", rating = 4.5, lastUpdated = 3L, dateAdded = 3L)
+        repository.itemsFlow.value = listOf(unrated, high, low)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.selectSortField(SortField.RATING)
+        viewModel.selectSortDirection(SortDirection.ASCENDING)
+        advanceUntilIdle()
+        assertEquals(listOf("l", "h", "u"), viewModel.uiState.value.items.map { it.id })
+
+        viewModel.selectSortDirection(SortDirection.DESCENDING)
+        advanceUntilIdle()
+        assertEquals(listOf("h", "l", "u"), viewModel.uiState.value.items.map { it.id })
+    }
+
+    @Test
+    fun `unread count sort keeps unknown totals last in both directions`() = runTest(testDispatcher) {
+        val unknown = MediaItem(id = "x", mediaType = MediaType.MANGA, userStatus = UserStatus.CURRENT, title = "Unknown", currentProgress = 5, totalItems = null, lastUpdated = 1L, dateAdded = 1L)
+        val few = MediaItem(id = "f", mediaType = MediaType.MANGA, userStatus = UserStatus.CURRENT, title = "Few", currentProgress = 8, totalItems = 10, lastUpdated = 2L, dateAdded = 2L)
+        val many = MediaItem(id = "m", mediaType = MediaType.MANGA, userStatus = UserStatus.CURRENT, title = "Many", currentProgress = 2, totalItems = 12, lastUpdated = 3L, dateAdded = 3L)
+        repository.itemsFlow.value = listOf(unknown, few, many)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.selectSortField(SortField.UNREAD_COUNT)
+        viewModel.selectSortDirection(SortDirection.ASCENDING)
+        advanceUntilIdle()
+        assertEquals(listOf("f", "m", "x"), viewModel.uiState.value.items.map { it.id })
+
+        viewModel.selectSortDirection(SortDirection.DESCENDING)
+        advanceUntilIdle()
+        assertEquals(listOf("m", "f", "x"), viewModel.uiState.value.items.map { it.id })
+    }
+
+    @Test
+    fun `groupMode BY_STATUS ignores per-tab status filter so all status tabs stay populated`() = runTest(testDispatcher) {
+        val current = MediaItem(id = "c", mediaType = MediaType.NOVEL, userStatus = UserStatus.CURRENT, title = "Current", lastUpdated = 1L, dateAdded = 1L)
+        val completed = MediaItem(id = "d", mediaType = MediaType.NOVEL, userStatus = UserStatus.COMPLETED, title = "Completed", lastUpdated = 2L, dateAdded = 2L)
+        repository.itemsFlow.value = listOf(current, completed)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.selectTypeId("NOVEL")
+        viewModel.selectStatus(StatusFilter.CURRENT)
+        advanceUntilIdle()
+        assertEquals(listOf("c"), viewModel.uiState.value.items.map { it.id })
+
+        viewModel.setGroupMode(LibraryGroupMode.BY_STATUS)
+        advanceUntilIdle()
+        assertEquals(setOf("c", "d"), viewModel.uiState.value.items.map { it.id }.toSet())
+    }
 }
 

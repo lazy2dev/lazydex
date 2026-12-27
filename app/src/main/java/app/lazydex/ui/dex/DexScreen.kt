@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.LibraryDisplayMode
+import app.lazydex.data.local.LibraryGroupMode
 import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.StatusFilter
@@ -100,8 +101,8 @@ import app.lazydex.ui.components.AdaptiveSheet
 import app.lazydex.ui.components.ChangeStatusDialog
 import app.lazydex.ui.components.DeleteDexItemsDialog
 import app.lazydex.ui.components.DexBottomActionMenu
+import app.lazydex.ui.components.DexLabelTabs
 import app.lazydex.ui.components.DexSettingsSheet
-import app.lazydex.ui.components.DexTabs
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
@@ -156,6 +157,9 @@ fun DexScreen(
     BackHandler(enabled = uiState.isSelectionMode) {
         viewModel.clearSelection()
     }
+    BackHandler(enabled = searchQuery != null && !uiState.isSelectionMode) {
+        viewModel.setSearchQuery(null)
+    }
 
     val searchFocusRequester = remember { FocusRequester() }
 
@@ -172,25 +176,63 @@ fun DexScreen(
             uiState.excludedTags.isNotEmpty() ||
             uiState.minRating != null ||
             uiState.maxRating != null ||
-            uiState.dateRangeStart != null
+            uiState.dateRangeStart != null ||
+            uiState.dateRangeEnd != null
 
     val tabs = uiState.topLevelTypes
-    val initialTabIndex = remember(tabs, uiState.selectedTypeId) {
-        if (uiState.selectedTypeId != null) {
+    val groupMode = uiState.groupMode
+    val statusPages = remember { StatusFilter.entries }
+    val pageLabels = remember(groupMode, tabs, statusPages) {
+        when (groupMode) {
+            LibraryGroupMode.BY_DEFAULT -> tabs.map { it.name }
+            LibraryGroupMode.BY_STATUS -> statusPages.map { it.displayName }
+            LibraryGroupMode.UNGROUPED -> listOf("All")
+        }
+    }
+    val pageIds = remember(groupMode, tabs, statusPages) {
+        when (groupMode) {
+            LibraryGroupMode.BY_DEFAULT -> tabs.map { it.id }
+            LibraryGroupMode.BY_STATUS -> statusPages.map { it.name }
+            LibraryGroupMode.UNGROUPED -> listOf("UNGROUPED")
+        }
+    }
+    val initialTabIndex = remember(groupMode, tabs, uiState.selectedTypeId) {
+        if (groupMode == LibraryGroupMode.BY_DEFAULT && uiState.selectedTypeId != null) {
             tabs.indexOfFirst { it.id == uiState.selectedTypeId }.takeIf { it != -1 } ?: 0
         } else {
             0
         }
     }
     val pagerState = rememberPagerState(
-        initialPage = initialTabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-    ) { tabs.size }
+        initialPage = initialTabIndex.coerceIn(0, (pageIds.size - 1).coerceAtLeast(0))
+    ) { pageIds.size }
 
     val itemsByTabId = remember(uiState.items, tabs) {
         tabs.associate { tab ->
             tab.id to getItemsForType(uiState.items, tab.id)
         }
     }
+    val itemsByStatusName = remember(uiState.items, statusPages) {
+        statusPages.associate { status ->
+            val target = status.toUserStatus()
+            status.name to if (target == null) uiState.items else uiState.items.filter { it.userStatus == target }
+        }
+    }
+    val itemsForPageIndex: (Int) -> List<MediaItem> = { index ->
+        when (groupMode) {
+            LibraryGroupMode.BY_DEFAULT -> tabs.getOrNull(index)?.let { itemsByTabId[it.id] }.orEmpty()
+            LibraryGroupMode.BY_STATUS -> statusPages.getOrNull(index)?.let { itemsByStatusName[it.name] }.orEmpty()
+            LibraryGroupMode.UNGROUPED -> uiState.items
+        }
+    }
+
+    val safeCurrentPage = pagerState.currentPage.coerceIn(0, (pageIds.size - 1).coerceAtLeast(0))
+    val activePageLabel = pageLabels.getOrNull(safeCurrentPage)
+    val activeTabItemsCount = itemsForPageIndex(safeCurrentPage).size
+    val isCurrentTabEmpty = activeTabItemsCount == 0
+    val isDefaultFilter = groupMode == LibraryGroupMode.BY_STATUS || uiState.selectedStatus == StatusFilter.ALL
+    val hasAnyFilterActive = isFilterActive || !isDefaultFilter
+    val showTabsStrip = uiState.showTypeTabs && pageIds.size > 1
 
     val filterPillText = remember(
         uiState.selectedStatus,
@@ -207,16 +249,10 @@ fun DexScreen(
         "${uiState.selectedStatus.displayName} $count"
     }
 
-    val activeTab = tabs.getOrNull(pagerState.currentPage)
-    val activeTabItemsCount = activeTab?.let { itemsByTabId[it.id]?.size } ?: 0
-    val isCurrentTabEmpty = activeTabItemsCount == 0
-    val isDefaultFilter = uiState.selectedStatus == StatusFilter.ALL
-    val hasAnyFilterActive = isFilterActive || !isDefaultFilter
-    val showTabsStrip = uiState.showTypeTabs && tabs.size > 1
-
     val shouldShowQuickFilter = !uiState.isSelectionMode &&
+        groupMode != LibraryGroupMode.BY_STATUS &&
         uiState.totalCount > 0 &&
-        tabs.isNotEmpty() &&
+        pageIds.isNotEmpty() &&
         (!isCurrentTabEmpty || !isDefaultFilter)
     val showFloatingQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.FLOATING_PILL
     val showTopQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.TOP_CHIP
@@ -288,9 +324,9 @@ fun DexScreen(
                         } else {
                             KomikkuBadgeTitle(
                                 title = "Dex",
-                                badge = if (!showTabsStrip && tabs.size > 1) activeTab?.name else null,
+                                badge = if (!showTabsStrip && groupMode != LibraryGroupMode.UNGROUPED) activePageLabel else null,
                             ) {
-                                if (uiState.showItemCount && tabs.isNotEmpty() && !showTabsStrip) {
+                                if (uiState.showItemCount && pageIds.isNotEmpty() && !showTabsStrip) {
                                     Pill(
                                         text = "$activeTabItemsCount",
                                         fontSize = 14.sp,
@@ -329,23 +365,23 @@ fun DexScreen(
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            IconButton(onClick = { showFilterSheet = true }) {
-                                BadgedBox(
-                                    badge = {
-                                        if (hasAnyFilterActive) {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(7.dp)
-                                            )
-                                        }
+                        }
+                        IconButton(onClick = { showFilterSheet = true }) {
+                            BadgedBox(
+                                badge = {
+                                    if (hasAnyFilterActive) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(7.dp)
+                                        )
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FilterList,
-                                        contentDescription = "Filter and Sort",
-                                        tint = if (hasAnyFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
                                 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filter and Sort",
+                                    tint = if (hasAnyFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     },
@@ -402,13 +438,13 @@ fun DexScreen(
             }
         }
 
-        // Initial sync when tabs are loaded (matches Komikku LaunchedEffect(categories))
-        LaunchedEffect(tabs) {
-            if (tabs.isNotEmpty()) {
-                val targetIndex = if (uiState.selectedTypeId != null) {
+        // Initial sync when tabs or groupMode change (clamp safely when page count shrinks)
+        LaunchedEffect(groupMode, tabs) {
+            if (pageIds.isNotEmpty()) {
+                val targetIndex = if (groupMode == LibraryGroupMode.BY_DEFAULT && uiState.selectedTypeId != null) {
                     tabs.indexOfFirst { it.id == uiState.selectedTypeId }.takeIf { it != -1 } ?: 0
                 } else {
-                    0
+                    pagerState.currentPage.coerceIn(0, pageIds.lastIndex)
                 }
                 if (targetIndex != pagerState.currentPage) {
                     pagerState.scrollToPage(targetIndex)
@@ -421,8 +457,9 @@ fun DexScreen(
             viewModel.setActivePageIndex(pagerState.currentPage)
         }
 
-        // Notify ViewModel when active page settles (unidirectional, never cancels running scroll animation)
-        LaunchedEffect(pagerState, tabs) {
+        // Notify ViewModel when active type page settles (only in BY_DEFAULT type-tab mode)
+        LaunchedEffect(pagerState, tabs, groupMode) {
+            if (groupMode != LibraryGroupMode.BY_DEFAULT) return@LaunchedEffect
             snapshotFlow { pagerState.settledPage }
                 .collect { settledPage ->
                     if (tabs.isNotEmpty()) {
@@ -445,9 +482,20 @@ fun DexScreen(
                     CircularProgressIndicator()
                 }
             }
-            tabs.isEmpty() && searchQuery.isNullOrEmpty() && !isFilterActive -> {
+            pageIds.isEmpty() && searchQuery.isNullOrEmpty() && !hasAnyFilterActive -> {
                 EmptyScreen(
-                    message = "Nothing here yet. Tap [+] to add your first tracking item.",
+                    message = "Nothing here yet. Tap Add to start tracking.",
+                    actions = if (onNavigateToAddItem != null) {
+                        listOf(
+                            EmptyScreenAction(
+                                label = "Add Item",
+                                icon = Icons.Default.Add,
+                                onClick = onNavigateToAddItem,
+                            )
+                        )
+                    } else {
+                        emptyList()
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -464,11 +512,11 @@ fun DexScreen(
                         )
                 ) {
                     if (showTabsStrip) {
-                        DexTabs(
-                            tabs = tabs,
+                        DexLabelTabs(
+                            labels = pageLabels,
                             pagerState = pagerState,
-                            getItemCountForTab = { tab ->
-                                if (uiState.showItemCount) itemsByTabId[tab.id]?.size ?: 0 else null
+                            getBadgeCount = { index ->
+                                if (uiState.showItemCount) itemsForPageIndex(index).size else null
                             },
                             onTabItemClick = { index ->
                                 coroutineScope.launch {
@@ -526,23 +574,26 @@ fun DexScreen(
                         if (page !in ((pagerState.currentPage - 1)..(pagerState.currentPage + 1))) {
                             return@HorizontalPager
                         }
-                        val tab = tabs[page]
-                        val itemsForPage = itemsByTabId[tab.id].orEmpty()
+                        val pageId = pageIds.getOrNull(page) ?: return@HorizontalPager
+                        val pageLabel = pageLabels.getOrNull(page) ?: "Items"
+                        val itemsForPage = itemsForPageIndex(page)
 
-                        val pageListState = rememberSaveable(tab.id, saver = LazyListState.Saver) {
+                        val pageListState = rememberSaveable(groupMode.name, pageId, saver = LazyListState.Saver) {
                             LazyListState()
                         }
-                        val pageGridState = rememberSaveable(tab.id, saver = LazyGridState.Saver) {
+                        val pageGridState = rememberSaveable(groupMode.name, pageId, saver = LazyGridState.Saver) {
                             LazyGridState()
                         }
 
                         if (itemsForPage.isEmpty()) {
                             val currentQuery = searchQuery?.trim()
                             val isSearchActive = !currentQuery.isNullOrEmpty()
+                            val entityName = if (groupMode == LibraryGroupMode.BY_DEFAULT) pageLabel else "items"
                             val message = when {
-                                isSearchActive -> "No ${tab.name} matching '$currentQuery'"
-                                isFilterActive -> "No ${tab.name} match your filters"
-                                else -> "No ${tab.name} in your library yet."
+                                isSearchActive -> "No $entityName matching '$currentQuery'"
+                                hasAnyFilterActive -> "No $entityName match your filters"
+                                groupMode == LibraryGroupMode.BY_STATUS && pageLabel != "All" -> "No $pageLabel items yet."
+                                else -> "No $entityName in your library yet."
                             }
                             val actions = when {
                                 isSearchActive -> listOf(
@@ -552,11 +603,18 @@ fun DexScreen(
                                         onClick = { viewModel.setSearchQuery("") }
                                     )
                                 )
-                                isFilterActive -> listOf(
+                                hasAnyFilterActive -> listOf(
                                     EmptyScreenAction(
                                         label = "Clear Filters",
                                         icon = Icons.Outlined.FilterListOff,
                                         onClick = { viewModel.clearFilters() }
+                                    )
+                                )
+                                onNavigateToAddItem != null -> listOf(
+                                    EmptyScreenAction(
+                                        label = "Add Item",
+                                        icon = Icons.Default.Add,
+                                        onClick = onNavigateToAddItem
                                     )
                                 )
                                 else -> emptyList()
@@ -710,6 +768,16 @@ fun DexScreen(
             statusShortcutMode = uiState.statusShortcutMode,
             onSelectStatusShortcutMode = { viewModel.setStatusShortcutMode(it) },
             onNavigateToManageTypes = onNavigateToManageTypes,
+            minRating = uiState.minRating,
+            onSelectMinRating = { viewModel.setRatingRange(it, null) },
+            dateRangeStart = uiState.dateRangeStart,
+            onSelectDateRangeStart = { viewModel.setDateRange(it, null) },
+            groupMode = groupMode,
+            onSelectGroupMode = { viewModel.setGroupMode(it) },
+            availableTypes = tabs,
+            selectedTypeId = uiState.selectedTypeId,
+            onSelectTypeId = { viewModel.selectTypeId(it) },
+            showTypeSwitcher = !uiState.showTypeTabs && tabs.size > 1,
             onClearAll = { viewModel.clearFilters() }
         )
     }
