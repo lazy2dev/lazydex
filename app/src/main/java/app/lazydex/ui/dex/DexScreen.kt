@@ -13,7 +13,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -60,15 +60,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -94,7 +94,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.StatusShortcutMode
+import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.StatusFilter
+import app.lazydex.ui.components.AdaptiveSheet
 import app.lazydex.ui.components.ChangeStatusDialog
 import app.lazydex.ui.components.DeleteDexItemsDialog
 import app.lazydex.ui.components.DexBottomActionMenu
@@ -140,7 +142,16 @@ fun DexScreen(
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var progressDialogItem by remember { mutableStateOf<MediaItem?>(null) }
     val haptic = LocalHapticFeedback.current
-    val filterSheetState = rememberModalBottomSheetState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val message = uiState.statusMessage ?: return@LaunchedEffect
+        try {
+            snackbarHostState.showSnackbar(message)
+        } finally {
+            viewModel.clearStatusMessage()
+        }
+    }
 
     BackHandler(enabled = uiState.isSelectionMode) {
         viewModel.clearSelection()
@@ -368,6 +379,7 @@ fun DexScreen(
                 onDeleteClicked = { showDeleteDialog = true }
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
@@ -575,7 +587,7 @@ fun DexScreen(
                                         items(
                                             items = itemsForPage,
                                             key = { it.id },
-                                            contentType = { "${uiState.displayMode}_${uiState.listVariant}" }
+                                            contentType = { uiState.listVariant }
                                         ) { item ->
                                             MediaCard(
                                                 item = item,
@@ -590,15 +602,15 @@ fun DexScreen(
                                                 showStatusBadge = uiState.showStatusBadge,
                                                 showScoreBadge = uiState.showScoreBadge,
                                                 blurAdultCovers = uiState.blurAdultCovers,
-                                                activeTypeName = tab.name,
-                                                activeStatusFilter = uiState.selectedStatus,
                                             )
                                         }
                                     }
                                 }
                             } else {
                                 val gridCells = when {
-                                    uiState.gridColumns > 0 -> GridCells.Fixed(uiState.gridColumns)
+                                    uiState.gridColumns > 0 -> GridCells.Fixed(
+                                        uiState.gridColumns.coerceIn(1, ThemePreferences.MAX_GRID_COLUMNS)
+                                    )
                                     uiState.displayMode == LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID -> GridCells.Adaptive(minSize = 160.dp)
                                     else -> GridCells.Adaptive(minSize = 128.dp)
                                 }
@@ -630,7 +642,7 @@ fun DexScreen(
                                         items(
                                             items = itemsForPage,
                                             key = { it.id },
-                                            contentType = { "${uiState.displayMode}_${uiState.listVariant}" }
+                                            contentType = { uiState.displayMode }
                                         ) { item ->
                                             MediaCard(
                                                 item = item,
@@ -645,8 +657,6 @@ fun DexScreen(
                                                 showStatusBadge = uiState.showStatusBadge,
                                                 showScoreBadge = uiState.showScoreBadge,
                                                 blurAdultCovers = uiState.blurAdultCovers,
-                                                activeTypeName = tab.name,
-                                                activeStatusFilter = uiState.selectedStatus,
                                             )
                                         }
                                     }
@@ -662,7 +672,6 @@ fun DexScreen(
 
     if (showFilterSheet) {
         DexSettingsSheet(
-            sheetState = filterSheetState,
             onDismissRequest = { showFilterSheet = false },
             selectedFormatId = uiState.selectedFormatId,
             availableFormats = uiState.formatsForSelectedType,
@@ -707,9 +716,11 @@ fun DexScreen(
 
     if (showChangeStatusDialog) {
         ChangeStatusDialog(
+            selectedCount = uiState.selectedIds.size,
+            initialStatus = uiState.initialBatchStatus,
+            isMixedSelection = uiState.isMixedBatchSelection,
             onConfirm = { status ->
                 viewModel.updateStatusForSelected(status)
-                showChangeStatusDialog = false
             },
             onDismissRequest = { showChangeStatusDialog = false }
         )
@@ -727,14 +738,15 @@ fun DexScreen(
     }
 
     if (showQuickFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showQuickFilterSheet = false }
+        AdaptiveSheet(
+            onDismissRequest = { showQuickFilterSheet = false },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp)
+                    .padding(top = 16.dp, bottom = 24.dp)
             ) {
                 Text(
                     text = "Filter by Status",
@@ -798,7 +810,6 @@ private fun DexFilterSelectRow(
     modifier: Modifier = Modifier,
     count: Int? = null
 ) {
-    val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -823,17 +834,11 @@ private fun DexFilterSelectRow(
             modifier = Modifier.weight(1f)
         )
         if (count != null) {
-            Surface(
-                shape = RoundedCornerShape(100.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = pillAlpha)
-            ) {
-                Text(
-                    text = "$count",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
+            Pill(
+                text = "$count",
+                style = MaterialTheme.typography.labelSmall,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

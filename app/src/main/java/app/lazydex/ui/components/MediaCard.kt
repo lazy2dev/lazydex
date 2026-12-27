@@ -4,13 +4,11 @@ package app.lazydex.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,14 +20,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material3.Icon
@@ -52,6 +47,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -59,14 +55,9 @@ import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.ListVariant
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.util.formatRelativeTime
 import app.lazydex.ui.theme.StatusCompleted
-import app.lazydex.ui.theme.StatusDropped
-import app.lazydex.ui.theme.StatusInProgress
-import app.lazydex.ui.theme.StatusOnHold
-import app.lazydex.ui.theme.StatusPlanTo
 import app.lazydex.ui.theme.getRatingColor
 
 @Immutable
@@ -319,6 +310,89 @@ fun resolveUnitPrefix(mediaType: MediaType, isSecondary: Boolean = false): Strin
     }
 }
 
+internal fun MediaItem.resolvedProgress(): Double =
+    if (progress > 0.0) progress else currentProgress.toDouble()
+
+internal fun MediaItem.resolvedProgressTotal(): Double? =
+    progressTotal ?: totalItems?.toDouble()
+
+internal fun formatProgressFraction(
+    progress: Double,
+    total: Double?,
+    isCompleted: Boolean = false,
+): Float = when {
+    isCompleted -> 1f
+    total == null || total <= 0.0 -> 0f
+    else -> (progress / total).toFloat().coerceIn(0f, 1f)
+}
+
+internal fun shouldShowProgressBar(
+    total: Double?,
+    isCompleted: Boolean = false,
+): Boolean = (total != null && total > 0.0) || isCompleted
+
+internal fun formatProgressText(
+    progress: Double,
+    total: Double?,
+    prefix: String,
+): String {
+    val totalStr = total?.takeIf { it > 0.0 }?.let(::formatProgress) ?: "?"
+    return "$prefix ${formatProgress(progress)} / $totalStr"
+}
+
+@Composable
+private fun SelectionCheckmarkBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    iconSize: Dp = 14.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(MaterialTheme.colorScheme.primary, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun MediaTitleWithSync(
+    title: String,
+    isDirtyLocal: Boolean,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (isDirtyLocal) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = "Pending sync",
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun CardStartBadges(
     item: MediaItem,
@@ -326,7 +400,7 @@ private fun CardStartBadges(
     modifier: Modifier = Modifier,
     showScoreBadge: Boolean = false,
 ) {
-    val displayProgress = if (item.progress > 0.0) item.progress else item.currentProgress.toDouble()
+    val displayProgress = item.resolvedProgress()
     val hasProgress = showProgressBadge && displayProgress > 0.0
     val rating = item.rating
     val hasScore = showScoreBadge && rating != null
@@ -369,48 +443,6 @@ private fun CardEndBadges(
 
 @Composable
 fun MediaCard(
-    uiState: MediaCardUiState,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onIncrementProgress: ((String) -> Unit)? = null,
-    onOpenProgressDialog: ((MediaItem) -> Unit)? = null,
-    isSelected: Boolean = false,
-    displayMode: LibraryDisplayMode? = null,
-    listVariant: ListVariant = ListVariant.COMPACT,
-    isGridView: Boolean = false,
-    showProgressBadge: Boolean = true,
-    showStatusBadge: Boolean = true,
-    showScoreBadge: Boolean = true,
-    blurAdultCovers: Boolean = false,
-    activeTypeName: String? = null,
-    activeStatusFilter: StatusFilter? = null,
-) {
-    MediaCard(
-        item = uiState.toMediaItem(),
-        onClick = onClick,
-        modifier = modifier,
-        onLongClick = onLongClick,
-        onIncrementProgress = onIncrementProgress,
-        onOpenProgressDialog = onOpenProgressDialog,
-        isSelected = isSelected,
-        displayMode = displayMode,
-        listVariant = listVariant,
-        isGridView = isGridView,
-        showProgressBadge = showProgressBadge,
-        showStatusBadge = showStatusBadge,
-        showScoreBadge = showScoreBadge,
-        formatName = uiState.formatName,
-        hasSecondaryProgress = uiState.hasSecondaryProgress,
-        isDirtyLocal = uiState.isDirtyLocal,
-        blurAdultCovers = blurAdultCovers,
-        activeTypeName = activeTypeName,
-        activeStatusFilter = activeStatusFilter,
-    )
-}
-
-@Composable
-fun MediaCard(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -420,7 +452,6 @@ fun MediaCard(
     isSelected: Boolean = false,
     displayMode: LibraryDisplayMode? = null,
     listVariant: ListVariant = ListVariant.COMPACT,
-    isGridView: Boolean = false,
     showProgressBadge: Boolean = true,
     showStatusBadge: Boolean = true,
     showScoreBadge: Boolean = true,
@@ -428,171 +459,221 @@ fun MediaCard(
     hasSecondaryProgress: Boolean? = null,
     isDirtyLocal: Boolean = false,
     blurAdultCovers: Boolean = false,
-    activeTypeName: String? = null,
-    activeStatusFilter: StatusFilter? = null,
 ) {
-    val effectiveMode = displayMode ?: if (isGridView) LibraryDisplayMode.COMPACT_GRID else LibraryDisplayMode.LIST
+    val effectiveMode = displayMode ?: LibraryDisplayMode.LIST
     val isAdultObscured = item.isAdult && blurAdultCovers
-
     val statusColor = item.userStatus.color()
 
     when (effectiveMode) {
-        LibraryDisplayMode.LIST -> {
-            when (listVariant) {
-                ListVariant.COMPACT -> {
-                    CompactListMediaItem(
-                        item = item,
-                        onClick = onClick,
-                        modifier = modifier,
-                        onLongClick = onLongClick,
-                        isSelected = isSelected,
-                        showStatusBadge = showStatusBadge,
-                        showScoreBadge = showScoreBadge,
-                        formatName = formatName,
-                        hasSecondaryProgress = hasSecondaryProgress,
-                        isDirtyLocal = isDirtyLocal,
-                        blurAdultCovers = blurAdultCovers,
-                    )
-                }
-                ListVariant.DETAILED -> {
-                    DetailedListMediaItem(
-                        item = item,
-                        onClick = onClick,
-                        modifier = modifier,
-                        onLongClick = onLongClick,
-                        onIncrementProgress = onIncrementProgress,
-                        onOpenProgressDialog = onOpenProgressDialog,
-                        isSelected = isSelected,
-                        showStatusBadge = showStatusBadge,
-                        showScoreBadge = showScoreBadge,
-                        formatName = formatName,
-                        isDirtyLocal = isDirtyLocal,
-                        blurAdultCovers = blurAdultCovers,
-                    )
-                }
-            }
+        LibraryDisplayMode.LIST -> when (listVariant) {
+            ListVariant.COMPACT -> CompactListMediaItem(
+                item = item,
+                onClick = onClick,
+                modifier = modifier,
+                onLongClick = onLongClick,
+                isSelected = isSelected,
+                showStatusBadge = showStatusBadge,
+                showScoreBadge = showScoreBadge,
+                formatName = formatName,
+                hasSecondaryProgress = hasSecondaryProgress,
+                isDirtyLocal = isDirtyLocal,
+                blurAdultCovers = blurAdultCovers,
+            )
+            ListVariant.DETAILED -> DetailedListMediaItem(
+                item = item,
+                onClick = onClick,
+                modifier = modifier,
+                onLongClick = onLongClick,
+                onIncrementProgress = onIncrementProgress,
+                onOpenProgressDialog = onOpenProgressDialog,
+                isSelected = isSelected,
+                showStatusBadge = showStatusBadge,
+                showScoreBadge = showScoreBadge,
+                formatName = formatName,
+                isDirtyLocal = isDirtyLocal,
+                blurAdultCovers = blurAdultCovers,
+            )
         }
 
         LibraryDisplayMode.COMPACT_GRID, LibraryDisplayMode.COVER_ONLY_GRID -> {
-            val showTitle = effectiveMode == LibraryDisplayMode.COMPACT_GRID
-            GridItemSelectable(
+            MediaCompactGridItem(
+                item = item,
+                title = item.title.takeIf { effectiveMode == LibraryDisplayMode.COMPACT_GRID },
                 isSelected = isSelected,
+                isAdultObscured = isAdultObscured,
+                statusColor = statusColor,
+                showProgressBadge = showProgressBadge,
+                showStatusBadge = showStatusBadge,
+                showScoreBadge = showScoreBadge,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 modifier = modifier,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                ) {
-                    CoverImage(
-                        coverImagePath = item.coverImagePath,
-                        title = item.title,
-                        coverImageUrl = item.coverImageUrl,
-                        shape = RoundedCornerShape(4.dp),
-                        isObscured = isAdultObscured,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                if (isSelected) alpha = 0.76f
-                            }
-                    )
-
-                    if (showTitle) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.75f),
-                                        )
-                                    )
-                                )
-                                .fillMaxHeight(0.33f)
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                        )
-                        Text(
-                            text = item.title,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(8.dp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
-                                shadow = Shadow(
-                                    color = Color.Black,
-                                    blurRadius = 4f,
-                                ),
-                            ),
-                        )
-                    }
-
-                    GridCoverOverlays(
-                        item = item,
-                        isSelected = isSelected,
-                        statusColor = statusColor,
-                        showProgressBadge = showProgressBadge,
-                        showStatusBadge = showStatusBadge,
-                        showScoreBadge = showScoreBadge,
-                    )
-                }
-            }
+            )
         }
 
         LibraryDisplayMode.COMFORTABLE_GRID, LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID -> {
-            val isPanorama = effectiveMode == LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID
-            val coverRatio = if (isPanorama) (3f / 2f) else (2f / 3f)
-
-            GridItemSelectable(
+            MediaComfortableGridItem(
+                item = item,
+                isPanorama = effectiveMode == LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID,
                 isSelected = isSelected,
+                isAdultObscured = isAdultObscured,
+                statusColor = statusColor,
+                showProgressBadge = showProgressBadge,
+                showStatusBadge = showStatusBadge,
+                showScoreBadge = showScoreBadge,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 modifier = modifier,
-            ) {
-                Column {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(coverRatio)
-                    ) {
-                        CoverImage(
-                            coverImagePath = item.coverImagePath,
-                            title = item.title,
-                            coverImageUrl = item.coverImageUrl,
-                            shape = RoundedCornerShape(4.dp),
-                            isObscured = isAdultObscured,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    if (isSelected) alpha = 0.76f
-                                }
-                        )
+            )
+        }
+    }
+}
 
-                        GridCoverOverlays(
-                            item = item,
-                            isSelected = isSelected,
-                            statusColor = statusColor,
-                            showProgressBadge = showProgressBadge,
-                            showStatusBadge = showStatusBadge,
-                            showScoreBadge = showScoreBadge,
-                        )
-                    }
+@Composable
+private fun MediaGridCover(
+    item: MediaItem,
+    aspectRatio: Float,
+    isSelected: Boolean,
+    isAdultObscured: Boolean,
+    statusColor: Color,
+    showProgressBadge: Boolean,
+    showStatusBadge: Boolean,
+    showScoreBadge: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit = {},
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(aspectRatio),
+    ) {
+        CoverImage(
+            coverImagePath = item.coverImagePath,
+            title = item.title,
+            coverImageUrl = item.coverImageUrl,
+            shape = RoundedCornerShape(4.dp),
+            isObscured = isAdultObscured,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { if (isSelected) alpha = 0.76f },
+        )
+        content()
+        GridCoverOverlays(
+            item = item,
+            isSelected = isSelected,
+            statusColor = statusColor,
+            showProgressBadge = showProgressBadge,
+            showStatusBadge = showStatusBadge,
+            showScoreBadge = showScoreBadge,
+        )
+    }
+}
 
-                    Text(
-                        text = item.title,
-                        modifier = Modifier.padding(4.dp),
-                        minLines = if (isPanorama) 1 else 2,
-                        maxLines = if (isPanorama) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
+@Composable
+private fun MediaCompactGridItem(
+    item: MediaItem,
+    title: String?,
+    isSelected: Boolean,
+    isAdultObscured: Boolean,
+    statusColor: Color,
+    showProgressBadge: Boolean,
+    showStatusBadge: Boolean,
+    showScoreBadge: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    GridItemSelectable(
+        isSelected = isSelected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    ) {
+        MediaGridCover(
+            item = item,
+            aspectRatio = 2f / 3f,
+            isSelected = isSelected,
+            isAdultObscured = isAdultObscured,
+            statusColor = statusColor,
+            showProgressBadge = showProgressBadge,
+            showStatusBadge = showStatusBadge,
+            showScoreBadge = showScoreBadge,
+        ) {
+            if (title != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.75f),
+                                )
+                            )
+                        )
+                        .fillMaxHeight(0.33f)
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                )
+                Text(
+                    text = title,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = Color.White,
+                        shadow = Shadow(
+                            color = Color.Black,
+                            blurRadius = 4f,
+                        ),
+                    ),
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun MediaComfortableGridItem(
+    item: MediaItem,
+    isPanorama: Boolean,
+    isSelected: Boolean,
+    isAdultObscured: Boolean,
+    statusColor: Color,
+    showProgressBadge: Boolean,
+    showStatusBadge: Boolean,
+    showScoreBadge: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    GridItemSelectable(
+        isSelected = isSelected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    ) {
+        Column {
+            MediaGridCover(
+                item = item,
+                aspectRatio = if (isPanorama) (3f / 2f) else (2f / 3f),
+                isSelected = isSelected,
+                isAdultObscured = isAdultObscured,
+                statusColor = statusColor,
+                showProgressBadge = showProgressBadge,
+                showStatusBadge = showStatusBadge,
+                showScoreBadge = showScoreBadge,
+            )
+            Text(
+                text = item.title,
+                modifier = Modifier.padding(4.dp),
+                minLines = if (isPanorama) 1 else 2,
+                maxLines = if (isPanorama) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
         }
     }
 }
@@ -643,21 +724,13 @@ private fun BoxScope.GridCoverOverlays(
     )
 
     if (isSelected) {
-        Box(
+        SelectionCheckmarkBadge(
+            size = 20.dp,
+            iconSize = 14.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(20.dp)
-                .background(MaterialTheme.colorScheme.primary, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(14.dp)
-            )
-        }
+                .padding(6.dp),
+        )
     } else {
         CardEndBadges(
             statusColor = statusColor,
@@ -701,11 +774,8 @@ private fun CompactListMediaItem(
             hasSecondaryOverride = hasSecondaryProgress,
         )
     }
-    val displayProgress = if (item.progress > 0.0) item.progress else item.currentProgress.toDouble()
-    val displayProgressTotal = item.progressTotal ?: item.totalItems?.toDouble()
-    val displaySecondaryProgress = item.secondaryProgress
-    val displaySecondaryProgressTotal = item.secondaryProgressTotal
-
+    val displayProgress = item.resolvedProgress()
+    val displayProgressTotal = item.resolvedProgressTotal()
     val primaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = false) }
     val secondaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = true) }
 
@@ -716,7 +786,7 @@ private fun CompactListMediaItem(
             .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             CoverImage(
@@ -727,25 +797,14 @@ private fun CompactListMediaItem(
                 isObscured = isAdultObscured,
                 modifier = Modifier
                     .size(width = 54.dp, height = 78.dp)
-                    .graphicsLayer {
-                        if (isSelected) alpha = 0.76f
-                    }
+                    .graphicsLayer { if (isSelected) alpha = 0.76f },
             )
             if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .size(18.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
+                SelectionCheckmarkBadge(
+                    size = 18.dp,
+                    iconSize = 12.dp,
+                    modifier = Modifier.padding(2.dp),
+                )
             }
         }
 
@@ -755,52 +814,33 @@ private fun CompactListMediaItem(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 78.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Row 1: Title + Sync Status Affordance + Relative Time
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
+                MediaTitleWithSync(
+                    title = item.title,
+                    isDirtyLocal = isDirtyLocal,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = item.title,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isDirtyLocal) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = "Pending sync",
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
+                )
                 if (relativeTime != null) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = relativeTime,
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            // Row 2: Badges: Format Badge [ Manhwa ] [ In Progress ]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (resolvedFormat.isNotBlank()) {
                     Badge(
@@ -829,24 +869,20 @@ private fun CompactListMediaItem(
                 }
             }
 
-            // Row 3: Primary Counter (Chapters/Episodes)
-            val primaryText = "$primaryUnitPrefix ${formatProgress(displayProgress)} / ${displayProgressTotal?.takeIf { it > 0 }?.let { formatProgress(it) } ?: "?"}"
             Text(
-                text = primaryText,
+                text = formatProgressText(displayProgress, displayProgressTotal, primaryUnitPrefix),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(vertical = 2.dp)
+                modifier = Modifier.padding(vertical = 2.dp),
             )
 
-            // Row 4: Secondary Counter (Volumes/Seasons) - ONLY if hasSecondaryProgress == true
             if (resolvedHasSecondary) {
-                val secondaryText = "$secondaryUnitPrefix ${formatProgress(displaySecondaryProgress)} / ${displaySecondaryProgressTotal?.takeIf { it > 0 }?.let { formatProgress(it) } ?: "?"}"
                 Text(
-                    text = secondaryText,
+                    text = formatProgressText(item.secondaryProgress, item.secondaryProgressTotal, secondaryUnitPrefix),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 1.dp)
+                    modifier = Modifier.padding(vertical = 1.dp),
                 )
             }
         }
@@ -878,10 +914,12 @@ private fun DetailedListMediaItem(
         )
     }
     val isAdultObscured = item.isAdult && blurAdultCovers
-    val displayProgress = if (item.progress > 0.0) item.progress else item.currentProgress.toDouble()
-    val displayProgressTotal = item.progressTotal ?: item.totalItems?.toDouble()
+    val displayProgress = item.resolvedProgress()
+    val displayProgressTotal = item.resolvedProgressTotal()
     val isCompleted = (item.userStatus == UserStatus.COMPLETED) ||
-        (displayProgressTotal != null && displayProgressTotal > 0 && displayProgress >= displayProgressTotal)
+        (displayProgressTotal != null && displayProgressTotal > 0.0 && displayProgress >= displayProgressTotal)
+    val primaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = false) }
+    val statusColor = item.userStatus.color()
 
     val rating = item.rating
     val avgScore = item.averageScore
@@ -889,57 +927,15 @@ private fun DetailedListMediaItem(
     val cardShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 14.dp, bottomEnd = 14.dp)
     val coverShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp)
 
-    Row(
+    // 1-pass flush layout (replaces IntrinsicSize.Min double measure): Surface drives height,
+    // cover Box uses matchParentSize() so it always stays flush even at large font scales.
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(cardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Cover Image (Elevated, 72dp wide, fills exact card height so bg never protrudes)
-        Box(
-            modifier = Modifier
-                .width(72.dp)
-                .fillMaxHeight()
-                .heightIn(min = 104.dp)
-                .shadow(3.dp, coverShape)
-                .zIndex(1f)
-        ) {
-            CoverImage(
-                coverImagePath = item.coverImagePath,
-                title = item.title,
-                coverImageUrl = item.coverImageUrl,
-                shape = coverShape,
-                isObscured = isAdultObscured,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        if (isSelected) alpha = 0.76f
-                    }
-            )
-
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(20.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-        }
-
-        // 2. Emerging Card Body Surface (Flat left edge 0.dp, rounded right edge 14.dp, matches project surface)
         Surface(
             shape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 14.dp, bottomEnd = 14.dp),
             color = if (isSelected) {
@@ -949,158 +945,136 @@ private fun DetailedListMediaItem(
             },
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)),
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .zIndex(0f)
+                .fillMaxWidth()
+                .heightIn(min = 104.dp)
+                .padding(start = 72.dp)
+                .zIndex(0f),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Middle Column
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 88.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Row 1: Title (Full width, zero cutoff)
-                    Row(
+                    MediaTitleWithSync(
+                        title = item.title,
+                        isDirtyLocal = isDirtyLocal,
+                        maxLines = 2,
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.title,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (isDirtyLocal) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = "Pending sync",
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
+                    )
 
-                    // Row 2: Format and Transparent Average Score (normal space, no dot)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (resolvedFormat.isNotBlank()) {
                             Text(
                                 text = resolvedFormat,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
 
                         if (showScoreBadge && avgScore != null) {
                             val smileyColor = when {
-                                avgScore >= 75 -> Color(0xFF22C55E) // Green
-                                avgScore >= 60 -> Color(0xFFEAB308) // Amber
-                                else -> Color(0xFFEF4444) // Red
+                                avgScore >= 75 -> Color(0xFF22C55E)
+                                avgScore >= 60 -> Color(0xFFEAB308)
+                                else -> Color(0xFFEF4444)
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.SentimentSatisfied,
                                     contentDescription = null,
                                     tint = smileyColor,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = "$avgScore%",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
 
-                    // Row 3: Personal Score + Status (unboxed, same font size as score) + Progress Count
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
+                                modifier = Modifier.weight(1f),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val scoreText = if (rating != null) {
-                                    val formatted = if (rating % 1.0 == 0.0) rating.toInt().toString() else "%.1f".format(rating)
-                                    "Score: $formatted"
-                                } else {
-                                    "Score: ?"
+                                if (showScoreBadge) {
+                                    val scoreText = if (rating != null) {
+                                        "Score: ${"%.1f".format(rating)}"
+                                    } else {
+                                        "Score: ?"
+                                    }
+                                    Text(
+                                        text = scoreText,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                                Text(
-                                    text = scoreText,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
 
                                 if (showStatusBadge) {
-                                    val statusColor = item.userStatus.color()
                                     Text(
                                         text = item.userStatus.displayName,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = statusColor
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = statusColor,
                                     )
                                 }
                             }
 
-                            val progressCountText = "${formatProgress(displayProgress)} / ${displayProgressTotal?.takeIf { it > 0 }?.let { formatProgress(it) } ?: "?"}"
                             Text(
-                                text = progressCountText,
+                                text = formatProgressText(displayProgress, displayProgressTotal, primaryUnitPrefix),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                maxLines = 1,
+                                softWrap = false,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
-                        // Row 4: Progress Bar (Always render track if total > 0 or progress > 0)
-                        val showProgressBar = (displayProgressTotal != null && displayProgressTotal > 0) || displayProgress > 0 || isCompleted
-                        if (showProgressBar) {
-                            val progressFraction = remember(displayProgress, displayProgressTotal, isCompleted) {
-                                if (isCompleted) 1f
-                                else if (displayProgressTotal != null && displayProgressTotal > 0) {
-                                    (displayProgress / displayProgressTotal).toFloat().coerceIn(0f, 1f)
-                                } else if (displayProgress > 0) 1f
-                                else 0f
-                            }
+                        if (shouldShowProgressBar(displayProgressTotal, isCompleted)) {
+                            val progressFraction = formatProgressFraction(displayProgress, displayProgressTotal, isCompleted)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.dp)
                                     .clip(RoundedCornerShape(1.5.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                             ) {
                                 if (progressFraction > 0f) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth(progressFraction)
                                             .fillMaxHeight()
-                                            .background(if (isCompleted) StatusCompleted else MaterialTheme.colorScheme.primary)
+                                            .background(if (isCompleted) StatusCompleted else MaterialTheme.colorScheme.primary),
                                     )
                                 }
                             }
@@ -1108,7 +1082,6 @@ private fun DetailedListMediaItem(
                     }
                 }
 
-                // 3. Right Action: Only render '+' button when item is not completed
                 if (!isCompleted && onIncrementProgress != null) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
@@ -1118,17 +1091,51 @@ private fun DetailedListMediaItem(
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                             .combinedClickable(
                                 onClick = { onIncrementProgress(item.id) },
-                                onLongClick = { onOpenProgressDialog?.invoke(item) }
+                                onLongClick = { onOpenProgressDialog?.invoke(item) },
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Increment progress",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(20.dp),
                         )
                     }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(1f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(72.dp)
+                    .fillMaxHeight()
+                    .align(Alignment.CenterStart)
+                    .shadow(3.dp, coverShape),
+            ) {
+                CoverImage(
+                    coverImagePath = item.coverImagePath,
+                    title = item.title,
+                    coverImageUrl = item.coverImageUrl,
+                    shape = coverShape,
+                    isObscured = isAdultObscured,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { if (isSelected) alpha = 0.76f },
+                )
+                if (isSelected) {
+                    SelectionCheckmarkBadge(
+                        size = 20.dp,
+                        iconSize = 13.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp),
+                    )
                 }
             }
         }

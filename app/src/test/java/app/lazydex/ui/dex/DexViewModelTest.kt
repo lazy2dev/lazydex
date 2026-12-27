@@ -1,6 +1,7 @@
 package app.lazydex.ui.dex
 
 import app.lazydex.data.local.DisplayPreferences
+import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
 import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
@@ -64,6 +65,17 @@ class DexViewModelTest {
             displayPrefsFlow.value = displayPrefsFlow.value.copy(listVariant = variant)
         }
 
+        var lastGridColumnsArg: Int? = null
+
+        override suspend fun setDisplayMode(mode: LibraryDisplayMode) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(displayMode = mode)
+        }
+
+        override suspend fun setGridColumns(columns: Int) {
+            lastGridColumnsArg = columns
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(gridColumns = columns)
+        }
+
         override suspend fun setShowTypeTabs(enabled: Boolean) {
             displayPrefsFlow.value = displayPrefsFlow.value.copy(showTypeTabs = enabled)
         }
@@ -111,10 +123,12 @@ class DexViewModelTest {
         override suspend fun delete(id: String) {}
         override suspend fun replaceAll(items: List<MediaItem>) {}
         override suspend fun updateStatus(ids: Collection<String>, status: UserStatus) {
+            updateStatusError?.let { throw it }
             itemsFlow.value = itemsFlow.value.map { item ->
                 if (item.id in ids) item.copy(userStatus = status) else item
             }
         }
+        var updateStatusError: Throwable? = null
         override suspend fun deleteItems(ids: Collection<String>) {
             itemsFlow.value = itemsFlow.value.filterNot { it.id in ids }
         }
@@ -841,6 +855,115 @@ class DexViewModelTest {
 
         assertFalse(viewModel.uiState.value.showTypeTabs)
         assertEquals(StatusShortcutMode.TOP_CHIP, viewModel.uiState.value.statusShortcutMode)
+    }
+
+    @Test
+    fun `batchSelectionSummary resolves uniform and mixed statuses across all items`() = runTest(testDispatcher) {
+        val novelCurrent = MediaItem(id = "n1", mediaType = MediaType.NOVEL, userStatus = UserStatus.CURRENT, title = "N1", lastUpdated = 1L, dateAdded = 1L)
+        val novelCompleted = MediaItem(id = "n2", mediaType = MediaType.NOVEL, userStatus = UserStatus.COMPLETED, title = "N2", lastUpdated = 2L, dateAdded = 2L)
+        val animeCompleted = MediaItem(id = "a1", mediaType = MediaType.ANIME, userStatus = UserStatus.COMPLETED, title = "A1", lastUpdated = 3L, dateAdded = 3L)
+        repository.itemsFlow.value = listOf(novelCurrent, novelCompleted, animeCompleted)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        // Uniform across different tabs (Novel + Anime both COMPLETED)
+        viewModel.toggleSelection("n2")
+        viewModel.toggleSelection("a1")
+        advanceUntilIdle()
+        assertEquals(UserStatus.COMPLETED, viewModel.uiState.value.initialBatchStatus)
+        assertFalse(viewModel.uiState.value.isMixedBatchSelection)
+
+        // Mixed when adding hidden/off-filter CURRENT item
+        viewModel.setSearchQuery("A1")
+        viewModel.toggleSelection("n1")
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.initialBatchStatus)
+        assertTrue(viewModel.uiState.value.isMixedBatchSelection)
+    }
+
+    @Test
+    fun `updateStatusForSelected retains selection and sets statusMessage on failure`() = runTest(testDispatcher) {
+        val item = MediaItem(id = "i1", mediaType = MediaType.GAME, userStatus = UserStatus.PLANNING, title = "Game", lastUpdated = 1L, dateAdded = 1L)
+        repository.itemsFlow.value = listOf(item)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.toggleSelection("i1")
+        advanceUntilIdle()
+        repository.updateStatusError = IllegalStateException("DB write failed")
+
+        viewModel.updateStatusForSelected(UserStatus.COMPLETED)
+        advanceUntilIdle()
+
+        assertEquals(setOf("i1"), viewModel.uiState.value.selectedIds)
+        assertEquals("Couldn't update status. Please try again.", viewModel.uiState.value.statusMessage)
+
+        viewModel.clearStatusMessage()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.statusMessage)
+    }
+
+    @Test
+    fun `updateStatusForSelected clears only updated ids on success`() = runTest(testDispatcher) {
+        val a = MediaItem(id = "a", mediaType = MediaType.MOVIE, userStatus = UserStatus.CURRENT, title = "A", lastUpdated = 1L, dateAdded = 1L)
+        val b = MediaItem(id = "b", mediaType = MediaType.TV, userStatus = UserStatus.PLANNING, title = "B", lastUpdated = 2L, dateAdded = 2L)
+        repository.itemsFlow.value = listOf(a, b)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.toggleSelection("a")
+        viewModel.toggleSelection("b")
+        advanceUntilIdle()
+
+        viewModel.updateStatusForSelected(UserStatus.PAUSED)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.selectedIds.isEmpty())
+        assertEquals(UserStatus.PAUSED, repository.itemsFlow.value.first { it.id == "a" }.userStatus)
+        assertEquals(UserStatus.PAUSED, repository.itemsFlow.value.first { it.id == "b" }.userStatus)
+        assertNull(viewModel.uiState.value.statusMessage)
+    }
+
+    @Test
+    fun `setDisplayMode updates uiState for all 5 modes`() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        LibraryDisplayMode.entries.forEach { mode ->
+            viewModel.setDisplayMode(mode)
+            advanceUntilIdle()
+            assertEquals(mode, viewModel.uiState.value.displayMode)
+        }
+    }
+
+    @Test
+    fun `setGridColumns delegates value to ThemePreferences`() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.setGridColumns(4)
+        advanceUntilIdle()
+        assertEquals(4, themePreferences.lastGridColumnsArg)
+        assertEquals(4, viewModel.uiState.value.gridColumns)
+
+        viewModel.setGridColumns(0)
+        advanceUntilIdle()
+        assertEquals(0, themePreferences.lastGridColumnsArg)
+        assertEquals(0, viewModel.uiState.value.gridColumns)
+    }
+
+    @Test
+    fun `setListVariant updates uiState`() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.setListVariant(ListVariant.DETAILED)
+        advanceUntilIdle()
+        assertEquals(ListVariant.DETAILED, viewModel.uiState.value.listVariant)
+
+        viewModel.setListVariant(ListVariant.COMPACT)
+        advanceUntilIdle()
+        assertEquals(ListVariant.COMPACT, viewModel.uiState.value.listVariant)
     }
 }
 

@@ -1,6 +1,5 @@
 package app.lazydex.ui.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.PagerState
@@ -60,8 +59,6 @@ fun TabText(
     text: String,
     badgeCount: Int? = null,
 ) {
-    val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -73,7 +70,6 @@ fun TabText(
         if (badgeCount != null) {
             Pill(
                 text = "$badgeCount",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = pillAlpha),
                 fontSize = 10.sp,
             )
         }

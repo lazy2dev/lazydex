@@ -55,7 +55,13 @@ enum class LibraryDisplayMode {
     COMFORTABLE_GRID,
     LIST,
     COVER_ONLY_GRID,
-    PANORAMA_COMFORTABLE_GRID
+    PANORAMA_COMFORTABLE_GRID;
+
+    companion object {
+        fun fromNameOrDefault(name: String?): LibraryDisplayMode {
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: LIST
+        }
+    }
 }
 
 enum class LibraryGroupMode {
@@ -123,6 +129,8 @@ open class ThemePreferences(
     private val customDataStore: DataStore<Preferences>? = null
 ) {
     companion object {
+        const val MAX_GRID_COLUMNS = 10
+
         val THEME_MODE_KEY = stringPreferencesKey("theme_mode")
         val THEME_PRESET_KEY = stringPreferencesKey("theme_preset")
         val AMOLED_MODE_KEY = booleanPreferencesKey("amoled_mode")
@@ -206,16 +214,10 @@ open class ThemePreferences(
 
     open val displayPreferences: Flow<DisplayPreferences> by lazy {
         dataStore.data.map { preferences ->
-            val modeStr = preferences[DISPLAY_MODE_KEY] ?: LibraryDisplayMode.LIST.name
-            val mode = try {
-                LibraryDisplayMode.valueOf(modeStr)
-            } catch (_: Exception) {
-                LibraryDisplayMode.LIST
-            }
             DisplayPreferences(
-                displayMode = mode,
+                displayMode = LibraryDisplayMode.fromNameOrDefault(preferences[DISPLAY_MODE_KEY]),
                 listVariant = ListVariant.fromNameOrDefault(preferences[LIST_VARIANT_KEY]),
-                gridColumns = preferences[GRID_COLUMNS_KEY] ?: 0,
+                gridColumns = (preferences[GRID_COLUMNS_KEY] ?: 0).coerceIn(0, MAX_GRID_COLUMNS),
                 showTypeTabs = preferences[SHOW_TYPE_TABS_KEY] ?: true,
                 showProgressBadge = preferences[SHOW_PROGRESS_BADGE_KEY] ?: true,
                 showStatusBadge = preferences[SHOW_STATUS_BADGE_KEY] ?: true,
@@ -289,7 +291,7 @@ open class ThemePreferences(
 
     open suspend fun setGridColumns(columns: Int) {
         dataStore.edit { preferences ->
-            preferences[GRID_COLUMNS_KEY] = columns
+            preferences[GRID_COLUMNS_KEY] = columns.coerceIn(0, MAX_GRID_COLUMNS)
         }
     }
 

@@ -5,39 +5,30 @@
 
 package app.lazydex.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,29 +41,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
+import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.SortDirection
 import app.lazydex.domain.model.SortField
 import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.TypeConfig
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-
-private object SettingsItemsPaddings {
-    val Horizontal = 24.dp
-    val Vertical = 10.dp
-}
 
 @Composable
 fun DexSettingsSheet(
-    sheetState: SheetState,
     onDismissRequest: () -> Unit,
     selectedFormatId: String?,
     availableFormats: List<TypeConfig>,
@@ -106,6 +88,7 @@ fun DexSettingsSheet(
     showItemCount: Boolean = false,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
+    sheetState: SheetState? = null,
     onToggleShowItemCount: (Boolean) -> Unit = {},
     selectedStatus: StatusFilter = StatusFilter.ALL,
     perStatusCounts: Map<StatusFilter, Int> = emptyMap(),
@@ -118,17 +101,14 @@ fun DexSettingsSheet(
     val pagerState = rememberPagerState { tabs.size }
     val coroutineScope = rememberCoroutineScope()
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        modifier = modifier
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
             PrimaryTabRow(
@@ -330,7 +310,7 @@ private fun FilterPage(
                 onApply = onSetTagFilters,
             )
             else -> null
-        }
+        }?.takeIf { it.items.isNotEmpty() }
 
         if (dialogConfig != null) {
             val initialChecked = remember(dialogConfig.items, dialogConfig.includedLower) {
@@ -446,19 +426,47 @@ private fun DisplayPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp)
     ) {
-        SettingsChipRow(title = "List style") {
-            FilterChip(
-                selected = listVariant == ListVariant.COMPACT,
-                onClick = { onSelectListVariant(ListVariant.COMPACT) },
-                label = { Text("Compact") }
+        SettingsChipRow(title = "Display mode") {
+            val displayModes = listOf(
+                LibraryDisplayMode.COMPACT_GRID to "Compact grid",
+                LibraryDisplayMode.COMFORTABLE_GRID to "Comfortable grid",
+                LibraryDisplayMode.LIST to "List",
+                LibraryDisplayMode.COVER_ONLY_GRID to "Cover-only grid",
+                LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID to "Panorama grid",
             )
-            FilterChip(
-                selected = listVariant == ListVariant.DETAILED,
-                onClick = { onSelectListVariant(ListVariant.DETAILED) },
-                label = { Text("Detailed") }
+            displayModes.forEach { (mode, label) ->
+                FilterChip(
+                    selected = displayMode == mode,
+                    onClick = { onSelectDisplayMode(mode) },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        if (displayMode == LibraryDisplayMode.LIST) {
+            SettingsChipRow(title = "List style") {
+                FilterChip(
+                    selected = listVariant == ListVariant.COMPACT,
+                    onClick = { onSelectListVariant(ListVariant.COMPACT) },
+                    label = { Text("Compact") }
+                )
+                FilterChip(
+                    selected = listVariant == ListVariant.DETAILED,
+                    onClick = { onSelectListVariant(ListVariant.DETAILED) },
+                    label = { Text("Detailed") }
+                )
+            }
+        } else {
+            SliderItem(
+                label = "Items per row",
+                value = gridColumns,
+                valueRange = 0..ThemePreferences.MAX_GRID_COLUMNS,
+                valueString = { if (it == 0) "Auto" else it.toString() },
+                onChange = onSelectGridColumns,
             )
         }
 
@@ -523,183 +531,6 @@ private fun DisplayPage(
             )
         }
     }
-}
-
-@Composable
-private fun SettingsChipRow(
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable FlowRowScope.() -> Unit
-) {
-    Column(modifier = modifier) {
-        HeadingItem(text = title)
-        FlowRow(
-            modifier = Modifier.padding(
-                start = SettingsItemsPaddings.Horizontal,
-                top = 0.dp,
-                end = SettingsItemsPaddings.Horizontal,
-                bottom = SettingsItemsPaddings.Vertical,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun SliderItem(
-    label: String,
-    value: Int,
-    onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val haptic = LocalHapticFeedback.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsItemsPaddings.Horizontal,
-                vertical = SettingsItemsPaddings.Vertical
-            )
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Pill(
-                text = if (value == 0) "Auto" else value.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { newValue ->
-                val rounded = newValue.roundToInt()
-                if (rounded != value) {
-                    onChange(rounded)
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-            },
-            valueRange = 0f..10f,
-            steps = 9,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun HeadingItem(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsItemsPaddings.Horizontal,
-                vertical = SettingsItemsPaddings.Vertical
-            ),
-    )
-}
-
-@Composable
-private fun BaseSettingsItem(
-    label: String,
-    widget: @Composable RowScope.() -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsItemsPaddings.Horizontal,
-                vertical = SettingsItemsPaddings.Vertical
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        widget()
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun CheckboxItem(
-    label: String,
-    checked: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BaseSettingsItem(
-        label = label,
-        widget = {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = null,
-            )
-        },
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun BaseSortItem(
-    label: String,
-    icon: ImageVector?,
-    onClick: () -> Unit
-) {
-    BaseSettingsItem(
-        label = label,
-        widget = {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.size(24.dp))
-            }
-        },
-        onClick = onClick,
-    )
-}
-
-@Composable
-private fun SortItem(
-    label: String,
-    sortDescending: Boolean?,
-    onClick: () -> Unit
-) {
-    val arrowIcon = when (sortDescending) {
-        true -> Icons.Default.ArrowDownward
-        false -> Icons.Default.ArrowUpward
-        null -> null
-    }
-    BaseSortItem(
-        label = label,
-        icon = arrowIcon,
-        onClick = onClick
-    )
 }
 
 @Composable

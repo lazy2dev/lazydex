@@ -145,6 +145,38 @@ class MediaCardTest {
     }
 
     @Test
+    fun `progress helpers handle null, zero, overflow, and completed states`() {
+        assertEquals(0f, formatProgressFraction(progress = 12.0, total = null, isCompleted = false), 0.001f)
+        assertEquals(0f, formatProgressFraction(progress = 12.0, total = 0.0, isCompleted = false), 0.001f)
+        assertEquals(0.5f, formatProgressFraction(progress = 5.0, total = 10.0, isCompleted = false), 0.001f)
+        assertEquals(1f, formatProgressFraction(progress = 15.0, total = 10.0, isCompleted = false), 0.001f)
+        assertEquals(1f, formatProgressFraction(progress = 0.0, total = null, isCompleted = true), 0.001f)
+
+        assertFalse(shouldShowProgressBar(total = null, isCompleted = false))
+        assertFalse(shouldShowProgressBar(total = 0.0, isCompleted = false))
+        assertTrue(shouldShowProgressBar(total = 12.0, isCompleted = false))
+        assertTrue(shouldShowProgressBar(total = null, isCompleted = true))
+
+        assertEquals("Ch. 12 / ?", formatProgressText(progress = 12.0, total = null, prefix = "Ch."))
+        assertEquals("Ep. 5 / 24", formatProgressText(progress = 5.0, total = 24.0, prefix = "Ep."))
+        assertEquals("Ch. 3 / ?", formatProgressText(progress = 3.0, total = 0.0, prefix = "Ch."))
+
+        val fallbackItem = MediaItem(
+            id = "p1",
+            title = "Fallback",
+            progress = 0.0,
+            currentProgress = 7,
+            progressTotal = null,
+            totalItems = 20,
+            userStatus = UserStatus.CURRENT,
+            lastUpdated = 1L,
+            dateAdded = 1L,
+        )
+        assertEquals(7.0, fallbackItem.resolvedProgress(), 0.001)
+        assertEquals(20.0, fallbackItem.resolvedProgressTotal()!!, 0.001)
+    }
+
+    @Test
     fun `adult item obscuring depends strictly on item isAdult and blurAdultCovers flag`() {
         val adultItem = MediaItem(
             id = "adult1",
