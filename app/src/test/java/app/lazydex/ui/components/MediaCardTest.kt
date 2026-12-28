@@ -1,6 +1,5 @@
 package app.lazydex.ui.components
 
-import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.UserStatus
 import org.junit.Assert.assertEquals
@@ -41,126 +40,18 @@ class MediaCardTest {
     }
 
     @Test
-    fun `resolveHasSecondaryProgress hides volume controls for Anime and standard Manga`() {
-        // AC-1: Anime entry with no secondary progress hides secondary counter
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_anime", secondaryProgress = 0.0))
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_anime_movie", secondaryProgress = 0.0))
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_manga", secondaryProgress = 0.0))
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_manhwa", secondaryProgress = 0.0))
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_novel", secondaryProgress = 0.0))
+    fun `formatCompactProgressBadge handles totals, unknown, negative, and decimal values`() {
+        assertEquals("12/200", formatCompactProgressBadge(progress = 12.0, total = 200.0))
+        assertEquals("12", formatCompactProgressBadge(progress = 12.0, total = null))
+        assertEquals("12", formatCompactProgressBadge(progress = 12.0, total = 0.0))
+        assertEquals("0/20", formatCompactProgressBadge(progress = -3.0, total = 20.0))
+        assertEquals("12.3/200", formatCompactProgressBadge(progress = 12.3333, total = 200.0))
+        assertEquals("12/200", formatCompactProgressBadge(progress = 12.04, total = 200.0))
+        assertEquals("12/20.5", formatCompactProgressBadge(progress = 12.0, total = 20.5))
     }
 
     @Test
-    fun `resolveHasSecondaryProgress shows volume controls for formats with volumes`() {
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_novel_ln"))
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_manga_jp"))
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_tv"))
-        assertFalse(resolveHasSecondaryProgress(typeId = "typ_anime_series"))
-    }
-
-    @Test
-    fun `resolveHasSecondaryProgress shows secondary controls when item has existing secondary progress`() {
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_manga", secondaryProgress = 4.0))
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_manga", secondaryProgressTotal = 8.0))
-        assertTrue(resolveHasSecondaryProgress(typeId = "typ_anime", hasSecondaryOverride = true))
-    }
-
-    @Test
-    fun `resolveUnitPrefix returns correct primary and secondary labels`() {
-        // Primary
-        assertEquals("Ep.", resolveUnitPrefix(MediaType.ANIME, isSecondary = false))
-        assertEquals("Ep.", resolveUnitPrefix(MediaType.TV, isSecondary = false))
-        assertEquals("Ch.", resolveUnitPrefix(MediaType.MANGA, isSecondary = false))
-        assertEquals("Ch.", resolveUnitPrefix(MediaType.NOVEL, isSecondary = false))
-        assertEquals("Min.", resolveUnitPrefix(MediaType.MOVIE, isSecondary = false))
-        assertEquals("Hr.", resolveUnitPrefix(MediaType.GAME, isSecondary = false))
-
-        // Secondary
-        assertEquals("Season", resolveUnitPrefix(MediaType.TV, isSecondary = true))
-        assertEquals("Season", resolveUnitPrefix(MediaType.ANIME, isSecondary = true))
-        assertEquals("Vol.", resolveUnitPrefix(MediaType.MANGA, isSecondary = true))
-        assertEquals("Vol.", resolveUnitPrefix(MediaType.NOVEL, isSecondary = true))
-    }
-
-    @Test
-    fun `toMediaCardUiState maps entity properties accurately`() {
-        val item = MediaItem(
-            id = "m1",
-            typeId = "typ_manhwa",
-            title = "Solo Leveling",
-            progress = 179.0,
-            progressTotal = 200.0,
-            secondaryProgress = 0.0,
-            secondaryProgressTotal = null,
-            userStatus = UserStatus.CURRENT,
-            rating = 8.5,
-            averageScore = 84,
-            lastUpdated = 1000L,
-            dateAdded = 500L,
-        )
-
-        val uiState = item.toMediaCardUiState()
-        assertEquals("m1", uiState.id)
-        assertEquals("Solo Leveling", uiState.title)
-        assertEquals("Manhwa", uiState.formatName)
-        assertEquals(179.0, uiState.progress, 0.001)
-        assertEquals(200.0, uiState.progressTotal!!, 0.001)
-        assertFalse(uiState.hasSecondaryProgress)
-        assertEquals(170, uiState.scoreRaw)
-        assertEquals(84, uiState.averageScore)
-        assertFalse(uiState.isDirtyLocal)
-    }
-
-    @Test
-    fun `MediaCardUiState roundtrip preserves integrity`() {
-        val uiState = MediaCardUiState(
-            id = "ln1",
-            title = "Overlord",
-            formatName = "Light Novel",
-            coverPath = "/covers/overlord.jpg",
-            coverUrl = "https://example.com/overlord.jpg",
-            progress = 16.0,
-            progressTotal = 18.0,
-            secondaryProgress = 16.0,
-            secondaryProgressTotal = 18.0,
-            hasSecondaryProgress = true,
-            isDirtyLocal = true,
-            scoreRaw = 180,
-            userStatus = UserStatus.CURRENT,
-            averageScore = 88,
-            lastUpdated = 2000L,
-            mediaType = MediaType.NOVEL,
-        )
-
-        val item = uiState.toMediaItem()
-        assertEquals("ln1", item.id)
-        assertEquals("Overlord", item.title)
-        assertEquals(16.0, item.progress, 0.001)
-        assertEquals(18.0, item.progressTotal!!, 0.001)
-        assertEquals(16.0, item.secondaryProgress, 0.001)
-        assertEquals(18.0, item.secondaryProgressTotal!!, 0.001)
-        assertEquals(9.0, item.rating!!, 0.001)
-        assertEquals(88, item.averageScore)
-        assertEquals(UserStatus.CURRENT, item.userStatus)
-    }
-
-    @Test
-    fun `progress helpers handle null, zero, overflow, and completed states`() {
-        assertEquals(0f, formatProgressFraction(progress = 12.0, total = null, isCompleted = false), 0.001f)
-        assertEquals(0f, formatProgressFraction(progress = 12.0, total = 0.0, isCompleted = false), 0.001f)
-        assertEquals(0.5f, formatProgressFraction(progress = 5.0, total = 10.0, isCompleted = false), 0.001f)
-        assertEquals(1f, formatProgressFraction(progress = 15.0, total = 10.0, isCompleted = false), 0.001f)
-        assertEquals(1f, formatProgressFraction(progress = 0.0, total = null, isCompleted = true), 0.001f)
-
-        assertFalse(shouldShowProgressBar(total = null, isCompleted = false))
-        assertFalse(shouldShowProgressBar(total = 0.0, isCompleted = false))
-        assertTrue(shouldShowProgressBar(total = 12.0, isCompleted = false))
-        assertTrue(shouldShowProgressBar(total = null, isCompleted = true))
-
-        assertEquals("Ch. 12 / ?", formatProgressText(progress = 12.0, total = null, prefix = "Ch."))
-        assertEquals("Ep. 5 / 24", formatProgressText(progress = 5.0, total = 24.0, prefix = "Ep."))
-        assertEquals("Ch. 3 / ?", formatProgressText(progress = 3.0, total = 0.0, prefix = "Ch."))
-
+    fun `resolvedProgress falls back to currentProgress and totalItems`() {
         val fallbackItem = MediaItem(
             id = "p1",
             title = "Fallback",
@@ -177,44 +68,56 @@ class MediaCardTest {
     }
 
     @Test
-    fun `adult item obscuring depends strictly on item isAdult and blurAdultCovers flag`() {
-        val adultItem = MediaItem(
-            id = "adult1",
-            title = "Adult Media",
-            userStatus = UserStatus.PLANNING,
-            lastUpdated = 1000L,
-            dateAdded = 1000L,
-            isAdult = true
-        )
-        val nonAdultItem = MediaItem(
-            id = "regular1",
-            title = "Regular Media",
-            userStatus = UserStatus.PLANNING,
-            lastUpdated = 1000L,
-            dateAdded = 1000L,
-            isAdult = false
-        )
-
-        assertTrue("Adult item with blur enabled must be obscured", adultItem.isAdult && true)
-        assertFalse("Adult item with blur disabled must not be obscured", adultItem.isAdult && false)
-        assertFalse("Non-adult item must never be obscured", nonAdultItem.isAdult && true)
+    fun `hasDisplayableScore rejects null, zero, and negative ratings`() {
+        assertFalse(hasDisplayableScore(null))
+        assertFalse(hasDisplayableScore(0.0))
+        assertFalse(hasDisplayableScore(-1.0))
+        assertTrue(hasDisplayableScore(0.5))
+        assertTrue(hasDisplayableScore(4.5))
     }
 
     @Test
-    fun `format badge resolves to sub-format rather than generic type`() {
-        val animeFormat = resolveFormatName(typeId = "typ_anime")
-        val movieFormat = resolveFormatName(typeId = "typ_anime", extraFormat = "MOVIE")
+    fun `hasRemainingProgress depends strictly on progress vs maxProgress`() {
+        fun item(progress: Double, total: Double?, status: UserStatus) = MediaItem(
+            id = "i",
+            title = "T",
+            progress = progress,
+            progressTotal = total,
+            userStatus = status,
+            lastUpdated = 1L,
+            dateAdded = 1L,
+        )
 
-        assertEquals("TV", animeFormat)
-        assertEquals("Movie", movieFormat)
+        // Unknown / invalid max progress -> show +
+        assertTrue(item(50.0, null, UserStatus.CURRENT).hasRemainingProgress())
+        assertTrue(item(50.0, 0.0, UserStatus.COMPLETED).hasRemainingProgress())
+        assertTrue(item(5.0, Double.NaN, UserStatus.DROPPED).hasRemainingProgress())
 
-        val novelFormat = resolveFormatName(typeId = "typ_novel")
-        val lightNovelFormat = resolveFormatName(typeId = "typ_novel_ln")
+        // Progress < max -> show + regardless of status
+        assertTrue(item(4.0, 12.0, UserStatus.COMPLETED).hasRemainingProgress())
+        assertTrue(item(1.0, 12.0, UserStatus.DROPPED).hasRemainingProgress())
+        assertTrue(item(4.0, 12.0, UserStatus.PAUSED).hasRemainingProgress())
+        assertTrue(item(0.0, 1.0, UserStatus.PLANNING).hasRemainingProgress())
+        assertTrue(item(-1.0, 12.0, UserStatus.CURRENT).hasRemainingProgress())
 
-        assertEquals("Novel", novelFormat)
-        assertEquals("Light Novel", lightNovelFormat)
+        // Progress >= max -> hide + regardless of status
+        assertFalse(item(12.0, 12.0, UserStatus.CURRENT).hasRemainingProgress())
+        assertFalse(item(12.0, 12.0, UserStatus.REPEATING).hasRemainingProgress())
+        assertFalse(item(15.0, 12.0, UserStatus.PAUSED).hasRemainingProgress())
+        assertFalse(item(1.0, 1.0, UserStatus.COMPLETED).hasRemainingProgress())
+    }
 
-        val gameFormat = resolveFormatName(typeId = "typ_game")
-        assertEquals("PC", gameFormat)
+    @Test
+    fun `normalizeCountryBadge returns uppercase 2-letter ASCII code or null`() {
+        assertEquals("KR", normalizeCountryBadge("kr"))
+        assertEquals("JP", normalizeCountryBadge(" jp "))
+        assertEquals("CN", normalizeCountryBadge("CN"))
+        assertEquals(null, normalizeCountryBadge(null))
+        assertEquals(null, normalizeCountryBadge(""))
+        assertEquals(null, normalizeCountryBadge("   "))
+        assertEquals(null, normalizeCountryBadge("JPN"))
+        assertEquals(null, normalizeCountryBadge("K"))
+        assertEquals(null, normalizeCountryBadge("12"))
+        assertEquals(null, normalizeCountryBadge("K1"))
     }
 }

@@ -25,12 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.lazydex.ui.components.Badge
 import app.lazydex.ui.components.BadgeGroup
 import app.lazydex.ui.components.CoverImage
+import app.lazydex.ui.components.ScoreBadge
 import app.lazydex.ui.statistics.TopRatedMediaCardData
-import app.lazydex.ui.theme.getRatingColor
-import java.util.Locale
 
 @Composable
 fun TopRatedGallery(
@@ -99,11 +97,7 @@ private fun TopRatedCompactCard(
                 .align(Alignment.TopStart)
                 .padding(6.dp)
         ) {
-            Badge(
-                text = String.format(Locale.US, "★ %.1f", item.rating),
-                color = getRatingColor(item.rating),
-                textColor = Color.White
-            )
+            ScoreBadge(rating = item.rating)
         }
 
         Text(

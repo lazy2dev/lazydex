@@ -47,11 +47,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.ui.components.Badge
 import app.lazydex.ui.components.BadgeGroup
 import app.lazydex.ui.components.AdaptiveSheet
 import app.lazydex.ui.components.CoverImage
+import app.lazydex.ui.components.ProgressBadge
+import app.lazydex.ui.components.formatCompactProgressBadge
 import app.lazydex.ui.components.icon
+import app.lazydex.ui.components.resolvedProgress
+import app.lazydex.ui.components.resolvedProgressTotal
 import app.lazydex.ui.settings.components.TextPreferenceWidget
 
 private val HorizontalPadding = 24.dp
@@ -167,12 +170,8 @@ private fun DuplicateMediaListItem(
     isObscured: Boolean,
     onOpenMedia: () -> Unit,
 ) {
-    val progressBadgeText = remember(item.currentProgress, item.totalItems) {
-        if (item.totalItems != null) {
-            "${item.currentProgress} / ${item.totalItems}"
-        } else {
-            "${item.currentProgress}"
-        }
+    val progressBadgeText = remember(item.progress, item.currentProgress, item.progressTotal, item.totalItems) {
+        formatCompactProgressBadge(item.resolvedProgress(), item.resolvedProgressTotal())
     }
     val typeLabel = remember(item.mediaType, item.format) {
         item.format.ifBlank { item.mediaType.displayName }.uppercase()
@@ -202,11 +201,7 @@ private fun DuplicateMediaListItem(
                     .padding(4.dp)
                     .align(Alignment.TopStart),
             ) {
-                Badge(
-                    color = MaterialTheme.colorScheme.secondary,
-                    textColor = MaterialTheme.colorScheme.onSecondary,
-                    text = progressBadgeText,
-                )
+                ProgressBadge(text = progressBadgeText)
             }
         }
 

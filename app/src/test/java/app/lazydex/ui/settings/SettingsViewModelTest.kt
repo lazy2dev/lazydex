@@ -167,6 +167,18 @@ class SettingsViewModelTest {
             _displayPreferences.value = _displayPreferences.value.copy(showScoreBadge = enabled)
         }
 
+        override suspend fun setShowFormatBadge(enabled: Boolean) {
+            _displayPreferences.value = _displayPreferences.value.copy(showFormatBadge = enabled)
+        }
+
+        override suspend fun setShowCountryBadge(enabled: Boolean) {
+            _displayPreferences.value = _displayPreferences.value.copy(showCountryBadge = enabled)
+        }
+
+        override suspend fun setShowQuickIncrementButton(enabled: Boolean) {
+            _displayPreferences.value = _displayPreferences.value.copy(showQuickIncrementButton = enabled)
+        }
+
         override suspend fun setShowItemCount(enabled: Boolean) {
             _displayPreferences.value = _displayPreferences.value.copy(showItemCount = enabled)
         }

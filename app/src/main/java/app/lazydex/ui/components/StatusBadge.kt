@@ -1,12 +1,12 @@
 package app.lazydex.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.LocalLibrary
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.lazydex.domain.model.UserStatus
@@ -18,12 +18,12 @@ import app.lazydex.ui.theme.StatusPlanning
 import app.lazydex.ui.theme.StatusRepeating
 
 fun UserStatus.icon(): ImageVector = when (this) {
-    UserStatus.CURRENT -> Icons.Default.LocalLibrary
-    UserStatus.PLANNING -> Icons.Default.BookmarkBorder
-    UserStatus.COMPLETED -> Icons.Default.TaskAlt
-    UserStatus.PAUSED -> Icons.Default.PauseCircle
-    UserStatus.DROPPED -> Icons.Default.Cancel
-    UserStatus.REPEATING -> Icons.Default.Repeat
+    UserStatus.CURRENT -> Icons.Rounded.PlayCircle
+    UserStatus.PLANNING -> Icons.Rounded.Bookmark
+    UserStatus.COMPLETED -> Icons.Rounded.CheckCircle
+    UserStatus.PAUSED -> Icons.Rounded.PauseCircle
+    UserStatus.DROPPED -> Icons.Rounded.Cancel
+    UserStatus.REPEATING -> Icons.Rounded.Repeat
 }
 
 fun UserStatus.color(): Color = when (this) {

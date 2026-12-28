@@ -86,4 +86,18 @@ class ThemePreferencesTest {
         prefs.setHasCompletedOnboarding(true)
         assertEquals(true, prefs.hasCompletedOnboarding.first())
     }
+
+    @Test
+    fun `showCountryBadge defaults to false and persists true`() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.root, "country_badge_prefs.preferences_pb") }
+        )
+        val prefs = ThemePreferences(customDataStore = dataStore)
+
+        assertEquals(false, prefs.displayPreferences.first().showCountryBadge)
+
+        prefs.setShowCountryBadge(true)
+        assertEquals(true, prefs.displayPreferences.first().showCountryBadge)
+    }
 }

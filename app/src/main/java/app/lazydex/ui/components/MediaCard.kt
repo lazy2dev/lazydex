@@ -2,7 +2,6 @@
 
 package app.lazydex.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,169 +14,45 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.SentimentDissatisfied
-import androidx.compose.material.icons.outlined.SentimentNeutral
-import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import app.lazydex.data.local.LibraryDisplayMode
-import app.lazydex.data.local.ListVariant
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
-import app.lazydex.util.formatRelativeTime
-import app.lazydex.ui.theme.StatusCompleted
-import app.lazydex.ui.theme.StatusDropped
-import app.lazydex.ui.theme.StatusOnHold
-import app.lazydex.ui.theme.getRatingColor
+import java.util.Locale
 
-@Immutable
-data class MediaCardUiState(
-    val id: String,
-    val title: String,
-    val formatName: String,
-    val coverPath: String,
-    val coverUrl: String?,
-    val progress: Double,
-    val progressTotal: Double?,
-    val secondaryProgress: Double,
-    val secondaryProgressTotal: Double?,
-    val hasSecondaryProgress: Boolean,
-    val isDirtyLocal: Boolean = false,
-    val scoreRaw: Int? = null,
-    val userStatus: UserStatus = UserStatus.PLANNING,
-    val averageScore: Int? = null,
-    val lastUpdated: Long = 0L,
-    val mediaType: MediaType = MediaType.NOVEL,
-)
-
-fun MediaItem.toMediaCardUiState(
-    formatName: String? = null,
-    hasSecondaryProgress: Boolean? = null,
-    isDirtyLocal: Boolean = false,
-): MediaCardUiState {
-    val resolvedFormat = resolveFormatName(
-        typeId = typeId,
-        extraFormat = format,
-        mediaType = mediaType,
-        customFormat = formatName,
-        countryOfOrigin = countryOfOrigin,
-    )
-    val resolvedSecondary = resolveHasSecondaryProgress(
-        typeId = typeId,
-        secondaryProgress = secondaryProgress,
-        secondaryProgressTotal = secondaryProgressTotal,
-        hasSecondaryOverride = hasSecondaryProgress,
-    )
-    val calcScoreRaw = rating?.let { (it * 20).toInt() }
-    val displayProgress = if (progress > 0.0) progress else currentProgress.toDouble()
-    val displayProgressTotal = progressTotal ?: totalItems?.toDouble()
-    return MediaCardUiState(
-        id = id,
-        title = title,
-        formatName = resolvedFormat,
-        coverPath = coverImagePath,
-        coverUrl = coverImageUrl,
-        progress = displayProgress,
-        progressTotal = displayProgressTotal,
-        secondaryProgress = secondaryProgress,
-        secondaryProgressTotal = secondaryProgressTotal,
-        hasSecondaryProgress = resolvedSecondary,
-        isDirtyLocal = isDirtyLocal,
-        scoreRaw = calcScoreRaw,
-        userStatus = userStatus,
-        averageScore = averageScore,
-        lastUpdated = lastUpdated,
-        mediaType = mediaType,
-    )
-}
-
-fun MediaCardUiState.toMediaItem(): MediaItem {
-    val calcRating = scoreRaw?.let { it / 20.0 }
-    val resolvedDomainFormat = when (formatName?.uppercase()) {
-        "TV" -> "TV"
-        "TV SHORT" -> "TV_SHORT"
-        "MOVIE" -> "MOVIE"
-        "SPECIAL" -> "SPECIAL"
-        "OVA" -> "OVA"
-        "ONA" -> "ONA"
-        "LIGHT NOVEL" -> "LIGHT_NOVEL"
-        "WEB NOVEL" -> "WEB_NOVEL"
-        "ONE SHOT" -> "ONE_SHOT"
-        "MANHWA" -> "MANHWA"
-        "MANHUA" -> "MANHUA"
-        "PC" -> "PC"
-        "ANDROID" -> "ANDROID"
-        "CONSOLE" -> "CONSOLE"
-        "WEB" -> "WEB"
-        "CROSS PLATFORM" -> "CROSS_PLATFORM"
-        else -> when (mediaType) {
-            MediaType.NOVEL -> "NOVEL"
-            MediaType.MANGA -> "MANGA"
-            MediaType.MOVIE -> "MOVIE"
-            MediaType.TV, MediaType.ANIME -> "TV"
-            MediaType.GAME -> "PC"
-        }
-    }
-    return MediaItem(
-        id = id,
-        type = when (mediaType) {
-            MediaType.NOVEL -> "NOVEL"
-            MediaType.MANGA -> "MANGA"
-            MediaType.ANIME, MediaType.MOVIE, MediaType.TV -> "ANIME"
-            MediaType.GAME -> "GAME"
-        },
-        format = resolvedDomainFormat,
-        countryOfOrigin = null,
-        title = title,
-        coverImagePath = coverPath,
-        coverImageUrl = coverUrl,
-        currentProgress = progress.toInt(),
-        totalItems = progressTotal?.toInt(),
-        progress = progress,
-        progressTotal = progressTotal,
-        secondaryProgress = secondaryProgress,
-        secondaryProgressTotal = secondaryProgressTotal,
-        userStatus = userStatus,
-        rating = calcRating,
-        averageScore = averageScore,
-        lastUpdated = lastUpdated,
-        dateAdded = lastUpdated
-    )
-}
+private val ProgressButtonSizeSmall = 28.dp
+private val ProgressButtonSizeLarge = 32.dp
+private val ProgressButtonIconSizeSmall = 16.dp
+private val ProgressButtonIconSizeLarge = 18.dp
+private val ProgressButtonGridPadding = 6.dp
 
 fun resolveFormatName(
     typeId: String,
@@ -194,7 +69,7 @@ fun resolveFormatName(
     val cleanExtra = extraFormat?.trim()?.takeIf { it.isNotEmpty() }
 
     if (cleanExtra != null) {
-        return when (val upper = cleanExtra.uppercase()) {
+        return when (cleanExtra.uppercase()) {
             "TV" -> "TV"
             "TV_SHORT" -> "TV Short"
             "MOVIE" -> "Movie"
@@ -270,47 +145,11 @@ fun resolveFormatName(
     }
 }
 
-fun resolveHasSecondaryProgress(
-    typeId: String,
-    secondaryProgress: Double = 0.0,
-    secondaryProgressTotal: Double? = null,
-    hasSecondaryOverride: Boolean? = null,
-): Boolean {
-    if (hasSecondaryOverride != null) return hasSecondaryOverride
-    if (typeId.startsWith("typ_anime", ignoreCase = true) || typeId.equals("anime", ignoreCase = true)) {
-        return false
-    }
-    if (secondaryProgress > 0.0 || (secondaryProgressTotal != null && secondaryProgressTotal > 0.0)) {
-        return true
-    }
-    return when (typeId.lowercase()) {
-        "typ_novel_ln", "typ_manga_jp", "typ_tv" -> true
-        else -> false
-    }
-}
-
 fun formatProgress(value: Double): String {
     return if (value % 1.0 == 0.0) {
         value.toLong().toString()
     } else {
         value.toString().removeSuffix(".0")
-    }
-}
-
-fun resolveUnitPrefix(mediaType: MediaType, isSecondary: Boolean = false): String {
-    return if (isSecondary) {
-        when (mediaType) {
-            MediaType.TV, MediaType.ANIME -> "Season"
-            MediaType.GAME -> "Part"
-            else -> "Vol."
-        }
-    } else {
-        when (mediaType) {
-            MediaType.ANIME, MediaType.TV -> "Ep."
-            MediaType.MOVIE -> "Min."
-            MediaType.GAME -> "Hr."
-            else -> "Ch."
-        }
     }
 }
 
@@ -320,28 +159,74 @@ internal fun MediaItem.resolvedProgress(): Double =
 internal fun MediaItem.resolvedProgressTotal(): Double? =
     progressTotal ?: totalItems?.toDouble()
 
-internal fun formatProgressFraction(
+internal fun formatCompactProgressBadge(
     progress: Double,
     total: Double?,
-    isCompleted: Boolean = false,
-): Float = when {
-    isCompleted -> 1f
-    total == null || total <= 0.0 -> 0f
-    else -> (progress / total).toFloat().coerceIn(0f, 1f)
+): String {
+    val safeProgress = progress.coerceAtLeast(0.0)
+    val formatCompact: (Double) -> String = { v ->
+        if (v % 1.0 == 0.0) {
+            v.toLong().toString()
+        } else {
+            String.format(Locale.US, "%.1f", v).removeSuffix(".0")
+        }
+    }
+    val progressStr = formatCompact(safeProgress)
+    val totalStr = total?.takeIf { it > 0.0 }?.let(formatCompact)
+    return if (totalStr != null) "$progressStr/$totalStr" else progressStr
 }
 
-internal fun shouldShowProgressBar(
-    total: Double?,
-    isCompleted: Boolean = false,
-): Boolean = (total != null && total > 0.0) || isCompleted
+internal fun hasDisplayableScore(rating: Double?): Boolean = rating != null && rating > 0.0
 
-internal fun formatProgressText(
-    progress: Double,
-    total: Double?,
-    prefix: String,
-): String {
-    val totalStr = total?.takeIf { it > 0.0 }?.let(::formatProgress) ?: "?"
-    return "$prefix ${formatProgress(progress)} / $totalStr"
+internal fun MediaItem.hasRemainingProgress(): Boolean {
+    val total = resolvedProgressTotal()
+    return total == null || total.isNaN() || total <= 0.0 || resolvedProgress() < total
+}
+
+@Composable
+private fun Modifier.selectedRowBackground(isSelected: Boolean): Modifier {
+    if (!isSelected) return this
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val color = MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.16f else 0.22f)
+    return drawBehind { drawRect(color) }
+}
+
+@Composable
+private fun DexProgressButton(
+    buttonSize: Dp,
+    iconSize: Dp,
+    onIncrement: () -> Unit,
+    onOpenDialog: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    touchTargetSize: Dp = 48.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(touchTargetSize)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClickLabel = "Increment progress",
+                onLongClickLabel = if (onOpenDialog != null) "Edit progress" else null,
+                onClick = onIncrement,
+                onLongClick = onOpenDialog,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(buttonSize)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "Increment progress",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
 }
 
 @Composable
@@ -366,86 +251,6 @@ private fun SelectionCheckmarkBadge(
 }
 
 @Composable
-private fun MediaTitleWithSync(
-    title: String,
-    isDirtyLocal: Boolean,
-    maxLines: Int,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (isDirtyLocal) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Default.Sync,
-                contentDescription = "Pending sync",
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(13.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CardStartBadges(
-    item: MediaItem,
-    showProgressBadge: Boolean,
-    modifier: Modifier = Modifier,
-    showScoreBadge: Boolean = false,
-) {
-    val displayProgress = item.resolvedProgress()
-    val hasProgress = showProgressBadge && displayProgress > 0.0
-    val rating = item.rating
-    val hasScore = showScoreBadge && rating != null
-
-    if (!hasProgress && !hasScore) return
-
-    BadgeGroup(modifier = modifier) {
-        if (hasProgress) {
-            Badge(
-                text = formatProgress(displayProgress),
-                color = MaterialTheme.colorScheme.tertiary,
-                textColor = MaterialTheme.colorScheme.onTertiary,
-            )
-        }
-        if (hasScore) {
-            Badge(
-                text = "★ %.1f".format(rating),
-                color = getRatingColor(rating),
-                textColor = Color.White,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CardEndBadges(
-    statusColor: Color,
-    showStatusBadge: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (!showStatusBadge) return
-
-    Box(
-        modifier = modifier
-            .padding(6.dp)
-            .size(8.dp)
-            .background(color = statusColor, shape = CircleShape)
-    )
-}
-
-@Composable
 fun MediaCard(
     item: MediaItem,
     onClick: () -> Unit,
@@ -455,49 +260,49 @@ fun MediaCard(
     onOpenProgressDialog: ((MediaItem) -> Unit)? = null,
     isSelected: Boolean = false,
     displayMode: LibraryDisplayMode? = null,
-    listVariant: ListVariant = ListVariant.COMPACT,
     showProgressBadge: Boolean = true,
     showStatusBadge: Boolean = true,
     showScoreBadge: Boolean = true,
-    formatName: String? = null,
-    hasSecondaryProgress: Boolean? = null,
-    isDirtyLocal: Boolean = false,
+    showFormatBadge: Boolean = false,
+    showCountryBadge: Boolean = false,
+    showQuickIncrementButton: Boolean = true,
     blurAdultCovers: Boolean = false,
 ) {
     val effectiveMode = displayMode ?: LibraryDisplayMode.LIST
     val isAdultObscured = item.isAdult && blurAdultCovers
-    val statusColor = item.userStatus.color()
+    val resolvedFormat = remember(showFormatBadge, item.typeId, item.format, item.mediaType, item.countryOfOrigin) {
+        if (showFormatBadge) {
+            resolveFormatName(
+                typeId = item.typeId,
+                extraFormat = item.format,
+                mediaType = item.mediaType,
+                countryOfOrigin = item.countryOfOrigin,
+            )
+        } else {
+            ""
+        }
+    }
+    val resolvedCountryCode = remember(showCountryBadge, item.countryOfOrigin) {
+        if (showCountryBadge) normalizeCountryBadge(item.countryOfOrigin) else null
+    }
+    val canIncrement = showQuickIncrementButton && item.hasRemainingProgress() && onIncrementProgress != null
 
     when (effectiveMode) {
-        LibraryDisplayMode.LIST -> when (listVariant) {
-            ListVariant.COMPACT -> CompactListMediaItem(
-                item = item,
-                onClick = onClick,
-                modifier = modifier,
-                onLongClick = onLongClick,
-                isSelected = isSelected,
-                showStatusBadge = showStatusBadge,
-                showScoreBadge = showScoreBadge,
-                formatName = formatName,
-                hasSecondaryProgress = hasSecondaryProgress,
-                isDirtyLocal = isDirtyLocal,
-                blurAdultCovers = blurAdultCovers,
-            )
-            ListVariant.DETAILED -> DetailedListMediaItem(
-                item = item,
-                onClick = onClick,
-                modifier = modifier,
-                onLongClick = onLongClick,
-                onIncrementProgress = onIncrementProgress,
-                onOpenProgressDialog = onOpenProgressDialog,
-                isSelected = isSelected,
-                showStatusBadge = showStatusBadge,
-                showScoreBadge = showScoreBadge,
-                formatName = formatName,
-                isDirtyLocal = isDirtyLocal,
-                blurAdultCovers = blurAdultCovers,
-            )
-        }
+        LibraryDisplayMode.LIST -> MediaListItem(
+            item = item,
+            onClick = onClick,
+            modifier = modifier,
+            onLongClick = onLongClick,
+            onIncrementProgress = if (canIncrement) onIncrementProgress else null,
+            onOpenProgressDialog = onOpenProgressDialog,
+            isSelected = isSelected,
+            isAdultObscured = isAdultObscured,
+            showProgressBadge = showProgressBadge,
+            showStatusBadge = showStatusBadge,
+            showScoreBadge = showScoreBadge,
+            formatLabel = resolvedFormat,
+            countryCode = resolvedCountryCode,
+        )
 
         LibraryDisplayMode.COMPACT_GRID, LibraryDisplayMode.COVER_ONLY_GRID -> {
             MediaCompactGridItem(
@@ -505,12 +310,15 @@ fun MediaCard(
                 title = item.title.takeIf { effectiveMode == LibraryDisplayMode.COMPACT_GRID },
                 isSelected = isSelected,
                 isAdultObscured = isAdultObscured,
-                statusColor = statusColor,
                 showProgressBadge = showProgressBadge,
                 showStatusBadge = showStatusBadge,
                 showScoreBadge = showScoreBadge,
+                formatLabel = resolvedFormat,
+                countryCode = resolvedCountryCode,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                onIncrementProgress = if (canIncrement) onIncrementProgress else null,
+                onOpenProgressDialog = onOpenProgressDialog,
                 modifier = modifier,
             )
         }
@@ -521,13 +329,129 @@ fun MediaCard(
                 isPanorama = effectiveMode == LibraryDisplayMode.PANORAMA_COMFORTABLE_GRID,
                 isSelected = isSelected,
                 isAdultObscured = isAdultObscured,
-                statusColor = statusColor,
                 showProgressBadge = showProgressBadge,
                 showStatusBadge = showStatusBadge,
                 showScoreBadge = showScoreBadge,
+                formatLabel = resolvedFormat,
+                countryCode = resolvedCountryCode,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                onIncrementProgress = if (canIncrement) onIncrementProgress else null,
+                onOpenProgressDialog = onOpenProgressDialog,
                 modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaListItem(
+    item: MediaItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onIncrementProgress: ((String) -> Unit)? = null,
+    onOpenProgressDialog: ((MediaItem) -> Unit)? = null,
+    isSelected: Boolean = false,
+    isAdultObscured: Boolean = false,
+    showProgressBadge: Boolean = true,
+    showStatusBadge: Boolean = true,
+    showScoreBadge: Boolean = true,
+    formatLabel: String = "",
+    countryCode: String? = null,
+) {
+    val displayProgress = item.resolvedProgress()
+    val displayProgressTotal = item.resolvedProgressTotal()
+    val rating = item.rating
+    val hasProgress = showProgressBadge && displayProgress > 0.0
+    val hasScore = showScoreBadge && hasDisplayableScore(rating)
+    val hasFormat = formatLabel.isNotBlank()
+    val hasCountry = countryCode != null
+    val hasAnyBadge = hasProgress || hasScore || showStatusBadge || hasFormat || hasCountry
+    val showIncrementButton = onIncrementProgress != null
+    val coverRequestSizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
+
+    // Row end padding adjusts by 10.dp when the 48.dp touch box wraps the 28.dp visual button
+    // so visual right margin aligns at 16.dp and row height stays locked at 56.dp.
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectedRowBackground(isSelected)
+            .heightIn(min = 56.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(
+                start = 16.dp,
+                end = if (showIncrementButton) 6.dp else 16.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 8.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            CoverImage(
+                coverImagePath = item.coverImagePath,
+                title = item.title,
+                coverImageUrl = item.coverImageUrl,
+                shape = RoundedCornerShape(4.dp),
+                isObscured = isAdultObscured,
+                requestSizePx = coverRequestSizePx,
+                modifier = Modifier
+                    .size(40.dp)
+                    .graphicsLayer { if (isSelected) alpha = 0.76f },
+            )
+            if (isSelected) {
+                SelectionCheckmarkBadge(
+                    size = 16.dp,
+                    iconSize = 11.dp,
+                    modifier = Modifier.padding(2.dp),
+                )
+            }
+        }
+
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp, end = if (hasAnyBadge || showIncrementButton) 8.dp else 0.dp, top = 8.dp, bottom = 8.dp),
+        )
+
+        if (hasAnyBadge) {
+            BadgeGroup(
+                modifier = Modifier.padding(vertical = 8.dp),
+            ) {
+                if (hasProgress) {
+                    ProgressBadge(text = formatCompactProgressBadge(displayProgress, displayProgressTotal))
+                }
+                if (hasScore && rating != null) {
+                    ScoreBadge(rating = rating)
+                }
+                if (showStatusBadge) {
+                    StatusBadge(status = item.userStatus)
+                }
+                if (hasFormat) {
+                    FormatBadge(label = formatLabel)
+                }
+                if (hasFormat && hasCountry) {
+                    BadgeDivider()
+                }
+                if (hasCountry && countryCode != null) {
+                    CountryBadge(countryCode = countryCode)
+                }
+            }
+        }
+
+        if (showIncrementButton) {
+            DexProgressButton(
+                buttonSize = ProgressButtonSizeSmall,
+                iconSize = ProgressButtonIconSizeSmall,
+                onIncrement = { onIncrementProgress?.invoke(item.id) },
+                onOpenDialog = onOpenProgressDialog?.let { callback -> { callback(item) } },
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
     }
@@ -539,10 +463,11 @@ private fun MediaGridCover(
     aspectRatio: Float,
     isSelected: Boolean,
     isAdultObscured: Boolean,
-    statusColor: Color,
     showProgressBadge: Boolean,
     showStatusBadge: Boolean,
     showScoreBadge: Boolean,
+    formatLabel: String,
+    countryCode: String?,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -565,10 +490,11 @@ private fun MediaGridCover(
         GridCoverOverlays(
             item = item,
             isSelected = isSelected,
-            statusColor = statusColor,
             showProgressBadge = showProgressBadge,
             showStatusBadge = showStatusBadge,
             showScoreBadge = showScoreBadge,
+            formatLabel = formatLabel,
+            countryCode = countryCode,
         )
     }
 }
@@ -579,12 +505,15 @@ private fun MediaCompactGridItem(
     title: String?,
     isSelected: Boolean,
     isAdultObscured: Boolean,
-    statusColor: Color,
     showProgressBadge: Boolean,
     showStatusBadge: Boolean,
     showScoreBadge: Boolean,
+    formatLabel: String,
+    countryCode: String?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    onIncrementProgress: ((String) -> Unit)?,
+    onOpenProgressDialog: ((MediaItem) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     GridItemSelectable(
@@ -598,10 +527,11 @@ private fun MediaCompactGridItem(
             aspectRatio = 2f / 3f,
             isSelected = isSelected,
             isAdultObscured = isAdultObscured,
-            statusColor = statusColor,
             showProgressBadge = showProgressBadge,
             showStatusBadge = showStatusBadge,
             showScoreBadge = showScoreBadge,
+            formatLabel = formatLabel,
+            countryCode = countryCode,
         ) {
             if (title != null) {
                 Box(
@@ -619,20 +549,49 @@ private fun MediaCompactGridItem(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                 )
-                Text(
-                    text = title,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        color = Color.White,
-                        shadow = Shadow(
-                            color = Color.Black,
-                            blurRadius = 4f,
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = title,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(8.dp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = Color.White,
+                            shadow = Shadow(
+                                color = Color.Black,
+                                blurRadius = 4f,
+                            ),
                         ),
-                    ),
+                    )
+                    if (onIncrementProgress != null) {
+                        DexProgressButton(
+                            buttonSize = ProgressButtonSizeSmall,
+                            iconSize = ProgressButtonIconSizeSmall,
+                            touchTargetSize = ProgressButtonSizeSmall,
+                            onIncrement = { onIncrementProgress(item.id) },
+                            onOpenDialog = onOpenProgressDialog?.let { callback -> { callback(item) } },
+                            modifier = Modifier.padding(
+                                end = ProgressButtonGridPadding,
+                                bottom = ProgressButtonGridPadding,
+                            ),
+                        )
+                    }
+                }
+            } else if (onIncrementProgress != null) {
+                DexProgressButton(
+                    buttonSize = ProgressButtonSizeLarge,
+                    iconSize = ProgressButtonIconSizeLarge,
+                    touchTargetSize = ProgressButtonSizeLarge,
+                    onIncrement = { onIncrementProgress(item.id) },
+                    onOpenDialog = onOpenProgressDialog?.let { callback -> { callback(item) } },
+                    modifier = Modifier
+                        .padding(ProgressButtonGridPadding)
+                        .align(Alignment.BottomEnd),
                 )
             }
         }
@@ -645,12 +604,15 @@ private fun MediaComfortableGridItem(
     isPanorama: Boolean,
     isSelected: Boolean,
     isAdultObscured: Boolean,
-    statusColor: Color,
     showProgressBadge: Boolean,
     showStatusBadge: Boolean,
     showScoreBadge: Boolean,
+    formatLabel: String,
+    countryCode: String?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    onIncrementProgress: ((String) -> Unit)?,
+    onOpenProgressDialog: ((MediaItem) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     GridItemSelectable(
@@ -665,11 +627,25 @@ private fun MediaComfortableGridItem(
                 aspectRatio = if (isPanorama) (3f / 2f) else (2f / 3f),
                 isSelected = isSelected,
                 isAdultObscured = isAdultObscured,
-                statusColor = statusColor,
                 showProgressBadge = showProgressBadge,
                 showStatusBadge = showStatusBadge,
                 showScoreBadge = showScoreBadge,
-            )
+                formatLabel = formatLabel,
+                countryCode = countryCode,
+            ) {
+                if (onIncrementProgress != null) {
+                    DexProgressButton(
+                        buttonSize = ProgressButtonSizeLarge,
+                        iconSize = ProgressButtonIconSizeLarge,
+                        touchTargetSize = ProgressButtonSizeLarge,
+                        onIncrement = { onIncrementProgress(item.id) },
+                        onOpenDialog = onOpenProgressDialog?.let { callback -> { callback(item) } },
+                        modifier = Modifier
+                            .padding(ProgressButtonGridPadding)
+                            .align(Alignment.BottomEnd),
+                    )
+                }
+            }
             Text(
                 text = item.title,
                 modifier = Modifier.padding(4.dp),
@@ -713,440 +689,69 @@ private fun GridItemSelectable(
 private fun BoxScope.GridCoverOverlays(
     item: MediaItem,
     isSelected: Boolean,
-    statusColor: Color,
     showProgressBadge: Boolean,
     showStatusBadge: Boolean,
     showScoreBadge: Boolean,
+    formatLabel: String,
+    countryCode: String?,
 ) {
-    CardStartBadges(
-        item = item,
-        showProgressBadge = showProgressBadge,
-        showScoreBadge = showScoreBadge,
-        modifier = Modifier
-            .padding(4.dp)
-            .align(Alignment.TopStart),
-    )
-
-    if (isSelected) {
-        SelectionCheckmarkBadge(
-            size = 20.dp,
-            iconSize = 14.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(6.dp),
-        )
-    } else {
-        CardEndBadges(
-            statusColor = statusColor,
-            showStatusBadge = showStatusBadge,
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
-    }
-}
-
-@Composable
-private fun CompactListMediaItem(
-    item: MediaItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    isSelected: Boolean = false,
-    showStatusBadge: Boolean = true,
-    showScoreBadge: Boolean = true,
-    formatName: String? = null,
-    hasSecondaryProgress: Boolean? = null,
-    isDirtyLocal: Boolean = false,
-    blurAdultCovers: Boolean = false,
-) {
-    val isAdultObscured = item.isAdult && blurAdultCovers
-    val statusColor = item.userStatus.color()
-    val relativeTime = remember(item.lastUpdated) { formatRelativeTime(item.lastUpdated) }
-    val resolvedFormat = remember(item.typeId, item.format, item.mediaType, item.countryOfOrigin, formatName) {
-        resolveFormatName(
-            typeId = item.typeId,
-            extraFormat = item.format,
-            mediaType = item.mediaType,
-            customFormat = formatName,
-            countryOfOrigin = item.countryOfOrigin,
-        )
-    }
-    val resolvedHasSecondary = remember(item.typeId, item.secondaryProgress, item.secondaryProgressTotal, hasSecondaryProgress) {
-        resolveHasSecondaryProgress(
-            typeId = item.typeId,
-            secondaryProgress = item.secondaryProgress,
-            secondaryProgressTotal = item.secondaryProgressTotal,
-            hasSecondaryOverride = hasSecondaryProgress,
-        )
-    }
     val displayProgress = item.resolvedProgress()
-    val displayProgressTotal = item.resolvedProgressTotal()
-    val primaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = false) }
-    val secondaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = true) }
+    val hasProgress = showProgressBadge && displayProgress > 0.0
+    val rating = item.rating
+    val hasScore = showScoreBadge && hasDisplayableScore(rating)
+    val hasStartBadges = hasProgress || hasScore
+    val hasFormat = formatLabel.isNotBlank()
+    val hasCountry = countryCode != null
+    val hasEndBadges = showStatusBadge || hasFormat || hasCountry
+
+    if (!hasStartBadges && !isSelected && !hasEndBadges) return
 
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(4.dp)
+            .align(Alignment.TopCenter),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            CoverImage(
-                coverImagePath = item.coverImagePath,
-                title = item.title,
-                coverImageUrl = item.coverImageUrl,
-                shape = RoundedCornerShape(4.dp),
-                isObscured = isAdultObscured,
-                modifier = Modifier
-                    .size(width = 54.dp, height = 78.dp)
-                    .graphicsLayer { if (isSelected) alpha = 0.76f },
-            )
-            if (isSelected) {
-                SelectionCheckmarkBadge(
-                    size = 18.dp,
-                    iconSize = 12.dp,
-                    modifier = Modifier.padding(2.dp),
-                )
+        if (hasStartBadges) {
+            BadgeGroup {
+                if (hasProgress) {
+                    ProgressBadge(text = formatProgress(displayProgress))
+                }
+                if (hasScore && rating != null) {
+                    ScoreBadge(rating = rating)
+                }
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.weight(1f))
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 78.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        if (isSelected) {
+            SelectionCheckmarkBadge(
+                size = 20.dp,
+                iconSize = 14.dp,
+                modifier = Modifier.padding(2.dp),
+            )
+        } else if (hasEndBadges) {
+            BadgeGroup(
+                modifier = Modifier.weight(1f, fill = false),
             ) {
-                MediaTitleWithSync(
-                    title = item.title,
-                    isDirtyLocal = isDirtyLocal,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                if (relativeTime != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = relativeTime,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (resolvedFormat.isNotBlank()) {
-                    Badge(
-                        text = resolvedFormat,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        textColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(4.dp),
-                    )
-                }
                 if (showStatusBadge) {
-                    Badge(
-                        text = item.userStatus.displayName,
-                        color = statusColor.copy(alpha = 0.15f),
-                        textColor = statusColor,
-                        shape = RoundedCornerShape(4.dp),
+                    StatusBadge(status = item.userStatus)
+                }
+                if (hasFormat) {
+                    FormatBadge(
+                        label = formatLabel,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                val rating = item.rating
-                if (showScoreBadge && rating != null) {
-                    Badge(
-                        text = "%.1f".format(rating),
-                        color = getRatingColor(rating).copy(alpha = 0.15f),
-                        textColor = getRatingColor(rating),
-                        shape = RoundedCornerShape(4.dp),
-                    )
+                if (hasFormat && hasCountry) {
+                    BadgeDivider()
                 }
-            }
-
-            Text(
-                text = formatProgressText(displayProgress, displayProgressTotal, primaryUnitPrefix),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
-
-            if (resolvedHasSecondary) {
-                Text(
-                    text = formatProgressText(item.secondaryProgress, item.secondaryProgressTotal, secondaryUnitPrefix),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 1.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailedListMediaItem(
-    item: MediaItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onIncrementProgress: ((String) -> Unit)? = null,
-    onOpenProgressDialog: ((MediaItem) -> Unit)? = null,
-    isSelected: Boolean = false,
-    showStatusBadge: Boolean = true,
-    showScoreBadge: Boolean = true,
-    formatName: String? = null,
-    isDirtyLocal: Boolean = false,
-    blurAdultCovers: Boolean = false,
-) {
-    val resolvedFormat = remember(item.typeId, item.format, item.mediaType, item.countryOfOrigin, formatName) {
-        resolveFormatName(
-            typeId = item.typeId,
-            extraFormat = item.format,
-            mediaType = item.mediaType,
-            customFormat = formatName,
-            countryOfOrigin = item.countryOfOrigin,
-        )
-    }
-    val isAdultObscured = item.isAdult && blurAdultCovers
-    val displayProgress = item.resolvedProgress()
-    val displayProgressTotal = item.resolvedProgressTotal()
-    val isCompleted = (item.userStatus == UserStatus.COMPLETED) ||
-        (displayProgressTotal != null && displayProgressTotal > 0.0 && displayProgress >= displayProgressTotal)
-    val primaryUnitPrefix = remember(item.mediaType) { resolveUnitPrefix(item.mediaType, isSecondary = false) }
-    val statusColor = item.userStatus.color()
-
-    val rating = item.rating
-    val avgScore = item.averageScore
-
-    val cardShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 14.dp, bottomEnd = 14.dp)
-    val coverShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp)
-
-    // 1-pass flush layout (replaces IntrinsicSize.Min double measure): Surface drives height,
-    // cover Box uses matchParentSize() so it always stays flush even at large font scales.
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(cardShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 14.dp, bottomEnd = 14.dp),
-            color = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 104.dp)
-                .padding(start = 72.dp)
-                .zIndex(0f),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 88.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    MediaTitleWithSync(
-                        title = item.title,
-                        isDirtyLocal = isDirtyLocal,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (resolvedFormat.isNotBlank()) {
-                            Text(
-                                text = resolvedFormat,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-
-                        if (showScoreBadge && avgScore != null) {
-                            val (smileyIcon, smileyColor) = when {
-                                avgScore >= 75 -> Icons.Outlined.SentimentSatisfied to StatusCompleted
-                                avgScore >= 60 -> Icons.Outlined.SentimentNeutral to StatusOnHold
-                                else -> Icons.Outlined.SentimentDissatisfied to StatusDropped
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = smileyIcon,
-                                    contentDescription = null,
-                                    tint = smileyColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "$avgScore%",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (showScoreBadge) {
-                                    val scoreText = if (rating != null) {
-                                        "Score: ${"%.1f".format(rating)}"
-                                    } else {
-                                        "Score: ?"
-                                    }
-                                    Text(
-                                        text = scoreText,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
-                                if (showStatusBadge) {
-                                    Text(
-                                        text = item.userStatus.displayName,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = statusColor,
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = formatProgressText(displayProgress, displayProgressTotal, primaryUnitPrefix),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (shouldShowProgressBar(displayProgressTotal, isCompleted)) {
-                            val progressFraction = formatProgressFraction(displayProgress, displayProgressTotal, isCompleted)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(1.5.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            ) {
-                                if (progressFraction > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(progressFraction)
-                                            .fillMaxHeight()
-                                            .background(if (isCompleted) StatusCompleted else MaterialTheme.colorScheme.primary),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!isCompleted && onIncrementProgress != null) {
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                onClick = { onIncrementProgress(item.id) },
-                                onLongClick = { onOpenProgressDialog?.invoke(item) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Increment progress",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .zIndex(1f),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(72.dp)
-                    .fillMaxHeight()
-                    .align(Alignment.CenterStart)
-                    .shadow(3.dp, coverShape),
-            ) {
-                CoverImage(
-                    coverImagePath = item.coverImagePath,
-                    title = item.title,
-                    coverImageUrl = item.coverImageUrl,
-                    shape = coverShape,
-                    isObscured = isAdultObscured,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { if (isSelected) alpha = 0.76f },
-                )
-                if (isSelected) {
-                    SelectionCheckmarkBadge(
-                        size = 20.dp,
-                        iconSize = 13.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp),
-                    )
+                if (hasCountry && countryCode != null) {
+                    CountryBadge(countryCode = countryCode)
                 }
             }
         }

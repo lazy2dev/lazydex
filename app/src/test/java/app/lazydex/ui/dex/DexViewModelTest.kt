@@ -3,7 +3,6 @@ package app.lazydex.ui.dex
 import app.lazydex.data.local.DisplayPreferences
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
-import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.TypeConfig
@@ -63,8 +62,16 @@ class DexViewModelTest {
             displayPrefsFlow.value = displayPrefsFlow.value.copy(groupMode = mode)
         }
 
-        override suspend fun setListVariant(variant: ListVariant) {
-            displayPrefsFlow.value = displayPrefsFlow.value.copy(listVariant = variant)
+        override suspend fun setShowFormatBadge(enabled: Boolean) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(showFormatBadge = enabled)
+        }
+
+        override suspend fun setShowCountryBadge(enabled: Boolean) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(showCountryBadge = enabled)
+        }
+
+        override suspend fun setShowQuickIncrementButton(enabled: Boolean) {
+            displayPrefsFlow.value = displayPrefsFlow.value.copy(showQuickIncrementButton = enabled)
         }
 
         var lastGridColumnsArg: Int? = null
@@ -406,32 +413,30 @@ class DexViewModelTest {
     }
 
     @Test
-    fun `setListVariant updates preferences and uiState`() = runTest(testDispatcher) {
+    fun `setShowFormatBadge and setShowQuickIncrementButton update uiState`() = runTest(testDispatcher) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
-        assertEquals(ListVariant.COMPACT, viewModel.uiState.value.listVariant)
+        assertEquals(false, viewModel.uiState.value.showFormatBadge)
+        assertEquals(false, viewModel.uiState.value.showCountryBadge)
+        assertEquals(true, viewModel.uiState.value.showQuickIncrementButton)
 
-        viewModel.setListVariant(ListVariant.DETAILED)
+        viewModel.setShowFormatBadge(true)
+        viewModel.setShowCountryBadge(true)
+        viewModel.setShowQuickIncrementButton(false)
         advanceUntilIdle()
-        assertEquals(ListVariant.DETAILED, viewModel.uiState.value.listVariant)
+
+        assertEquals(true, viewModel.uiState.value.showFormatBadge)
+        assertEquals(true, viewModel.uiState.value.showCountryBadge)
+        assertEquals(false, viewModel.uiState.value.showQuickIncrementButton)
     }
 
     @Test
-    fun `ListVariant fromNameOrDefault resolves correctly with fallback`() {
-        assertEquals(ListVariant.COMPACT, ListVariant.fromNameOrDefault("COMPACT"))
-        assertEquals(ListVariant.COMPACT, ListVariant.fromNameOrDefault("compact"))
-        assertEquals(ListVariant.DETAILED, ListVariant.fromNameOrDefault("DETAILED"))
-        assertEquals(ListVariant.DETAILED, ListVariant.fromNameOrDefault("detailed"))
-        assertEquals(ListVariant.COMPACT, ListVariant.fromNameOrDefault(null))
-        assertEquals(ListVariant.COMPACT, ListVariant.fromNameOrDefault(""))
-        assertEquals(ListVariant.COMPACT, ListVariant.fromNameOrDefault("INVALID_VARIANT"))
-    }
-
-    @Test
-    fun `DisplayPreferences defaults listVariant to COMPACT`() {
+    fun `DisplayPreferences defaults showFormatBadge false and showQuickIncrementButton true`() {
         val prefs = DisplayPreferences()
-        assertEquals(ListVariant.COMPACT, prefs.listVariant)
+        assertEquals(false, prefs.showFormatBadge)
+        assertEquals(false, prefs.showCountryBadge)
+        assertEquals(true, prefs.showQuickIncrementButton)
     }
 
     @Test
@@ -952,20 +957,6 @@ class DexViewModelTest {
         advanceUntilIdle()
         assertEquals(0, themePreferences.lastGridColumnsArg)
         assertEquals(0, viewModel.uiState.value.gridColumns)
-    }
-
-    @Test
-    fun `setListVariant updates uiState`() = runTest(testDispatcher) {
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        advanceUntilIdle()
-
-        viewModel.setListVariant(ListVariant.DETAILED)
-        advanceUntilIdle()
-        assertEquals(ListVariant.DETAILED, viewModel.uiState.value.listVariant)
-
-        viewModel.setListVariant(ListVariant.COMPACT)
-        advanceUntilIdle()
-        assertEquals(ListVariant.COMPACT, viewModel.uiState.value.listVariant)
     }
 
     @Test

@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import app.lazydex.data.cache.CoverCache
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
-import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.data.tracker.sync.TrackerSyncEngine
@@ -71,12 +70,14 @@ data class DexUiState(
     val dateRangeEnd: Long? = null,
     val perStatusCounts: Map<StatusFilter, Int> = emptyMap(),
     val displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
-    val listVariant: ListVariant = ListVariant.COMPACT,
     val gridColumns: Int = 0,
     val showTypeTabs: Boolean = true,
     val showProgressBadge: Boolean = true,
     val showStatusBadge: Boolean = true,
     val showScoreBadge: Boolean = true,
+    val showFormatBadge: Boolean = false,
+    val showCountryBadge: Boolean = false,
+    val showQuickIncrementButton: Boolean = true,
     val showItemCount: Boolean = false,
     val blurAdultCovers: Boolean = false,
     val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT,
@@ -418,12 +419,14 @@ class DexViewModel(
         if (raw.isLoading || raw.errorMessage != null) {
             return@combine DexUiState(
                 displayMode = dp.displayMode,
-                listVariant = dp.listVariant,
                 gridColumns = dp.gridColumns,
                 showTypeTabs = dp.showTypeTabs,
                 showProgressBadge = dp.showProgressBadge,
                 showStatusBadge = dp.showStatusBadge,
                 showScoreBadge = dp.showScoreBadge,
+                showFormatBadge = dp.showFormatBadge,
+                showCountryBadge = dp.showCountryBadge,
+                showQuickIncrementButton = dp.showQuickIncrementButton,
                 showItemCount = dp.showItemCount,
                 blurAdultCovers = dp.blurAdultCovers,
                 groupMode = activeGroupMode,
@@ -514,12 +517,14 @@ class DexViewModel(
             dateRangeEnd = controls.advancedFilters.dateRangeEnd,
             perStatusCounts = perStatusCounts,
             displayMode = dp.displayMode,
-            listVariant = dp.listVariant,
             gridColumns = dp.gridColumns,
             showTypeTabs = dp.showTypeTabs,
             showProgressBadge = dp.showProgressBadge,
             showStatusBadge = dp.showStatusBadge,
             showScoreBadge = dp.showScoreBadge,
+            showFormatBadge = dp.showFormatBadge,
+            showCountryBadge = dp.showCountryBadge,
+            showQuickIncrementButton = dp.showQuickIncrementButton,
             showItemCount = dp.showItemCount,
             blurAdultCovers = dp.blurAdultCovers,
             groupMode = activeGroupMode,
@@ -625,12 +630,6 @@ class DexViewModel(
         }
     }
 
-    fun setListVariant(variant: ListVariant) {
-        viewModelScope.launch {
-            themePreferences.setListVariant(variant)
-        }
-    }
-
     fun setGridColumns(columns: Int) {
         viewModelScope.launch {
             themePreferences.setGridColumns(columns)
@@ -720,6 +719,24 @@ class DexViewModel(
     fun setShowScoreBadge(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setShowScoreBadge(enabled)
+        }
+    }
+
+    fun setShowFormatBadge(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setShowFormatBadge(enabled)
+        }
+    }
+
+    fun setShowCountryBadge(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setShowCountryBadge(enabled)
+        }
+    }
+
+    fun setShowQuickIncrementButton(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setShowQuickIncrementButton(enabled)
         }
     }
 

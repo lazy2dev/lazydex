@@ -350,6 +350,12 @@ fun DexScreen(
         val onCardClick: (String) -> Unit = remember(onNavigateToEditItem) {
             { id -> onNavigateToEditItem(id) }
         }
+        val onIncrementProgress: (String) -> Unit = remember(viewModel) {
+            { id -> viewModel.incrementProgress(id, 1.0) }
+        }
+        val onOpenProgressDialog: (MediaItem) -> Unit = remember {
+            { mediaItem -> progressDialogItem = mediaItem }
+        }
         val onItemClick: (String) -> Unit = { id ->
             if (uiState.isSelectionMode) {
                 viewModel.toggleSelection(id)
@@ -404,7 +410,6 @@ fun DexScreen(
             uiState.isLoading -> {
                 DexSkeleton(
                     displayMode = uiState.displayMode,
-                    listVariant = uiState.listVariant,
                     gridColumns = uiState.gridColumns,
                     showTypeTabs = uiState.showTypeTabs,
                     groupMode = groupMode,
@@ -565,8 +570,8 @@ fun DexScreen(
                         } else {
                             if (uiState.displayMode == LibraryDisplayMode.LIST) {
                                 val listContentPadding = PaddingValues(
-                                    top = 4.dp,
-                                    bottom = 4.dp + fabBottomClearance + bottomBarPadding
+                                    top = 8.dp,
+                                    bottom = 8.dp + fabBottomClearance + bottomBarPadding
                                 )
                                 VerticalFastScroller(
                                     listState = pageListState,
@@ -582,20 +587,22 @@ fun DexScreen(
                                         items(
                                             items = itemsForPage,
                                             key = { it.id },
-                                            contentType = { uiState.listVariant }
+                                            contentType = { "library_list_item" }
                                         ) { item ->
                                             MediaCard(
                                                 item = item,
                                                 onClick = { onItemClick(item.id) },
                                                 onLongClick = { onItemLongClick(item.id) },
-                                                onIncrementProgress = { id -> viewModel.incrementProgress(id, 1.0) },
-                                                onOpenProgressDialog = { mediaItem -> progressDialogItem = mediaItem },
+                                                onIncrementProgress = onIncrementProgress,
+                                                onOpenProgressDialog = onOpenProgressDialog,
                                                 isSelected = item.id in uiState.selectedIds,
                                                 displayMode = uiState.displayMode,
-                                                listVariant = uiState.listVariant,
                                                 showProgressBadge = uiState.showProgressBadge,
                                                 showStatusBadge = uiState.showStatusBadge,
                                                 showScoreBadge = uiState.showScoreBadge,
+                                                showFormatBadge = uiState.showFormatBadge,
+                                                showCountryBadge = uiState.showCountryBadge,
+                                                showQuickIncrementButton = uiState.showQuickIncrementButton,
                                                 blurAdultCovers = uiState.blurAdultCovers,
                                             )
                                         }
@@ -643,14 +650,16 @@ fun DexScreen(
                                                 item = item,
                                                 onClick = { onItemClick(item.id) },
                                                 onLongClick = { onItemLongClick(item.id) },
-                                                onIncrementProgress = { id -> viewModel.incrementProgress(id, 1.0) },
-                                                onOpenProgressDialog = { mediaItem -> progressDialogItem = mediaItem },
+                                                onIncrementProgress = onIncrementProgress,
+                                                onOpenProgressDialog = onOpenProgressDialog,
                                                 isSelected = item.id in uiState.selectedIds,
                                                 displayMode = uiState.displayMode,
-                                                listVariant = uiState.listVariant,
                                                 showProgressBadge = uiState.showProgressBadge,
                                                 showStatusBadge = uiState.showStatusBadge,
                                                 showScoreBadge = uiState.showScoreBadge,
+                                                showFormatBadge = uiState.showFormatBadge,
+                                                showCountryBadge = uiState.showCountryBadge,
+                                                showQuickIncrementButton = uiState.showQuickIncrementButton,
                                                 blurAdultCovers = uiState.blurAdultCovers,
                                             )
                                         }
@@ -685,8 +694,6 @@ fun DexScreen(
             onSelectSortDirection = { viewModel.selectSortDirection(it) },
             displayMode = uiState.displayMode,
             onSelectDisplayMode = { viewModel.setDisplayMode(it) },
-            listVariant = uiState.listVariant,
-            onSelectListVariant = viewModel::setListVariant,
             gridColumns = uiState.gridColumns,
             onSelectGridColumns = { viewModel.setGridColumns(it) },
             showProgressBadge = uiState.showProgressBadge,
@@ -695,6 +702,12 @@ fun DexScreen(
             onToggleStatusBadge = { viewModel.setShowStatusBadge(it) },
             showScoreBadge = uiState.showScoreBadge,
             onToggleScoreBadge = { viewModel.setShowScoreBadge(it) },
+            showFormatBadge = uiState.showFormatBadge,
+            onToggleFormatBadge = { viewModel.setShowFormatBadge(it) },
+            showCountryBadge = uiState.showCountryBadge,
+            onToggleCountryBadge = { viewModel.setShowCountryBadge(it) },
+            showQuickIncrementButton = uiState.showQuickIncrementButton,
+            onToggleQuickIncrementButton = { viewModel.setShowQuickIncrementButton(it) },
             showTypeTabs = uiState.showTypeTabs,
             onToggleShowTypeTabs = { viewModel.setShowTypeTabs(it) },
             showItemCount = uiState.showItemCount,

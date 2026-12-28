@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
-import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.ThemePreferences
 
 private const val SKELETON_PULSE_DURATION_MS = 800
@@ -52,8 +48,8 @@ private const val GRID_PLACEHOLDER_COUNT = 30
 
 /**
  * Dynamic pulsing skeleton matching [MediaCard] geometry across all 5 [LibraryDisplayMode]
- * values, both [ListVariant] values (`COMPACT`, `DETAILED`), `gridColumns`, `showTypeTabs`,
- * `groupMode`, and active [MaterialTheme.colorScheme] (light, dark, AMOLED, and 18 presets).
+ * values, `gridColumns`, `showTypeTabs`, `groupMode`, and active [MaterialTheme.colorScheme]
+ * (light, dark, AMOLED, and 18 presets).
  *
  * Uses a single hoisted [rememberInfiniteTransition] applied through [graphicsLayer] so even
  * 10-column grids animate with zero per-frame recomposition.
@@ -61,7 +57,6 @@ private const val GRID_PLACEHOLDER_COUNT = 30
 @Composable
 fun DexSkeleton(
     displayMode: LibraryDisplayMode,
-    listVariant: ListVariant,
     gridColumns: Int,
     showTypeTabs: Boolean,
     groupMode: LibraryGroupMode,
@@ -82,7 +77,6 @@ fun DexSkeleton(
     val layoutDirection = LocalLayoutDirection.current
     val bottomPadding = contentPadding.calculateBottomPadding()
     val blockColor = MaterialTheme.colorScheme.surfaceVariant
-    val cardColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     val pulseModifier = Modifier.graphicsLayer { alpha = alphaState.value }
 
@@ -106,21 +100,14 @@ fun DexSkeleton(
         if (displayMode == LibraryDisplayMode.LIST) {
             LazyColumn(
                 userScrollEnabled = false,
-                contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + bottomPadding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + bottomPadding),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .then(pulseModifier),
             ) {
                 items(count = LIST_PLACEHOLDER_COUNT) {
-                    if (listVariant == ListVariant.DETAILED) {
-                        DetailedListSkeletonRow(
-                            blockColor = blockColor,
-                            cardColor = cardColor,
-                        )
-                    } else {
-                        CompactListSkeletonRow(blockColor = blockColor)
-                    }
+                    ListSkeletonRow(blockColor = blockColor)
                 }
             }
         } else {
@@ -198,156 +185,57 @@ private fun SkeletonTabStrip(
 }
 
 @Composable
-private fun CompactListSkeletonRow(
+private fun ListSkeletonRow(
     blockColor: Color,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 54.dp, height = 78.dp)
+                .padding(vertical = 8.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(blockColor),
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 78.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.68f)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(blockColor),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(blockColor),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .width(56.dp)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(blockColor),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(blockColor),
-                )
-            }
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.45f)
-                    .height(12.dp)
+                    .fillMaxWidth(0.65f)
+                    .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(blockColor),
             )
         }
-    }
-}
-
-@Composable
-private fun DetailedListSkeletonRow(
-    blockColor: Color,
-    cardColor: Color,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(112.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 72.dp)
-                .clip(RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 14.dp, bottomEnd = 14.dp))
-                .background(cardColor),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 88.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(blockColor),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .width(60.dp)
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(blockColor),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(blockColor),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(blockColor),
-                    )
-                }
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(blockColor),
-                    )
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .width(72.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp))
+                .padding(top = 8.dp, bottom = 8.dp, end = 2.dp)
+                .width(64.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(blockColor),
         )
+        Box(
+            modifier = Modifier
+                .padding(vertical = 4.dp)
+                .size(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(blockColor),
+            )
+        }
     }
 }
 

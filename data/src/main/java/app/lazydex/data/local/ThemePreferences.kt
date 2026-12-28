@@ -77,17 +77,6 @@ enum class LibraryGroupMode {
     }
 }
 
-enum class ListVariant {
-    COMPACT,
-    DETAILED;
-
-    companion object {
-        fun fromNameOrDefault(name: String?): ListVariant {
-            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: COMPACT
-        }
-    }
-}
-
 enum class StatusShortcutMode {
     SHEET_ONLY,
     TOP_CHIP,
@@ -102,12 +91,14 @@ enum class StatusShortcutMode {
 
 data class DisplayPreferences(
     val displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
-    val listVariant: ListVariant = ListVariant.COMPACT,
     val gridColumns: Int = 0,
     val showTypeTabs: Boolean = true,
     val showProgressBadge: Boolean = true,
     val showStatusBadge: Boolean = true,
     val showScoreBadge: Boolean = true,
+    val showFormatBadge: Boolean = false,
+    val showCountryBadge: Boolean = false,
+    val showQuickIncrementButton: Boolean = true,
     val showItemCount: Boolean = false,
     val blurAdultCovers: Boolean = false,
     val groupMode: LibraryGroupMode = LibraryGroupMode.BY_DEFAULT,
@@ -152,10 +143,12 @@ open class ThemePreferences(
         val SHOW_PROGRESS_BADGE_KEY = booleanPreferencesKey("show_progress_badge")
         val SHOW_STATUS_BADGE_KEY = booleanPreferencesKey("show_status_badge")
         val SHOW_SCORE_BADGE_KEY = booleanPreferencesKey("show_score_badge")
+        val SHOW_FORMAT_BADGE_KEY = booleanPreferencesKey("show_format_badge")
+        val SHOW_COUNTRY_BADGE_KEY = booleanPreferencesKey("show_country_badge")
+        val SHOW_QUICK_INCREMENT_BUTTON_KEY = booleanPreferencesKey("show_quick_increment_button")
         val SORT_FIELD_KEY = stringPreferencesKey("sort_field")
         val SORT_DIRECTION_KEY = stringPreferencesKey("sort_direction")
         val LIBRARY_GROUP_MODE_KEY = stringPreferencesKey("library_group_mode")
-        val LIST_VARIANT_KEY = stringPreferencesKey("library_list_variant")
         val STATUS_SHORTCUT_MODE_KEY = stringPreferencesKey("status_shortcut_mode")
         val HAS_COMPLETED_ONBOARDING_KEY = booleanPreferencesKey("has_completed_onboarding")
         val STATS_STATUS_CHART_STYLE_KEY = stringPreferencesKey("stats_status_chart_style")
@@ -226,12 +219,14 @@ open class ThemePreferences(
         dataStore.data.map { preferences ->
             DisplayPreferences(
                 displayMode = LibraryDisplayMode.fromNameOrDefault(preferences[DISPLAY_MODE_KEY]),
-                listVariant = ListVariant.fromNameOrDefault(preferences[LIST_VARIANT_KEY]),
                 gridColumns = (preferences[GRID_COLUMNS_KEY] ?: 0).coerceIn(0, MAX_GRID_COLUMNS),
                 showTypeTabs = preferences[SHOW_TYPE_TABS_KEY] ?: true,
                 showProgressBadge = preferences[SHOW_PROGRESS_BADGE_KEY] ?: true,
                 showStatusBadge = preferences[SHOW_STATUS_BADGE_KEY] ?: true,
                 showScoreBadge = preferences[SHOW_SCORE_BADGE_KEY] ?: true,
+                showFormatBadge = preferences[SHOW_FORMAT_BADGE_KEY] ?: false,
+                showCountryBadge = preferences[SHOW_COUNTRY_BADGE_KEY] ?: false,
+                showQuickIncrementButton = preferences[SHOW_QUICK_INCREMENT_BUTTON_KEY] ?: true,
                 showItemCount = preferences[SHOW_ITEM_COUNT_KEY] ?: false,
                 blurAdultCovers = preferences[BLUR_ADULT_COVERS_KEY] ?: false,
                 groupMode = LibraryGroupMode.fromNameOrDefault(preferences[LIBRARY_GROUP_MODE_KEY]),
@@ -329,6 +324,24 @@ open class ThemePreferences(
         }
     }
 
+    open suspend fun setShowFormatBadge(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SHOW_FORMAT_BADGE_KEY] = enabled
+        }
+    }
+
+    open suspend fun setShowCountryBadge(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SHOW_COUNTRY_BADGE_KEY] = enabled
+        }
+    }
+
+    open suspend fun setShowQuickIncrementButton(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SHOW_QUICK_INCREMENT_BUTTON_KEY] = enabled
+        }
+    }
+
     open suspend fun setSortField(field: SortField) {
         dataStore.edit { preferences ->
             preferences[SORT_FIELD_KEY] = field.name
@@ -350,12 +363,6 @@ open class ThemePreferences(
     open suspend fun setGroupMode(mode: LibraryGroupMode) {
         dataStore.edit { preferences ->
             preferences[LIBRARY_GROUP_MODE_KEY] = mode.name
-        }
-    }
-
-    open suspend fun setListVariant(variant: ListVariant) {
-        dataStore.edit { preferences ->
-            preferences[LIST_VARIANT_KEY] = variant.name
         }
     }
 

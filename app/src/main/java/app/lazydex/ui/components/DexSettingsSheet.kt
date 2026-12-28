@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lazydex.data.local.LibraryDisplayMode
 import app.lazydex.data.local.LibraryGroupMode
-import app.lazydex.data.local.ListVariant
 import app.lazydex.data.local.StatusShortcutMode
 import app.lazydex.data.local.ThemePreferences
 import app.lazydex.domain.model.SortDirection
@@ -79,8 +78,6 @@ fun DexSettingsSheet(
     onSetTagFilters: (Set<String>, Set<String>) -> Unit = { _, _ -> },
     displayMode: LibraryDisplayMode = LibraryDisplayMode.LIST,
     onSelectDisplayMode: (LibraryDisplayMode) -> Unit = {},
-    listVariant: ListVariant = ListVariant.COMPACT,
-    onSelectListVariant: (ListVariant) -> Unit = {},
     gridColumns: Int = 0,
     onSelectGridColumns: (Int) -> Unit = {},
     showProgressBadge: Boolean = true,
@@ -89,6 +86,12 @@ fun DexSettingsSheet(
     onToggleStatusBadge: (Boolean) -> Unit = {},
     showScoreBadge: Boolean = true,
     onToggleScoreBadge: (Boolean) -> Unit = {},
+    showFormatBadge: Boolean = false,
+    onToggleFormatBadge: (Boolean) -> Unit = {},
+    showCountryBadge: Boolean = false,
+    onToggleCountryBadge: (Boolean) -> Unit = {},
+    showQuickIncrementButton: Boolean = true,
+    onToggleQuickIncrementButton: (Boolean) -> Unit = {},
     showTypeTabs: Boolean = true,
     onToggleShowTypeTabs: (Boolean) -> Unit = {},
     showItemCount: Boolean = false,
@@ -194,8 +197,6 @@ fun DexSettingsSheet(
                     2 -> DisplayPage(
                         displayMode = displayMode,
                         onSelectDisplayMode = onSelectDisplayMode,
-                        listVariant = listVariant,
-                        onSelectListVariant = onSelectListVariant,
                         gridColumns = gridColumns,
                         onSelectGridColumns = onSelectGridColumns,
                         showProgressBadge = showProgressBadge,
@@ -204,6 +205,12 @@ fun DexSettingsSheet(
                         onToggleStatusBadge = onToggleStatusBadge,
                         showScoreBadge = showScoreBadge,
                         onToggleScoreBadge = onToggleScoreBadge,
+                        showFormatBadge = showFormatBadge,
+                        onToggleFormatBadge = onToggleFormatBadge,
+                        showCountryBadge = showCountryBadge,
+                        onToggleCountryBadge = onToggleCountryBadge,
+                        showQuickIncrementButton = showQuickIncrementButton,
+                        onToggleQuickIncrementButton = onToggleQuickIncrementButton,
                         showTypeTabs = showTypeTabs,
                         onToggleShowTypeTabs = onToggleShowTypeTabs,
                         showItemCount = showItemCount,
@@ -526,8 +533,6 @@ private fun SortPage(
 private fun DisplayPage(
     displayMode: LibraryDisplayMode,
     onSelectDisplayMode: (LibraryDisplayMode) -> Unit,
-    listVariant: ListVariant = ListVariant.COMPACT,
-    onSelectListVariant: (ListVariant) -> Unit = {},
     gridColumns: Int,
     onSelectGridColumns: (Int) -> Unit,
     showProgressBadge: Boolean,
@@ -536,6 +541,12 @@ private fun DisplayPage(
     onToggleStatusBadge: (Boolean) -> Unit,
     showScoreBadge: Boolean,
     onToggleScoreBadge: (Boolean) -> Unit,
+    showFormatBadge: Boolean,
+    onToggleFormatBadge: (Boolean) -> Unit,
+    showCountryBadge: Boolean,
+    onToggleCountryBadge: (Boolean) -> Unit,
+    showQuickIncrementButton: Boolean,
+    onToggleQuickIncrementButton: (Boolean) -> Unit,
     showTypeTabs: Boolean,
     onToggleShowTypeTabs: (Boolean) -> Unit,
     showItemCount: Boolean,
@@ -568,20 +579,7 @@ private fun DisplayPage(
             }
         }
 
-        if (displayMode == LibraryDisplayMode.LIST) {
-            SettingsChipRow(title = "List style") {
-                FilterChip(
-                    selected = listVariant == ListVariant.COMPACT,
-                    onClick = { onSelectListVariant(ListVariant.COMPACT) },
-                    label = { Text("Compact") }
-                )
-                FilterChip(
-                    selected = listVariant == ListVariant.DETAILED,
-                    onClick = { onSelectListVariant(ListVariant.DETAILED) },
-                    label = { Text("Detailed") }
-                )
-            }
-        } else {
+        if (displayMode != LibraryDisplayMode.LIST) {
             SliderItem(
                 label = "Items per row",
                 value = gridColumns,
@@ -598,14 +596,29 @@ private fun DisplayPage(
             onClick = { onToggleProgressBadge(!showProgressBadge) }
         )
         CheckboxItem(
+            label = "Score badge",
+            checked = showScoreBadge,
+            onClick = { onToggleScoreBadge(!showScoreBadge) }
+        )
+        CheckboxItem(
             label = "Status badge",
             checked = showStatusBadge,
             onClick = { onToggleStatusBadge(!showStatusBadge) }
         )
         CheckboxItem(
-            label = "Score badge",
-            checked = showScoreBadge,
-            onClick = { onToggleScoreBadge(!showScoreBadge) }
+            label = "Format badge",
+            checked = showFormatBadge,
+            onClick = { onToggleFormatBadge(!showFormatBadge) }
+        )
+        CheckboxItem(
+            label = "Country badge",
+            checked = showCountryBadge,
+            onClick = { onToggleCountryBadge(!showCountryBadge) }
+        )
+        CheckboxItem(
+            label = "Show quick increment button",
+            checked = showQuickIncrementButton,
+            onClick = { onToggleQuickIncrementButton(!showQuickIncrementButton) }
         )
 
         HeadingItem(text = "Tabs")
