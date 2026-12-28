@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
             val themePreset by themePreferences.themePreset.collectAsState(initial = ThemePreset.DEFAULT)
             val amoledMode by themePreferences.amoledMode.collectAsState(initial = false)
             val hasCompletedOnboarding by themePreferences.hasCompletedOnboarding.collectAsState(initial = null)
-            if (hasCompletedOnboarding != null) {
+            if (hasCompletedOnboarding == false) {
                 ready = true
             }
 
@@ -88,6 +88,9 @@ class MainActivity : ComponentActivity() {
                                     themePreferences.setHasCompletedOnboarding(true)
                                 }
                             },
+                            onFirstContentReady = {
+                                ready = true
+                            },
                         )
                     }
                 }
@@ -97,7 +100,7 @@ class MainActivity : ComponentActivity() {
         val startTime = System.currentTimeMillis()
         splashScreen?.setKeepOnScreenCondition {
             val elapsed = System.currentTimeMillis() - startTime
-            !ready && elapsed <= SPLASH_MAX_DURATION
+            elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
         }
         setSplashScreenExitAnimation(splashScreen)
     }
@@ -167,6 +170,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val SPLASH_MIN_DURATION = 500L
         private const val SPLASH_MAX_DURATION = 5000L
         private const val SPLASH_EXIT_ANIM_DURATION = 400L
 

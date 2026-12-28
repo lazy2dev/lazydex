@@ -97,6 +97,7 @@ data class StatBarItem(
 
 data class StatisticsUiState(
     val isLoading: Boolean = false,
+    val errorMessage: String? = null,
     val topLevelTypes: List<TypeConfig> = emptyList(),
     val selectedType: MediaType? = null,
     val typeCounts: Map<MediaType?, Int> = emptyMap(),

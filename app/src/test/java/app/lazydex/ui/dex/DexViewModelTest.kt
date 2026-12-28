@@ -1189,5 +1189,83 @@ class DexViewModelTest {
         }
         assertTrue("Unexpected torn groupMode emissions: $tornGroupEmissions", tornGroupEmissions.isEmpty())
     }
+
+    @Test
+    fun `3000-item library never emits torn empty state on load, retry, clearFilters, or clear search`() = runTest(testDispatcher) {
+        val types = listOf("NOVEL", "MANGA", "ANIME", "MOVIE", "TV", "GAME")
+        val largeLibrary = types.flatMap { type ->
+            List(500) { idx ->
+                MediaItem(
+                    id = "${type}_$idx",
+                    type = type,
+                    title = "$type Item $idx",
+                    userStatus = if (idx % 2 == 0) UserStatus.CURRENT else UserStatus.COMPLETED,
+                    genres = listOf("Genre${idx % 5}"),
+                    tags = listOf("Tag${idx % 3}"),
+                    lastUpdated = idx.toLong(),
+                    dateAdded = idx.toLong(),
+                )
+            }
+        }
+        repository.itemsFlow.value = largeLibrary
+
+        val workerDispatcher = StandardTestDispatcher(testScheduler)
+        val vm = DexViewModel(repository, themePreferences, defaultDispatcher = workerDispatcher)
+        val emissions = mutableListOf<DexUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect { emissions.add(it) }
+        }
+
+        // 1. Initial load
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+        assertEquals(3000, vm.uiState.value.items.size)
+        assertTrue(
+            "Initial load tore empty: ${emissions.filter { !it.isLoading && it.items.isEmpty() }}",
+            emissions.none { !it.isLoading && it.errorMessage == null && it.items.isEmpty() },
+        )
+
+        // 2. Retry
+        emissions.clear()
+        vm.retry()
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+        assertTrue(
+            "Retry tore empty: ${emissions.filter { !it.isLoading && it.items.isEmpty() }}",
+            emissions.none { !it.isLoading && it.errorMessage == null && it.items.isEmpty() },
+        )
+
+        // 3. Clear 0-match filter
+        vm.setGenreFilters(included = setOf("nonexistent_genre"), excluded = emptySet())
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.items.isEmpty())
+        assertTrue(vm.uiState.value.selectedGenres.isNotEmpty())
+        emissions.clear()
+
+        vm.clearFilters()
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+        val tornFilterClear = emissions.filter { state ->
+            !state.isLoading && state.selectedGenres.isEmpty() && state.items.isEmpty()
+        }
+        assertTrue("clearFilters tore empty: $tornFilterClear", tornFilterClear.isEmpty())
+        assertEquals(3000, vm.uiState.value.items.size)
+
+        // 4. Clear 0-match search
+        vm.setSearchQuery("zzzz_no_match_query")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.items.isEmpty())
+        assertEquals("zzzz_no_match_query", vm.uiState.value.appliedSearchQuery)
+        emissions.clear()
+
+        vm.setSearchQuery(null)
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+        val tornSearchClear = emissions.filter { state ->
+            !state.isLoading && state.appliedSearchQuery.isNullOrEmpty() && state.items.isEmpty()
+        }
+        assertTrue("setSearchQuery(null) tore empty: $tornSearchClear", tornSearchClear.isEmpty())
+        assertEquals(3000, vm.uiState.value.items.size)
+    }
 }
 

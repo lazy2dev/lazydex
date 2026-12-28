@@ -86,6 +86,7 @@ data class DexUiState(
     val isSelectionMode: Boolean = selectedIds.isNotEmpty(),
     val initialBatchStatus: UserStatus? = null,
     val isMixedBatchSelection: Boolean = false,
+    val appliedSearchQuery: String? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val isLoading: Boolean = true
@@ -117,18 +118,21 @@ private data class DexSortInputs(
     val groupMode: LibraryGroupMode,
 )
 
-private data class DexSelectionTabControls(
-    val selectedTypeId: String?,
-    val tabStatusFilters: Map<String, StatusFilter>,
-    val tabFormatFilters: Map<String, String?>,
-    val genreTagFilters: GenreTagFilters,
-    val advancedFilters: AdvancedFilterBundle,
-)
-
 private data class DexSortedData(
     val raw: DexRawData,
     val sorted: List<MediaItem>,
-    val groupMode: LibraryGroupMode,
+    val inputs: DexSortInputs,
+)
+
+private data class DexComputedSnapshot(
+    val sortedData: DexSortedData,
+    val selectedTypeId: String?,
+    val rawTypeCounts: Map<String, Int>,
+    val allVisibleTypes: List<TypeConfig>,
+    val topLevelTypes: List<TypeConfig>,
+    val perStatusCounts: Map<StatusFilter, Int>,
+    val availableGenres: List<String>,
+    val availableTags: List<String>,
 )
 
 private data class BatchSelectionSummary(
@@ -325,16 +329,16 @@ class DexViewModel(
     }
 
     /**
-     * Carries [DexRawData] and [LibraryGroupMode] alongside [sorted] so [uiState] never pairs
-     * a loaded `isLoading = false` snapshot with a stale `emptyList()` from an earlier loading
-     * emission, and tab switches (`selectTypeId`) preserve the exact [List] instance.
+     * Carries [DexRawData] and [DexSortInputs] alongside [sorted] so [uiState] never pairs
+     * a loaded snapshot or cleared filter/search state with a stale `emptyList()`, while
+     * tab switches (`selectTypeId`) preserve the exact [List] instance.
      */
     private val sortedItemsFlow: Flow<DexSortedData> = combine(
         dexRawData,
         sortInputs,
     ) { raw, inputs ->
         if (raw.isLoading || raw.errorMessage != null) {
-            return@combine DexSortedData(raw = raw, sorted = emptyList(), groupMode = inputs.groupMode)
+            return@combine DexSortedData(raw = raw, sorted = emptyList(), inputs = inputs)
         }
 
         val selectedGenres = inputs.genreTagFilters.includedGenres
@@ -386,54 +390,29 @@ class DexViewModel(
         DexSortedData(
             raw = raw,
             sorted = sortItems(filtered, raw.sortField, raw.sortDirection, inputs.randomSeed),
-            groupMode = inputs.groupMode,
+            inputs = inputs,
         )
     }.flowOn(defaultDispatcher)
 
-    private val selectionTabControls: Flow<DexSelectionTabControls> = combine(
-        selectedTypeId,
-        tabStatusFilters,
-        tabFormatFilters,
-        genreTagFiltersFlow,
-        advancedFilterState,
-    ) { selTypeId, statusFilters, formatFilters, gtFilters, afs ->
-        DexSelectionTabControls(
-            selectedTypeId = selTypeId,
-            tabStatusFilters = statusFilters,
-            tabFormatFilters = formatFilters,
-            genreTagFilters = gtFilters,
-            advancedFilters = afs,
-        )
-    }
-
-    val uiState: StateFlow<DexUiState> = combine(
+    /**
+     * Caches expensive per-tab counts and metadata outside the `selectedIds` / `statusMessage`
+     * combine path so toggling selection or snackbars never re-scans a 3,000-item library.
+     */
+    private val computedSnapshotFlow: Flow<DexComputedSnapshot> = combine(
         sortedItemsFlow,
-        selectionTabControls,
-        themePreferences.displayPreferences,
-        formatsForSelectedType,
-        combine(selectedIds, _statusMessage) { ids, message -> ids to message },
-    ) { sortedData, controls, dp, formatConfigs, (ids, message) ->
+        selectedTypeId,
+    ) { sortedData, selTypeId ->
         val raw = sortedData.raw
-        val sorted = sortedData.sorted
-        val activeGroupMode = sortedData.groupMode
         if (raw.isLoading || raw.errorMessage != null) {
-            return@combine DexUiState(
-                displayMode = dp.displayMode,
-                gridColumns = dp.gridColumns,
-                showTypeTabs = dp.showTypeTabs,
-                showProgressBadge = dp.showProgressBadge,
-                showStatusBadge = dp.showStatusBadge,
-                showScoreBadge = dp.showScoreBadge,
-                showFormatBadge = dp.showFormatBadge,
-                showCountryBadge = dp.showCountryBadge,
-                showQuickIncrementButton = dp.showQuickIncrementButton,
-                showItemCount = dp.showItemCount,
-                blurAdultCovers = dp.blurAdultCovers,
-                groupMode = activeGroupMode,
-                statusShortcutMode = dp.statusShortcutMode,
-                statusMessage = message,
-                errorMessage = raw.errorMessage,
-                isLoading = raw.isLoading,
+            return@combine DexComputedSnapshot(
+                sortedData = sortedData,
+                selectedTypeId = selTypeId,
+                rawTypeCounts = emptyMap(),
+                allVisibleTypes = emptyList(),
+                topLevelTypes = emptyList(),
+                perStatusCounts = emptyMap(),
+                availableGenres = emptyList(),
+                availableTags = emptyList(),
             )
         }
 
@@ -442,15 +421,7 @@ class DexViewModel(
         val allVisibleTypes = raw.topLevelConfigs.filter { !it.isHidden }
         val topLevelTypes = allVisibleTypes.filter { (rawTypeCounts[it.id.uppercase()] ?: 0) > 0 || !it.isBuiltIn }
 
-        val selTypeId = controls.selectedTypeId
-        val activeTabKey = tabKey(selTypeId)
-        val selStatus = controls.tabStatusFilters[activeTabKey] ?: StatusFilter.ALL
-        val selFormatId = controls.tabFormatFilters[activeTabKey]
-        val resolvedType = selTypeId?.let { resolveMediaType(it) }
-
-        // Dynamic to display settings: scope counts & metadata to the active tab in BY_DEFAULT,
-        // or across the whole library in BY_STATUS / UNGROUPED mode.
-        val scopeTypeId = if (activeGroupMode == LibraryGroupMode.BY_DEFAULT) {
+        val scopeTypeId = if (sortedData.inputs.groupMode == LibraryGroupMode.BY_DEFAULT) {
             selTypeId ?: topLevelTypes.firstOrNull()?.id
         } else {
             null
@@ -476,6 +447,56 @@ class DexViewModel(
             .distinctBy { it.lowercase() }
             .sorted()
 
+        DexComputedSnapshot(
+            sortedData = sortedData,
+            selectedTypeId = selTypeId,
+            rawTypeCounts = rawTypeCounts,
+            allVisibleTypes = allVisibleTypes,
+            topLevelTypes = topLevelTypes,
+            perStatusCounts = perStatusCounts,
+            availableGenres = availableGenres,
+            availableTags = availableTags,
+        )
+    }.flowOn(defaultDispatcher)
+
+    val uiState: StateFlow<DexUiState> = combine(
+        computedSnapshotFlow,
+        themePreferences.displayPreferences,
+        formatsForSelectedType,
+        combine(selectedIds, _statusMessage) { ids, message -> ids to message },
+    ) { snapshot, dp, formatConfigs, (ids, message) ->
+        val sortedData = snapshot.sortedData
+        val raw = sortedData.raw
+        val inputs = sortedData.inputs
+        val activeGroupMode = inputs.groupMode
+        if (raw.isLoading || raw.errorMessage != null) {
+            return@combine DexUiState(
+                displayMode = dp.displayMode,
+                gridColumns = dp.gridColumns,
+                showTypeTabs = dp.showTypeTabs,
+                showProgressBadge = dp.showProgressBadge,
+                showStatusBadge = dp.showStatusBadge,
+                showScoreBadge = dp.showScoreBadge,
+                showFormatBadge = dp.showFormatBadge,
+                showCountryBadge = dp.showCountryBadge,
+                showQuickIncrementButton = dp.showQuickIncrementButton,
+                showItemCount = dp.showItemCount,
+                blurAdultCovers = dp.blurAdultCovers,
+                groupMode = activeGroupMode,
+                statusShortcutMode = dp.statusShortcutMode,
+                statusMessage = message,
+                errorMessage = raw.errorMessage,
+                isLoading = raw.isLoading,
+            )
+        }
+
+        val allItems = raw.allItems
+        val selTypeId = snapshot.selectedTypeId
+        val activeTabKey = tabKey(selTypeId)
+        val selStatus = inputs.tabStatusFilters[activeTabKey] ?: StatusFilter.ALL
+        val selFormatId = inputs.tabFormatFilters[activeTabKey]
+        val resolvedType = selTypeId?.let { resolveMediaType(it) }
+
         val selectionSummary = if (ids.isEmpty()) {
             BatchSelectionSummary()
         } else {
@@ -494,28 +515,28 @@ class DexViewModel(
         }
 
         DexUiState(
-            items = sorted,
+            items = sortedData.sorted,
             totalCount = allItems.size,
             selectedType = resolvedType,
             selectedStatus = selStatus,
-            topLevelTypes = topLevelTypes,
-            allVisibleTypes = allVisibleTypes,
+            topLevelTypes = snapshot.topLevelTypes,
+            allVisibleTypes = snapshot.allVisibleTypes,
             selectedTypeId = selTypeId,
             formatsForSelectedType = formatConfigs,
             selectedFormatId = selFormatId,
             sortField = raw.sortField,
             sortDirection = raw.sortDirection,
-            selectedGenres = controls.genreTagFilters.includedGenres,
-            excludedGenres = controls.genreTagFilters.excludedGenres,
-            availableGenres = availableGenres,
-            selectedTags = controls.genreTagFilters.includedTags,
-            excludedTags = controls.genreTagFilters.excludedTags,
-            availableTags = availableTags,
-            minRating = controls.advancedFilters.minRating,
-            maxRating = controls.advancedFilters.maxRating,
-            dateRangeStart = controls.advancedFilters.dateRangeStart,
-            dateRangeEnd = controls.advancedFilters.dateRangeEnd,
-            perStatusCounts = perStatusCounts,
+            selectedGenres = inputs.genreTagFilters.includedGenres,
+            excludedGenres = inputs.genreTagFilters.excludedGenres,
+            availableGenres = snapshot.availableGenres,
+            selectedTags = inputs.genreTagFilters.includedTags,
+            excludedTags = inputs.genreTagFilters.excludedTags,
+            availableTags = snapshot.availableTags,
+            minRating = inputs.advancedFilters.minRating,
+            maxRating = inputs.advancedFilters.maxRating,
+            dateRangeStart = inputs.advancedFilters.dateRangeStart,
+            dateRangeEnd = inputs.advancedFilters.dateRangeEnd,
+            perStatusCounts = snapshot.perStatusCounts,
             displayMode = dp.displayMode,
             gridColumns = dp.gridColumns,
             showTypeTabs = dp.showTypeTabs,
@@ -533,6 +554,7 @@ class DexViewModel(
             isSelectionMode = selectionSummary.selectedIds.isNotEmpty(),
             initialBatchStatus = selectionSummary.initialStatus,
             isMixedBatchSelection = selectionSummary.isMixed,
+            appliedSearchQuery = inputs.searchQuery,
             statusMessage = message,
             errorMessage = null,
             isLoading = false,

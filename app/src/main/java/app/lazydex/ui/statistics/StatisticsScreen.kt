@@ -69,6 +69,7 @@ import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.LoadingScreen
 import app.lazydex.ui.components.Pill
 import app.lazydex.ui.components.SectionCard
 import app.lazydex.ui.components.color
@@ -130,7 +131,7 @@ fun StatisticsScreen(
             !tab.isHidden && mediaType != null && (uiState.libraryTypeCounts[mediaType] ?: 0) > 0
         }
     }
-    val showTabsStrip = uiState.showTypeTabs && tabs.size > 1
+    val showTabsStrip = !uiState.isLoading && uiState.errorMessage == null && uiState.showTypeTabs && tabs.size > 1
 
     val initialTabIndex = remember(tabs, uiState.selectedType) {
         if (uiState.selectedType != null) {
@@ -282,32 +283,50 @@ fun StatisticsScreen(
             ) {
                 val overview = uiState.overview
                 val hasBoundedFilter = uiState.dateRange.preset != StatsDateRangePreset.ALL_TIME
+                val errorMessage = uiState.errorMessage
 
-                if (!uiState.isLoading && (tabs.isEmpty() || overview.totalCount == 0)) {
-                EmptyScreen(
-                    message = when {
-                        hasBoundedFilter && uiState.selectedType != null ->
-                            "No ${uiState.selectedType?.displayName?.lowercase()} matched ${uiState.dateRange.displayLabel}"
-                        hasBoundedFilter ->
-                            "No dated entries matched ${uiState.dateRange.displayLabel}"
-                        uiState.selectedType != null ->
-                            "No ${uiState.selectedType?.displayName?.lowercase()} in library yet"
-                        else ->
-                            "No media in library yet"
-                    },
-                    actions = if (hasBoundedFilter) {
-                        listOf(
-                            EmptyScreenAction(
-                                label = "Show all time",
-                                icon = Icons.Outlined.Refresh,
-                                onClick = { viewModel.selectDateRangePreset(StatsDateRangePreset.ALL_TIME) }
-                            )
-                        )
-                    } else {
-                        emptyList()
+                when {
+                    uiState.isLoading -> {
+                        LoadingScreen(accessibilityLabel = "Loading statistics")
                     }
-                )
-            } else {
+                    errorMessage != null -> {
+                        EmptyScreen(
+                            message = errorMessage,
+                            actions = listOf(
+                                EmptyScreenAction(
+                                    label = "Retry",
+                                    icon = Icons.Outlined.Refresh,
+                                    onClick = { viewModel.retry() },
+                                ),
+                            ),
+                        )
+                    }
+                    tabs.isEmpty() || overview.totalCount == 0 -> {
+                        EmptyScreen(
+                            message = when {
+                                hasBoundedFilter && uiState.selectedType != null ->
+                                    "No ${uiState.selectedType?.displayName?.lowercase()} matched ${uiState.dateRange.displayLabel}"
+                                hasBoundedFilter ->
+                                    "No dated entries matched ${uiState.dateRange.displayLabel}"
+                                uiState.selectedType != null ->
+                                    "No ${uiState.selectedType?.displayName?.lowercase()} in library yet"
+                                else ->
+                                    "No media in library yet"
+                            },
+                            actions = if (hasBoundedFilter) {
+                                listOf(
+                                    EmptyScreenAction(
+                                        label = "Show all time",
+                                        icon = Icons.Outlined.Refresh,
+                                        onClick = { viewModel.selectDateRangePreset(StatsDateRangePreset.ALL_TIME) }
+                                    )
+                                )
+                            } else {
+                                emptyList()
+                            }
+                        )
+                    }
+                    else -> {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
@@ -428,10 +447,11 @@ fun StatisticsScreen(
                     }
                 }
             }
-            }
         }
     }
-}
+    }
+    }
+    }
 
     if (showDateSheet) {
         AdaptiveSheet(

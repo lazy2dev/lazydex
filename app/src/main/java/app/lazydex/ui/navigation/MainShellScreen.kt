@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ fun MainShellScreen(
     onNavigateToSettingsSearch: () -> Unit = {},
     onNavigateToManageTypes: () -> Unit = {},
     onNavigateToAddItemWithTitle: (String) -> Unit = {},
+    onFirstContentReady: () -> Unit = {},
     dexViewModel: DexViewModel = koinViewModel(),
     statisticsViewModel: StatisticsViewModel = koinViewModel(),
     browserViewModel: BrowseViewModel = koinViewModel(),
@@ -112,6 +114,11 @@ fun MainShellScreen(
 
     val dexLivePageIndex by dexViewModel.activePageIndex.collectAsState()
     val dexUiState by dexViewModel.uiState.collectAsState()
+    LaunchedEffect(dexUiState.isLoading, dexUiState.errorMessage) {
+        if (!dexUiState.isLoading || dexUiState.errorMessage != null) {
+            onFirstContentReady()
+        }
+    }
     val dexTabs = dexUiState.topLevelTypes
     val dexActiveTabIndex = remember(dexTabs, dexLivePageIndex, dexUiState.selectedTypeId) {
         if (dexLivePageIndex in 0..dexTabs.lastIndex) {

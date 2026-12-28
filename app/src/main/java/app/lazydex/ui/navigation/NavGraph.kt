@@ -78,6 +78,7 @@ fun LazyDexNavGraph(
     modifier: Modifier = Modifier,
     startDestination: Any = MainShellRoute,
     onCompleteOnboarding: () -> Unit = {},
+    onFirstContentReady: () -> Unit = {},
 ) {
     val slideDistance = with(LocalDensity.current) { 32.dp.roundToPx() }
     val moveSpec = tween<IntOffset>(durationMillis = 300, easing = FastOutSlowInEasing)
@@ -134,7 +135,8 @@ fun LazyDexNavGraph(
                 },
                 onNavigateToEditItem = { itemId ->
                     navController.navigate(MediaDetailsRoute(itemId = itemId, initialUrl = null))
-                }
+                },
+                onFirstContentReady = onFirstContentReady,
             )
         }
 

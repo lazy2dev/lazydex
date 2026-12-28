@@ -12,7 +12,9 @@ import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -451,6 +453,43 @@ class StatisticsViewModelTest {
 
         assertEquals(2, vm.uiState.value.overview.rereadingCount)
         assertEquals(1, vm.uiState.value.overview.inProgressCount)
+
+        job.cancel()
+    }
+
+    @Test
+    fun testLoadingStateAndErrorRetry() = runTest {
+        val deferred = MutableSharedFlow<List<MediaItem>>(replay = 0)
+        var attempt = 0
+        val sample = listOf(
+            MediaItem(id = "s1", mediaType = MediaType.ANIME, title = "Sample", userStatus = UserStatus.CURRENT),
+        )
+        val flakyRepo = object : MediaRepository by FakeRepository(emptyList()) {
+            override fun observeAll(): Flow<List<MediaItem>> = flow {
+                attempt++
+                if (attempt == 1) {
+                    deferred.collect { emit(it) }
+                } else if (attempt == 2) {
+                    throw IllegalStateException("Stats DB error")
+                } else {
+                    emit(sample)
+                }
+            }
+        }
+        val vm = StatisticsViewModel(flakyRepo, computeDispatcher = testDispatcher)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertTrue(vm.uiState.value.isLoading)
+        assertNull(vm.uiState.value.errorMessage)
+
+        vm.retry()
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals("Stats DB error", vm.uiState.value.errorMessage)
+
+        vm.retry()
+        assertFalse(vm.uiState.value.isLoading)
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(1, vm.uiState.value.overview.totalCount)
 
         job.cancel()
     }

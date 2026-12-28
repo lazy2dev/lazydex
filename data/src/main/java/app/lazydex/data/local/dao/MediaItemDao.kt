@@ -39,7 +39,6 @@ interface MediaItemDao {
         WHERE (:type IS NULL OR type = :type)
         AND (:format IS NULL OR format = :format)
         AND (:filterType = 'ALL' OR userStatus = :filterType)
-        ORDER BY createdAt DESC
     """)
     fun observeFiltered(type: String?, format: String?, filterType: String): Flow<List<ActiveMediaItemView>>
 

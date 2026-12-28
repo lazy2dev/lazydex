@@ -1,10 +1,11 @@
 package app.lazydex.util
 
 import java.text.SimpleDateFormat
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 fun formatDate(millis: Long?): String {
     if (millis == null || millis <= 0) return "—"
@@ -32,10 +33,11 @@ fun formatRelativeTime(timestamp: Long?, now: Long = System.currentTimeMillis())
 
 fun fuzzyDateToMillis(year: Int?, month: Int?, day: Int?): Long? {
     if (year == null || year <= 0) return null
-    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-    cal.clear()
-    cal.set(Calendar.YEAR, year)
-    cal.set(Calendar.MONTH, (month?.coerceIn(1, 12) ?: 1) - 1)
-    cal.set(Calendar.DAY_OF_MONTH, day?.coerceIn(1, 31) ?: 1)
-    return cal.timeInMillis
+    val resolvedMonth = month?.coerceIn(1, 12) ?: 1
+    val maxDay = YearMonth.of(year, resolvedMonth).lengthOfMonth()
+    val resolvedDay = (day ?: 1).coerceIn(1, maxDay)
+    return LocalDate.of(year, resolvedMonth, resolvedDay)
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli()
 }

@@ -102,8 +102,9 @@ import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.LoadingScreen
 import app.lazydex.ui.components.SearchToolbar
-import app.lazydex.ui.dex.components.DexSkeleton
+import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.ui.components.ToolbarTooltipIconButton
 import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
@@ -197,8 +198,11 @@ fun DexScreen(
 
     val itemsByTabId = remember(uiState.items, tabs, groupMode) {
         if (groupMode == LibraryGroupMode.BY_DEFAULT) {
+            val grouped = uiState.items.groupBy { item ->
+                if (isBuiltInTypeId(item.type)) item.mediaType.name.uppercase() else item.type.uppercase()
+            }
             tabs.associate { tab ->
-                tab.id to getItemsForType(uiState.items, tab.id)
+                tab.id to grouped[tab.id.uppercase()].orEmpty()
             }
         } else {
             emptyMap()
@@ -408,12 +412,9 @@ fun DexScreen(
         val errorMessage = uiState.errorMessage
         when {
             uiState.isLoading -> {
-                DexSkeleton(
-                    displayMode = uiState.displayMode,
-                    gridColumns = uiState.gridColumns,
-                    showTypeTabs = uiState.showTypeTabs,
-                    groupMode = groupMode,
-                    contentPadding = innerPadding,
+                LoadingScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    accessibilityLabel = "Loading library",
                 )
             }
             errorMessage != null -> {
@@ -429,7 +430,7 @@ fun DexScreen(
                     modifier = Modifier.padding(innerPadding),
                 )
             }
-            pageIds.isEmpty() && searchQuery.isNullOrEmpty() && !hasAnyFilterActive -> {
+            pageIds.isEmpty() && uiState.appliedSearchQuery.isNullOrEmpty() && !hasAnyFilterActive -> {
                 EmptyScreen(
                     message = "Nothing here yet. Tap Add to start tracking.",
                     actions = listOf(
@@ -529,7 +530,7 @@ fun DexScreen(
                         }
 
                         if (itemsForPage.isEmpty()) {
-                            val currentQuery = searchQuery?.trim()
+                            val currentQuery = uiState.appliedSearchQuery?.trim()
                             val isSearchActive = !currentQuery.isNullOrEmpty()
                             val entityName = if (groupMode == LibraryGroupMode.BY_DEFAULT) pageLabel else "items"
                             val message = when {
@@ -773,7 +774,13 @@ fun DexScreen(
                     modifier = Modifier.padding(bottom = 12.dp, start = 8.dp)
                 )
 
-                val quickFilterTabItems = getItemsForType(uiState.items, uiState.selectedTypeId)
+                val quickFilterTabItems = remember(uiState.items, uiState.selectedTypeId, groupMode) {
+                    if (groupMode == LibraryGroupMode.BY_DEFAULT) {
+                        getItemsForType(uiState.items, uiState.selectedTypeId)
+                    } else {
+                        uiState.items
+                    }
+                }
                 StatusFilter.entries.forEach { status ->
                     val count = if (status == StatusFilter.ALL) {
                         uiState.perStatusCounts[StatusFilter.ALL] ?: quickFilterTabItems.size

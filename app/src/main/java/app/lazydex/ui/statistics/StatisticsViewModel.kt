@@ -20,13 +20,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -47,12 +50,17 @@ class StatisticsViewModel(
 
     private val _selectedType = MutableStateFlow<MediaType?>(null)
     private val _dateRangeSelection = MutableStateFlow(DateRangeSelection())
+    private val retryTrigger = MutableStateFlow(0)
 
     private val _activePageIndex = MutableStateFlow(0)
     val activePageIndex: StateFlow<Int> = _activePageIndex.asStateFlow()
 
     fun setActivePageIndex(index: Int) {
         _activePageIndex.value = index
+    }
+
+    fun retry() {
+        retryTrigger.update { it + 1 }
     }
 
     private val blurAdultCoversFlow: Flow<Boolean> =
@@ -74,41 +82,55 @@ class StatisticsViewModel(
             )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val uiState: StateFlow<StatisticsUiState> = _dateRangeSelection.flatMapLatest { selection ->
-        val resolvedRange = StatisticsCalculator.resolveDateRange(
-            preset = selection.preset,
-            customStartDate = selection.customStartDate,
-            customEndDate = selection.customEndDate,
-            today = todayProvider(),
-            zoneId = zoneId
-        )
-
-        combine(
-            repository.observeAll(),
-            repository.observeTypeCounts(),
-            _selectedType,
-            blurAdultCoversFlow,
-            repository.observeTopLevelTypes()
-        ) { allItems, typeCountsMap, selectedType, blurAdultCovers, topLevelTypes ->
-            computeUiState(
-                allItems = allItems,
-                typeCountsMap = typeCountsMap,
-                selectedType = selectedType,
-                resolvedRange = resolvedRange,
-                blurAdultCovers = blurAdultCovers,
-                topLevelTypes = topLevelTypes
+    val uiState: StateFlow<StatisticsUiState> = combine(
+        retryTrigger,
+        _dateRangeSelection,
+    ) { _, selection -> selection }
+        .flatMapLatest { selection ->
+            val resolvedRange = StatisticsCalculator.resolveDateRange(
+                preset = selection.preset,
+                customStartDate = selection.customStartDate,
+                customEndDate = selection.customEndDate,
+                today = todayProvider(),
+                zoneId = zoneId
             )
-        }.flowOn(computeDispatcher)
-    }.combine(headerDisplayPrefsFlow) { state, (showTypeTabs, showItemCount) ->
-        state.copy(
-            showTypeTabs = showTypeTabs,
-            showItemCount = showItemCount
+
+            combine(
+                repository.observeAll(),
+                repository.observeTypeCounts(),
+                _selectedType,
+                blurAdultCoversFlow,
+                repository.observeTopLevelTypes()
+            ) { allItems, typeCountsMap, selectedType, blurAdultCovers, topLevelTypes ->
+                computeUiState(
+                    allItems = allItems,
+                    typeCountsMap = typeCountsMap,
+                    selectedType = selectedType,
+                    resolvedRange = resolvedRange,
+                    blurAdultCovers = blurAdultCovers,
+                    topLevelTypes = topLevelTypes
+                )
+            }
+                .onStart { emit(StatisticsUiState(isLoading = true)) }
+                .catch { e ->
+                    emit(
+                        StatisticsUiState(
+                            isLoading = false,
+                            errorMessage = e.message ?: "Failed to load statistics.",
+                        ),
+                    )
+                }
+                .flowOn(computeDispatcher)
+        }.combine(headerDisplayPrefsFlow) { state, (showTypeTabs, showItemCount) ->
+            state.copy(
+                showTypeTabs = showTypeTabs,
+                showItemCount = showItemCount
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = StatisticsUiState(isLoading = true)
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = StatisticsUiState(isLoading = true)
-    )
 
     fun selectType(mediaType: MediaType?) {
         _selectedType.value = mediaType

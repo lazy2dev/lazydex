@@ -1,6 +1,7 @@
 package app.lazydex.data.tracker.service
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -9,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.lazydex.data.local.LazyDexDatabase
 import app.lazydex.data.local.converter.Converters
 import app.lazydex.data.local.dao.MediaItemDao
 import app.lazydex.data.local.dao.MediaLinkDao
@@ -30,6 +32,16 @@ class MediaMetadataSyncWorker(
     private val mediaItemDao: MediaItemDao by inject()
     private val mediaLinkDao: MediaLinkDao by inject()
     private val tokenStore: AnilistTokenStore by inject()
+    private val db: LazyDexDatabase? by lazy { getKoin().getOrNull<LazyDexDatabase>() }
+
+    private suspend fun <T> runInTransaction(block: suspend () -> T): T {
+        val database = db
+        return if (database != null) {
+            database.withTransaction { block() }
+        } else {
+            block()
+        }
+    }
 
     override suspend fun doWork(): Result {
         if (!tokenStore.isLoggedIn) {
@@ -63,6 +75,7 @@ class MediaMetadataSyncWorker(
             }
 
             val allRequestedRemoteIds = mutableListOf<String>()
+            val pendingUpdates = mutableListOf<Triple<String, String?, Pair<String?, String?>>>()
 
             for ((aniType, group) in targetsByType) {
                 val ids = group.map { it.third }
@@ -80,11 +93,11 @@ class MediaMetadataSyncWorker(
                 }
 
                 val metadataMap = remoteMetadataList.associateBy { it.id }
+                val converters = Converters()
 
                 for ((_, item, remoteId) in group) {
                     val remote = metadataMap[remoteId]
                     if (remote != null) {
-                        val converters = Converters()
                         val sanitized = TextSanitizer.sanitizeHtml(remote.description)
                         val tagsJson = remote.tags.takeIf { it.isNotEmpty() }?.let {
                             converters.fromList(it.map { tag -> tag.name })
@@ -92,19 +105,28 @@ class MediaMetadataSyncWorker(
                         val genresJson = remote.genres.takeIf { it.isNotEmpty() }?.let {
                             converters.fromList(it)
                         }
-
-                        mediaItemDao.updateMetadata(
-                            id = item.id,
-                            description = sanitized.ifBlank { null },
-                            tags = tagsJson,
-                            genres = genresJson
+                        pendingUpdates.add(
+                            Triple(item.id, sanitized.ifBlank { null }, tagsJson to genresJson),
                         )
                     }
                 }
             }
 
-            if (allRequestedRemoteIds.isNotEmpty()) {
-                mediaLinkDao.markMetadataFetched(PROVIDER_ID, allRequestedRemoteIds, System.currentTimeMillis())
+            if (pendingUpdates.isNotEmpty() || allRequestedRemoteIds.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                runInTransaction {
+                    for ((itemId, description, tagsAndGenres) in pendingUpdates) {
+                        mediaItemDao.updateMetadata(
+                            id = itemId,
+                            description = description,
+                            tags = tagsAndGenres.first,
+                            genres = tagsAndGenres.second,
+                        )
+                    }
+                    if (allRequestedRemoteIds.isNotEmpty()) {
+                        mediaLinkDao.markMetadataFetched(PROVIDER_ID, allRequestedRemoteIds, now)
+                    }
+                }
             }
         }
 
