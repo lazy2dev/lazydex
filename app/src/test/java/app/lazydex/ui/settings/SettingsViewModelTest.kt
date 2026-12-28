@@ -763,10 +763,14 @@ class SettingsViewModelTest {
         viewModel.restoreBackup()
         withContext(Dispatchers.Default) {
             val deadline = System.currentTimeMillis() + 5000L
-            while ((viewModel.uiState.value.isImporting || tempImportCoversDir.exists()) && System.currentTimeMillis() < deadline) {
+            while (
+                (viewModel.uiState.value.isImporting || viewModel.uiState.value.isLoadingStorageStats || tempImportCoversDir.exists()) &&
+                System.currentTimeMillis() < deadline
+            ) {
                 kotlinx.coroutines.delay(10)
             }
         }
+        testScheduler.advanceUntilIdle()
 
         assertEquals(1, repo.upsertAllCalls)
         assertEquals(0, repo.replaceAllCalls)
