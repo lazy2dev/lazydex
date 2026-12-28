@@ -82,20 +82,24 @@ class MediaRepositoryImpl(
 
     override fun observeAll(): Flow<List<MediaItem>> = dao.observeAll()
         .map { list -> list.map { it.toDomain() } }
+        .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
 
     override fun observeHistory(): Flow<List<MediaItem>> = dao.observeHistory()
         .map { list -> list.map { it.toDomain() } }
+        .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
 
     override fun observeByType(type: String): Flow<List<MediaItem>> = dao.observeByType(type)
         .map { list -> list.map { it.toDomain() } }
+        .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
 
     override fun observeByType(mediaType: MediaType): Flow<List<MediaItem>> {
         val type = mediaTypeToDbType(mediaType)
         return dao.observeByType(type)
             .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.IO)
             .distinctUntilChanged()
     }
 
@@ -113,6 +117,7 @@ class MediaRepositoryImpl(
         val filterType = if (statusFilter == StatusFilter.ALL) "ALL" else statusFilter.name
         return dao.observeFiltered(type, format, filterType)
             .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.IO)
             .distinctUntilChanged()
     }
 
@@ -123,6 +128,7 @@ class MediaRepositoryImpl(
 
     override fun observeById(id: String): Flow<MediaItem?> = dao.observeById(id)
         .map { it?.toDomain() }
+        .flowOn(Dispatchers.IO)
         .distinctUntilChanged()
 
     override fun observeCount(): Flow<Int> = dao.observeCount().distinctUntilChanged()

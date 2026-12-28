@@ -48,8 +48,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -102,6 +102,7 @@ import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
+import app.lazydex.ui.components.LoadingScreen
 import app.lazydex.ui.components.SearchToolbar
 import app.lazydex.ui.components.ToolbarTooltipIconButton
 import app.lazydex.ui.components.MediaCard
@@ -194,15 +195,23 @@ fun DexScreen(
         initialPage = initialTabIndex.coerceIn(0, (pageIds.size - 1).coerceAtLeast(0))
     ) { pageIds.size }
 
-    val itemsByTabId = remember(uiState.items, tabs) {
-        tabs.associate { tab ->
-            tab.id to getItemsForType(uiState.items, tab.id)
+    val itemsByTabId = remember(uiState.items, tabs, groupMode) {
+        if (groupMode == LibraryGroupMode.BY_DEFAULT) {
+            tabs.associate { tab ->
+                tab.id to getItemsForType(uiState.items, tab.id)
+            }
+        } else {
+            emptyMap()
         }
     }
-    val itemsByStatusName = remember(uiState.items, statusPages) {
-        statusPages.associate { status ->
-            val target = status.toUserStatus()
-            status.name to if (target == null) uiState.items else uiState.items.filter { it.userStatus == target }
+    val itemsByStatusName = remember(uiState.items, statusPages, groupMode) {
+        if (groupMode == LibraryGroupMode.BY_STATUS) {
+            statusPages.associate { status ->
+                val target = status.toUserStatus()
+                status.name to if (target == null) uiState.items else uiState.items.filter { it.userStatus == target }
+            }
+        } else {
+            emptyMap()
         }
     }
     val itemsForPageIndex: (Int) -> List<MediaItem> = { index ->
@@ -213,36 +222,44 @@ fun DexScreen(
         }
     }
 
+    val isDataReady = !uiState.isLoading && uiState.errorMessage == null
     val safeCurrentPage = pagerState.currentPage.coerceIn(0, (pageIds.size - 1).coerceAtLeast(0))
     val activePageLabel = pageLabels.getOrNull(safeCurrentPage)
     val activeTabItemsCount = itemsForPageIndex(safeCurrentPage).size
     val isCurrentTabEmpty = activeTabItemsCount == 0
     val isDefaultFilter = groupMode == LibraryGroupMode.BY_STATUS || uiState.selectedStatus == StatusFilter.ALL
     val hasAnyFilterActive = isFilterActive || !isDefaultFilter
-    val showTabsStrip = uiState.showTypeTabs && pageIds.size > 1
+    val showTabsStrip = isDataReady && uiState.showTypeTabs && pageIds.size > 1
 
-    val filterPillText = remember(
-        uiState.selectedStatus,
-        uiState.perStatusCounts,
-        uiState.selectedTypeId,
-        uiState.items
-    ) {
-        val tabItems = getItemsForType(uiState.items, uiState.selectedTypeId)
-        val count = if (uiState.selectedStatus == StatusFilter.ALL) {
-            uiState.perStatusCounts[StatusFilter.ALL] ?: tabItems.size
-        } else {
-            uiState.perStatusCounts[uiState.selectedStatus] ?: 0
-        }
-        "${uiState.selectedStatus.displayName} $count"
-    }
-
-    val shouldShowQuickFilter = !uiState.isSelectionMode &&
+    val shouldShowQuickFilter = isDataReady &&
+        !uiState.isSelectionMode &&
         groupMode != LibraryGroupMode.BY_STATUS &&
         uiState.totalCount > 0 &&
         pageIds.isNotEmpty() &&
         (!isCurrentTabEmpty || !isDefaultFilter)
     val showFloatingQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.FLOATING_PILL
     val showTopQuickFilter = shouldShowQuickFilter && uiState.statusShortcutMode == StatusShortcutMode.TOP_CHIP
+
+    val filterPillText = remember(
+        shouldShowQuickFilter,
+        groupMode,
+        uiState.selectedStatus,
+        uiState.perStatusCounts,
+        uiState.selectedTypeId,
+        uiState.items
+    ) {
+        if (!shouldShowQuickFilter) return@remember ""
+        val count = if (uiState.selectedStatus == StatusFilter.ALL) {
+            uiState.perStatusCounts[StatusFilter.ALL] ?: if (groupMode == LibraryGroupMode.BY_DEFAULT) {
+                getItemsForType(uiState.items, uiState.selectedTypeId).size
+            } else {
+                uiState.items.size
+            }
+        } else {
+            uiState.perStatusCounts[uiState.selectedStatus] ?: 0
+        }
+        "${uiState.selectedStatus.displayName} $count"
+    }
     val fabBottomClearance = if (showFloatingQuickFilter) 80.dp else 0.dp
 
     KomikkuScaffold(
@@ -268,9 +285,9 @@ fun DexScreen(
                 titleContent = {
                     KomikkuBadgeTitle(
                         title = "Dex",
-                        badge = if (!showTabsStrip && groupMode != LibraryGroupMode.UNGROUPED) activePageLabel else null,
+                        badge = if (isDataReady && !showTabsStrip && groupMode != LibraryGroupMode.UNGROUPED) activePageLabel else null,
                     ) {
-                        if (uiState.showItemCount && pageIds.isNotEmpty() && !showTabsStrip) {
+                        if (isDataReady && uiState.showItemCount && pageIds.isNotEmpty() && !showTabsStrip) {
                             Pill(
                                 text = "$activeTabItemsCount",
                                 fontSize = 14.sp,
@@ -382,16 +399,26 @@ fun DexScreen(
                 }
         }
 
+        val errorMessage = uiState.errorMessage
         when {
             uiState.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
+                LoadingScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    accessibilityLabel = "Loading library",
+                )
+            }
+            errorMessage != null -> {
+                EmptyScreen(
+                    message = errorMessage,
+                    actions = listOf(
+                        EmptyScreenAction(
+                            label = "Retry",
+                            icon = Icons.Outlined.Refresh,
+                            onClick = { viewModel.retry() },
+                        ),
+                    ),
+                    modifier = Modifier.padding(innerPadding),
+                )
             }
             pageIds.isEmpty() && searchQuery.isNullOrEmpty() && !hasAnyFilterActive -> {
                 EmptyScreen(

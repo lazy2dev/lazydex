@@ -22,7 +22,6 @@ import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.domain.model.resolveMediaType
 import app.lazydex.domain.model.toTopLevelId
 import app.lazydex.domain.repository.MediaRepository
-import app.lazydex.util.combine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,7 +86,42 @@ data class DexUiState(
     val initialBatchStatus: UserStatus? = null,
     val isMixedBatchSelection: Boolean = false,
     val statusMessage: String? = null,
+    val errorMessage: String? = null,
     val isLoading: Boolean = true
+)
+
+private data class DexRawData(
+    val allItems: List<MediaItem> = emptyList(),
+    val topLevelConfigs: List<TypeConfig> = emptyList(),
+    val sortField: SortField = SortField.DATE_ADDED,
+    val sortDirection: SortDirection = SortDirection.DESCENDING,
+    val errorMessage: String? = null,
+    val isLoading: Boolean = true,
+)
+
+private data class GenreTagFilters(
+    val includedGenres: Set<String>,
+    val excludedGenres: Set<String>,
+    val includedTags: Set<String>,
+    val excludedTags: Set<String>,
+)
+
+private data class DexSortInputs(
+    val tabStatusFilters: Map<String, StatusFilter>,
+    val tabFormatFilters: Map<String, String?>,
+    val genreTagFilters: GenreTagFilters,
+    val advancedFilters: AdvancedFilterBundle,
+    val searchQuery: String?,
+    val randomSeed: Long,
+    val groupMode: LibraryGroupMode,
+)
+
+private data class DexSelectionTabControls(
+    val selectedTypeId: String?,
+    val tabStatusFilters: Map<String, StatusFilter>,
+    val tabFormatFilters: Map<String, String?>,
+    val genreTagFilters: GenreTagFilters,
+    val advancedFilters: AdvancedFilterBundle,
 )
 
 private data class BatchSelectionSummary(
@@ -102,32 +139,11 @@ private data class MutableFilterState(
     val excludedTags: Set<String> = emptySet(),
 )
 
-private data class FilterBundle(
-    val mediaType: MediaType?,
-    val status: StatusFilter,
-    val selectedGenres: Set<String>,
-    val excludedGenres: Set<String>,
-    val selectedTags: Set<String>,
-    val excludedTags: Set<String>,
-    val perStatusCounts: Map<StatusFilter, Int> = emptyMap()
-)
-
 private data class AdvancedFilterBundle(
     val minRating: Double?,
     val maxRating: Double?,
     val dateRangeStart: Long?,
     val dateRangeEnd: Long?
-)
-
-private data class SortBundle(
-    val field: SortField,
-    val direction: SortDirection,
-    val randomSeed: Long
-)
-
-private data class MetadataBundle(
-    val genres: List<String>,
-    val tags: List<String>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -153,10 +169,15 @@ class DexViewModel(
     val searchQuery = MutableStateFlow<String?>(null)
     val selectedIds = MutableStateFlow<Set<String>>(emptySet())
     private val _statusMessage = MutableStateFlow<String?>(null)
+    private val retryTrigger = MutableStateFlow(0)
     private var lastSelectedId: String? = null
 
     fun setSearchQuery(query: String?) {
         searchQuery.value = query
+    }
+
+    fun retry() {
+        retryTrigger.update { it + 1 }
     }
 
     @OptIn(FlowPreview::class)
@@ -173,13 +194,6 @@ class DexViewModel(
     private val selectedTypeId = MutableStateFlow<String?>(null)
     private val tabFormatFilters = MutableStateFlow<Map<String, String?>>(emptyMap())
 
-    val selectedFormatId: StateFlow<String?> = combine(
-        selectedTypeId,
-        tabFormatFilters
-    ) { typeId, filters ->
-        filters[tabKey(typeId)]
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
     private val _activePageIndex = MutableStateFlow(0)
     val activePageIndex: StateFlow<Int> = _activePageIndex.asStateFlow()
 
@@ -187,33 +201,6 @@ class DexViewModel(
         _activePageIndex.value = index
     }
 
-    private val rawTypeCounts = repository.observeRawTypeCounts()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
-
-    private val allVisibleTypes: StateFlow<List<TypeConfig>> = repository.observeTopLevelTypes()
-        .map { types -> types.filter { !it.isHidden } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val topLevelTypes: StateFlow<List<TypeConfig>> = combine(
-        allVisibleTypes,
-        rawTypeCounts
-    ) { types, counts ->
-        types.filter { (counts[it.id.uppercase()] ?: 0) > 0 || !it.isBuiltIn }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val formatsForSelectedType: StateFlow<List<TypeConfig>> = combine(
-        selectedTypeId,
-        topLevelTypes
-    ) { selId, types ->
-        selId ?: types.firstOrNull()?.id
-    }.flatMapLatest { typeId ->
-        if (typeId != null) repository.observeFormats(typeId) else flowOf(emptyList())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val sortField = themePreferences.sortField
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SortField.DATE_ADDED)
-    private val sortDirection = themePreferences.sortDirection
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SortDirection.DESCENDING)
     private val randomSeed = MutableStateFlow(System.currentTimeMillis())
 
     private val minRating = MutableStateFlow<Double?>(null)
@@ -223,34 +210,256 @@ class DexViewModel(
 
     private val tabStatusFilters = MutableStateFlow<Map<String, StatusFilter>>(emptyMap())
 
-    private val selectedType: StateFlow<MediaType?> = selectedTypeId.map { id ->
-        id?.let { resolveMediaType(it) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    private val selectedStatus: StateFlow<StatusFilter> = combine(
+    /**
+     * Single-source raw pipeline mirroring ManageTypesViewModel + Komikku's LibraryScreenModel:
+     * never emits `isLoading = false` before Room + preference flows deliver real values,
+     * and catches DB errors so DexScreen can render a retryable error state instead of flashing empty.
+     */
+    private val dexRawData: Flow<DexRawData> = retryTrigger
+        .flatMapLatest {
+            combine(
+                repository.observeFilteredByTypeId(null, StatusFilter.ALL).throttleDuringSync(),
+                repository.observeTopLevelTypes(),
+                themePreferences.sortField,
+                themePreferences.sortDirection,
+            ) { items, types, field, direction ->
+                DexRawData(
+                    allItems = items,
+                    topLevelConfigs = types,
+                    sortField = field,
+                    sortDirection = direction,
+                    errorMessage = null,
+                    isLoading = false,
+                )
+            }
+                .onStart { emit(DexRawData(isLoading = true)) }
+                .catch { e ->
+                    emit(
+                        DexRawData(
+                            errorMessage = e.message ?: "Failed to load library.",
+                            isLoading = false,
+                        ),
+                    )
+                }
+        }
+        .flowOn(defaultDispatcher)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    private val formatsForSelectedType: Flow<List<TypeConfig>> = combine(
+        dexRawData,
         selectedTypeId,
-        tabStatusFilters
-    ) { typeId, filters ->
-        filters[tabKey(typeId)] ?: StatusFilter.ALL
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatusFilter.ALL)
+    ) { raw, selId ->
+        if (raw.isLoading || raw.errorMessage != null) {
+            null
+        } else {
+            val counts = raw.allItems.groupingBy { it.type.uppercase() }.eachCount()
+            val visibleTypes = raw.topLevelConfigs.filter { !it.isHidden }
+            val topTypes = visibleTypes.filter { (counts[it.id.uppercase()] ?: 0) > 0 || !it.isBuiltIn }
+            selId ?: topTypes.firstOrNull()?.id
+        }
+    }
+        .distinctUntilChanged()
+        .flatMapLatest { typeId ->
+            if (typeId != null) {
+                repository.observeFormats(typeId)
+                    .catch { emit(emptyList()) }
+            } else {
+                flowOf(emptyList())
+            }
+        }
 
-    private val availableGenres = selectedType.flatMapLatest { type ->
-        repository.observeDistinctGenres(type)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val advancedFilterState = combine(
+        minRating,
+        maxRating,
+        dateRangeStart,
+        dateRangeEnd
+    ) { min, max, ds, de -> AdvancedFilterBundle(min, max, ds, de) }
 
-    private val availableTags = selectedType.flatMapLatest { type ->
-        repository.observeDistinctTags(type)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val genreTagFiltersFlow: Flow<GenreTagFilters> = mutableFilterState
+        .map {
+            GenreTagFilters(
+                includedGenres = it.genres,
+                excludedGenres = it.excludedGenres,
+                includedTags = it.tags,
+                excludedTags = it.excludedTags,
+            )
+        }
+        .distinctUntilChanged()
 
-    private val dbFiltered = repository.observeFilteredByTypeId(null, StatusFilter.ALL)
-        .throttleDuringSync()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val currentGroupMode: Flow<LibraryGroupMode> = themePreferences.displayPreferences
+        .map { it.groupMode }
+        .distinctUntilChanged()
 
-    private val batchSelectionSummary: Flow<BatchSelectionSummary> = combine(
-        dbFiltered,
-        selectedIds,
-    ) { allItems, ids ->
-        if (ids.isEmpty()) {
+    private val sortInputs: Flow<DexSortInputs> = combine(
+        combine(
+            tabStatusFilters,
+            tabFormatFilters,
+            genreTagFiltersFlow,
+            advancedFilterState,
+        ) { statusFilters, formatFilters, gtFilters, afs ->
+            DexSortInputs(
+                tabStatusFilters = statusFilters,
+                tabFormatFilters = formatFilters,
+                genreTagFilters = gtFilters,
+                advancedFilters = afs,
+                searchQuery = null,
+                randomSeed = 0L,
+                groupMode = LibraryGroupMode.BY_DEFAULT,
+            )
+        },
+        debouncedSearchQuery,
+        randomSeed,
+        currentGroupMode,
+    ) { base, search, seed, groupMode ->
+        base.copy(
+            searchQuery = search,
+            randomSeed = seed,
+            groupMode = groupMode,
+        )
+    }
+
+    /**
+     * Kept separate from [selectedTypeId] so tab switches preserve the exact [List] instance
+     * without re-filtering or re-sorting.
+     */
+    private val sortedItemsFlow: Flow<List<MediaItem>> = combine(
+        dexRawData,
+        sortInputs,
+    ) { raw, inputs ->
+        if (raw.isLoading || raw.errorMessage != null) {
+            return@combine emptyList()
+        }
+
+        val selectedGenres = inputs.genreTagFilters.includedGenres
+        val excludedGenres = inputs.genreTagFilters.excludedGenres
+        val selectedTags = inputs.genreTagFilters.includedTags
+        val excludedTags = inputs.genreTagFilters.excludedTags
+        val needsGenreCheck = selectedGenres.isNotEmpty() || excludedGenres.isNotEmpty()
+        val needsTagCheck = selectedTags.isNotEmpty() || excludedTags.isNotEmpty()
+        val afs = inputs.advancedFilters
+        val q = inputs.searchQuery?.trim()
+
+        val filtered = raw.allItems.filter { item ->
+            val itemTabId = if (isBuiltInTypeId(item.type)) {
+                item.mediaType.name.uppercase()
+            } else {
+                item.type.uppercase()
+            }
+            if (inputs.groupMode != LibraryGroupMode.BY_STATUS) {
+                val targetStatus = inputs.tabStatusFilters[itemTabId] ?: inputs.tabStatusFilters["ALL"] ?: StatusFilter.ALL
+                val expectedUserStatus = targetStatus.toUserStatus()
+                if (expectedUserStatus != null && item.userStatus != expectedUserStatus) return@filter false
+            }
+
+            val targetFormat = inputs.tabFormatFilters[itemTabId] ?: inputs.tabFormatFilters["ALL"]
+            if (targetFormat != null && !item.matchesFormat(targetFormat)) return@filter false
+
+            if (needsGenreCheck) {
+                val itemGenresLower = item.genres.map { it.lowercase() }
+                if (selectedGenres.isNotEmpty() && itemGenresLower.none { it in selectedGenres }) return@filter false
+                if (excludedGenres.isNotEmpty() && itemGenresLower.any { it in excludedGenres }) return@filter false
+            }
+            if (needsTagCheck) {
+                val itemTagsLower = item.tags.map { it.lowercase() }
+                if (selectedTags.isNotEmpty() && itemTagsLower.none { it in selectedTags }) return@filter false
+                if (excludedTags.isNotEmpty() && itemTagsLower.any { it in excludedTags }) return@filter false
+            }
+
+            (afs.minRating == null || (item.rating ?: 0.0) >= afs.minRating) &&
+                (afs.maxRating == null || (item.rating ?: 0.0) <= afs.maxRating) &&
+                (afs.dateRangeStart == null || (item.startDate?.let { it >= afs.dateRangeStart } == true)) &&
+                (afs.dateRangeEnd == null || (item.startDate?.let { it <= afs.dateRangeEnd } == true)) &&
+                (q.isNullOrEmpty() || (
+                    item.title.contains(q, ignoreCase = true) ||
+                        item.author.contains(q, ignoreCase = true) ||
+                        item.alternativeTitles.any { it.contains(q, ignoreCase = true) }
+                    ))
+        }
+
+        sortItems(filtered, raw.sortField, raw.sortDirection, inputs.randomSeed)
+    }.flowOn(defaultDispatcher)
+
+    private val selectionTabControls: Flow<DexSelectionTabControls> = combine(
+        selectedTypeId,
+        tabStatusFilters,
+        tabFormatFilters,
+        genreTagFiltersFlow,
+        advancedFilterState,
+    ) { selTypeId, statusFilters, formatFilters, gtFilters, afs ->
+        DexSelectionTabControls(
+            selectedTypeId = selTypeId,
+            tabStatusFilters = statusFilters,
+            tabFormatFilters = formatFilters,
+            genreTagFilters = gtFilters,
+            advancedFilters = afs,
+        )
+    }
+
+    val uiState: StateFlow<DexUiState> = combine(
+        dexRawData,
+        sortedItemsFlow,
+        selectionTabControls,
+        themePreferences.displayPreferences,
+        combine(formatsForSelectedType, selectedIds, _statusMessage, ::Triple),
+    ) { raw, sorted, controls, dp, (formatConfigs, ids, message) ->
+        if (raw.isLoading || raw.errorMessage != null) {
+            return@combine DexUiState(
+                displayMode = dp.displayMode,
+                listVariant = dp.listVariant,
+                gridColumns = dp.gridColumns,
+                showTypeTabs = dp.showTypeTabs,
+                showProgressBadge = dp.showProgressBadge,
+                showStatusBadge = dp.showStatusBadge,
+                showScoreBadge = dp.showScoreBadge,
+                showItemCount = dp.showItemCount,
+                blurAdultCovers = dp.blurAdultCovers,
+                groupMode = dp.groupMode,
+                statusShortcutMode = dp.statusShortcutMode,
+                statusMessage = message,
+                errorMessage = raw.errorMessage,
+                isLoading = raw.isLoading,
+            )
+        }
+
+        val allItems = raw.allItems
+        val rawTypeCounts = allItems.groupingBy { it.type.uppercase() }.eachCount()
+        val allVisibleTypes = raw.topLevelConfigs.filter { !it.isHidden }
+        val topLevelTypes = allVisibleTypes.filter { (rawTypeCounts[it.id.uppercase()] ?: 0) > 0 || !it.isBuiltIn }
+
+        val selTypeId = controls.selectedTypeId
+        val activeTabKey = tabKey(selTypeId)
+        val selStatus = controls.tabStatusFilters[activeTabKey] ?: StatusFilter.ALL
+        val selFormatId = controls.tabFormatFilters[activeTabKey]
+        val resolvedType = selTypeId?.let { resolveMediaType(it) }
+
+        // Dynamic to display settings: scope counts & metadata to the active tab in BY_DEFAULT,
+        // or across the whole library in BY_STATUS / UNGROUPED mode.
+        val scopeTypeId = if (dp.groupMode == LibraryGroupMode.BY_DEFAULT) {
+            selTypeId ?: topLevelTypes.firstOrNull()?.id
+        } else {
+            null
+        }
+        val scopedItems = getItemsForType(allItems, scopeTypeId)
+
+        val perStatusCounts = buildMap {
+            put(StatusFilter.ALL, scopedItems.size)
+            StatusFilter.entries.forEach { sf ->
+                if (sf != StatusFilter.ALL) {
+                    val expected = sf.toUserStatus()
+                    put(sf, if (expected != null) scopedItems.count { it.userStatus == expected } else 0)
+                }
+            }
+        }
+
+        val availableGenres = scopedItems
+            .flatMap { it.genres }
+            .distinctBy { it.lowercase() }
+            .sorted()
+        val availableTags = scopedItems
+            .flatMap { it.tags }
+            .distinctBy { it.lowercase() }
+            .sorted()
+
+        val selectionSummary = if (ids.isEmpty()) {
             BatchSelectionSummary()
         } else {
             val seen = mutableSetOf<UserStatus>()
@@ -266,147 +475,30 @@ class DexViewModel(
                 isMixed = seen.size > 1,
             )
         }
-    }.flowOn(defaultDispatcher).distinctUntilChanged()
 
-    private val perStatusCounts: Flow<Map<StatusFilter, Int>> = combine(
-        dbFiltered,
-        selectedTypeId,
-        topLevelTypes
-    ) { allItems, selTypeId, tabs ->
-        val effectiveTabId = selTypeId ?: tabs.firstOrNull()?.id
-        val tabItems = getItemsForType(allItems, effectiveTabId)
-        val counts = mutableMapOf<StatusFilter, Int>()
-        counts[StatusFilter.ALL] = tabItems.size
-        StatusFilter.entries.filter { it != StatusFilter.ALL }.forEach { sf ->
-            val expected = sf.toUserStatus()
-            counts[sf] = if (expected != null) tabItems.count { it.userStatus == expected } else 0
-        }
-        counts
-    }
-
-    private val filterState = combine(
-        selectedType,
-        selectedStatus,
-        mutableFilterState,
-        perStatusCounts
-    ) { type, stat, mfs, sc ->
-        FilterBundle(type, stat, mfs.genres, mfs.excludedGenres, mfs.tags, mfs.excludedTags, sc)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FilterBundle(null, StatusFilter.ALL, emptySet(), emptySet(), emptySet(), emptySet(), emptyMap()))
-
-    private val advancedFilterState = combine(
-        minRating,
-        maxRating,
-        dateRangeStart,
-        dateRangeEnd
-    ) { min, max, ds, de -> AdvancedFilterBundle(min, max, ds, de) }
-
-    private val metadataState = combine(
-        availableGenres, availableTags
-    ) { genres, tags -> MetadataBundle(genres, tags) }
-
-    private data class GenreTagFilters(
-        val includedGenres: Set<String>,
-        val excludedGenres: Set<String>,
-        val includedTags: Set<String>,
-        val excludedTags: Set<String>,
-    )
-
-    private val currentGroupMode: Flow<LibraryGroupMode> = themePreferences.displayPreferences
-        .map { it.groupMode }
-        .distinctUntilChanged()
-
-    private val sortedItems: Flow<List<MediaItem>> = combine(
-        dbFiltered,
-        tabStatusFilters,
-        tabFormatFilters,
-        mutableFilterState.map {
-            GenreTagFilters(it.genres, it.excludedGenres, it.tags, it.excludedTags)
-        }.distinctUntilChanged(),
-        advancedFilterState,
-        debouncedSearchQuery,
-        combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) },
-        currentGroupMode,
-    ) { items, statusFilters, formatFilters, gtFilters, afs, search, ss, groupMode ->
-
-        val selectedGenres = gtFilters.includedGenres
-        val excludedGenres = gtFilters.excludedGenres
-        val selectedTags = gtFilters.includedTags
-        val excludedTags = gtFilters.excludedTags
-        val q = search?.trim()
-        val filtered = items.filter { item ->
-            val itemTabId = if (isBuiltInTypeId(item.type)) {
-                item.mediaType.name.uppercase()
-            } else {
-                item.type.uppercase()
-            }
-            if (groupMode != LibraryGroupMode.BY_STATUS) {
-                val targetStatus = statusFilters[itemTabId] ?: statusFilters["ALL"] ?: StatusFilter.ALL
-                val expectedUserStatus = targetStatus.toUserStatus()
-                if (expectedUserStatus != null && item.userStatus != expectedUserStatus) return@filter false
-            }
-
-            val targetFormat = formatFilters[itemTabId] ?: formatFilters["ALL"]
-            if (targetFormat != null && !item.matchesFormat(targetFormat)) return@filter false
-            val itemGenresLower = item.genres.map { it.lowercase() }
-            val itemTagsLower = item.tags.map { it.lowercase() }
-            (selectedGenres.isEmpty() || itemGenresLower.any { it in selectedGenres }) &&
-            (excludedGenres.isEmpty() || itemGenresLower.none { it in excludedGenres }) &&
-            (selectedTags.isEmpty() || itemTagsLower.any { it in selectedTags }) &&
-            (excludedTags.isEmpty() || itemTagsLower.none { it in excludedTags }) &&
-            (afs.minRating == null || (item.rating ?: 0.0) >= afs.minRating) &&
-            (afs.maxRating == null || (item.rating ?: 0.0) <= afs.maxRating) &&
-            (afs.dateRangeStart == null || (item.startDate?.let { it >= afs.dateRangeStart } == true)) &&
-            (afs.dateRangeEnd == null || (item.startDate?.let { it <= afs.dateRangeEnd } == true)) &&
-            (q.isNullOrEmpty() || (
-                item.title.contains(q, ignoreCase = true) ||
-                item.author.contains(q, ignoreCase = true) ||
-                item.alternativeTitles.any { it.contains(q, ignoreCase = true) }
-            ))
-        }
-
-        sortItems(filtered, ss.field, ss.direction, ss.randomSeed)
-    }.flowOn(defaultDispatcher)
-
-    val uiState: StateFlow<DexUiState> = combine(
-        sortedItems,
-        filterState,
-        advancedFilterState,
-        combine(sortField, sortDirection) { f, d -> f to d },
-        metadataState,
-        topLevelTypes,
-        formatsForSelectedType,
-        selectedTypeId,
-        selectedFormatId
-    ) { items, fs, afs, sortPair, meta, topTypes, formatConfigs, selTypeId, selFormatId ->
         DexUiState(
-            items = items,
-            selectedType = fs.mediaType,
-            selectedStatus = fs.status,
-            topLevelTypes = topTypes,
+            items = sorted,
+            totalCount = allItems.size,
+            selectedType = resolvedType,
+            selectedStatus = selStatus,
+            topLevelTypes = topLevelTypes,
+            allVisibleTypes = allVisibleTypes,
             selectedTypeId = selTypeId,
             formatsForSelectedType = formatConfigs,
             selectedFormatId = selFormatId,
-            sortField = sortPair.first,
-            sortDirection = sortPair.second,
-            selectedGenres = fs.selectedGenres,
-            excludedGenres = fs.excludedGenres,
-            availableGenres = meta.genres,
-            selectedTags = fs.selectedTags,
-            excludedTags = fs.excludedTags,
-            availableTags = meta.tags,
-            minRating = afs.minRating,
-            maxRating = afs.maxRating,
-            dateRangeStart = afs.dateRangeStart,
-            dateRangeEnd = afs.dateRangeEnd,
-            perStatusCounts = fs.perStatusCounts,
-            isLoading = false
-        )
-    }.flowOn(defaultDispatcher).combine(repository.observeCount()) { state, count -> state.copy(totalCount = count) }
-    .combine(allVisibleTypes) { state, visibleTypes ->
-        state.copy(allVisibleTypes = visibleTypes)
-    }
-    .combine(themePreferences.displayPreferences) { state, dp ->
-        state.copy(
+            sortField = raw.sortField,
+            sortDirection = raw.sortDirection,
+            selectedGenres = controls.genreTagFilters.includedGenres,
+            excludedGenres = controls.genreTagFilters.excludedGenres,
+            availableGenres = availableGenres,
+            selectedTags = controls.genreTagFilters.includedTags,
+            excludedTags = controls.genreTagFilters.excludedTags,
+            availableTags = availableTags,
+            minRating = controls.advancedFilters.minRating,
+            maxRating = controls.advancedFilters.maxRating,
+            dateRangeStart = controls.advancedFilters.dateRangeStart,
+            dateRangeEnd = controls.advancedFilters.dateRangeEnd,
+            perStatusCounts = perStatusCounts,
             displayMode = dp.displayMode,
             listVariant = dp.listVariant,
             gridColumns = dp.gridColumns,
@@ -417,21 +509,18 @@ class DexViewModel(
             showItemCount = dp.showItemCount,
             blurAdultCovers = dp.blurAdultCovers,
             groupMode = dp.groupMode,
-            statusShortcutMode = dp.statusShortcutMode
+            statusShortcutMode = dp.statusShortcutMode,
+            selectedIds = selectionSummary.selectedIds,
+            isSelectionMode = selectionSummary.selectedIds.isNotEmpty(),
+            initialBatchStatus = selectionSummary.initialStatus,
+            isMixedBatchSelection = selectionSummary.isMixed,
+            statusMessage = message,
+            errorMessage = null,
+            isLoading = false,
         )
     }
-    .combine(batchSelectionSummary) { state, summary ->
-        state.copy(
-            selectedIds = summary.selectedIds,
-            isSelectionMode = summary.selectedIds.isNotEmpty(),
-            initialBatchStatus = summary.initialStatus,
-            isMixedBatchSelection = summary.isMixed,
-        )
-    }
-    .combine(_statusMessage) { state, message ->
-        state.copy(statusMessage = message)
-    }
-    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DexUiState())
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DexUiState())
 
     fun selectTypeId(typeId: String?) {
         selectedTypeId.value = typeId

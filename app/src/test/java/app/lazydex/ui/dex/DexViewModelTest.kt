@@ -17,7 +17,9 @@ import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -1020,6 +1022,98 @@ class DexViewModelTest {
         viewModel.setGroupMode(LibraryGroupMode.BY_STATUS)
         advanceUntilIdle()
         assertEquals(setOf("c", "d"), viewModel.uiState.value.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `stays isLoading true until repository emits real data and handles empty emission cleanly`() = runTest(testDispatcher) {
+        val deferredItems = MutableSharedFlow<List<MediaItem>>(replay = 0)
+        val slowRepo = object : MediaRepository by repository {
+            override fun observeFilteredByTypeId(typeId: String?, statusFilter: StatusFilter): Flow<List<MediaItem>> = deferredItems
+        }
+        val slowVm = DexViewModel(slowRepo, themePreferences, defaultDispatcher = testDispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { slowVm.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(slowVm.uiState.value.isLoading)
+        assertNull(slowVm.uiState.value.errorMessage)
+        assertTrue(slowVm.uiState.value.items.isEmpty())
+
+        deferredItems.emit(emptyList())
+        advanceUntilIdle()
+        assertFalse(slowVm.uiState.value.isLoading)
+        assertNull(slowVm.uiState.value.errorMessage)
+        assertEquals(0, slowVm.uiState.value.totalCount)
+        assertTrue(slowVm.uiState.value.topLevelTypes.isEmpty())
+    }
+
+    @Test
+    fun `db error transitions to error state and retry recovers cleanly`() = runTest(testDispatcher) {
+        var attempt = 0
+        val sample = MediaItem(id = "ok1", type = "ANIME", title = "Recovered", userStatus = UserStatus.CURRENT, lastUpdated = 1L, dateAdded = 1L)
+        val flakyRepo = object : MediaRepository by repository {
+            override fun observeFilteredByTypeId(typeId: String?, statusFilter: StatusFilter): Flow<List<MediaItem>> = flow {
+                attempt++
+                if (attempt == 1) {
+                    throw IllegalStateException("CursorWindow overflow")
+                }
+                emit(listOf(sample))
+            }
+        }
+        val vm = DexViewModel(flakyRepo, themePreferences, defaultDispatcher = testDispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals("CursorWindow overflow", vm.uiState.value.errorMessage)
+
+        vm.retry()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoading)
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals(1, vm.uiState.value.totalCount)
+        assertEquals(listOf("ok1"), vm.uiState.value.items.map { it.id })
+    }
+
+    @Test
+    fun `derived genres tags and status counts respect custom types and display groupMode dynamically`() = runTest(testDispatcher) {
+        val novel = MediaItem(
+            id = "n1", type = "NOVEL", title = "N1", userStatus = UserStatus.CURRENT,
+            genres = listOf("Fantasy"), tags = listOf("Magic"), lastUpdated = 1L, dateAdded = 1L,
+        )
+        val custom = MediaItem(
+            id = "p1", type = "PODCAST", title = "P1", userStatus = UserStatus.COMPLETED,
+            genres = listOf("Tech"), tags = listOf("News"), lastUpdated = 2L, dateAdded = 2L,
+        )
+        val types = listOf(
+            TypeConfig(id = "NOVEL", name = "Novel", isBuiltIn = true),
+            TypeConfig(id = "PODCAST", name = "Podcast", isBuiltIn = false),
+        )
+        val customRepo = object : MediaRepository by repository {
+            override fun observeTopLevelTypes(): Flow<List<TypeConfig>> = flowOf(types)
+        }
+        repository.itemsFlow.value = listOf(novel, custom)
+        val vm = DexViewModel(customRepo, themePreferences, defaultDispatcher = testDispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        // BY_DEFAULT scopes to custom tab (no Novel leak!)
+        vm.selectTypeId("PODCAST")
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.totalCount)
+        assertEquals(listOf("Tech"), vm.uiState.value.availableGenres)
+        assertEquals(listOf("News"), vm.uiState.value.availableTags)
+        assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.ALL])
+        assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.COMPLETED])
+        assertEquals(0, vm.uiState.value.perStatusCounts[StatusFilter.CURRENT])
+
+        // Switching groupMode in display settings dynamically widens metadata & counts to whole library
+        vm.setGroupMode(LibraryGroupMode.UNGROUPED)
+        advanceUntilIdle()
+        assertEquals(listOf("Fantasy", "Tech"), vm.uiState.value.availableGenres)
+        assertEquals(listOf("Magic", "News"), vm.uiState.value.availableTags)
+        assertEquals(2, vm.uiState.value.perStatusCounts[StatusFilter.ALL])
+        assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.CURRENT])
+        assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.COMPLETED])
     }
 }
 

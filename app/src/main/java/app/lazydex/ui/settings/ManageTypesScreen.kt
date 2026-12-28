@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -72,7 +71,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +83,7 @@ import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.validateTypeName
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
+import app.lazydex.ui.components.LoadingScreen
 import app.lazydex.ui.components.KomikkuScaffold
 import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.ui.components.typeColorForKey
@@ -223,16 +222,10 @@ fun ManageTypesScreen(
         val errorMessage = state.errorMessage
         when {
             state.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.semantics { contentDescription = "Loading types" },
-                    )
-                }
+                LoadingScreen(
+                    modifier = Modifier.padding(paddingValues),
+                    accessibilityLabel = "Loading types",
+                )
             }
             errorMessage != null -> {
                 EmptyScreen(
