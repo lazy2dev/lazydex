@@ -1115,5 +1115,88 @@ class DexViewModelTest {
         assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.CURRENT])
         assertEquals(1, vm.uiState.value.perStatusCounts[StatusFilter.COMPLETED])
     }
+
+    @Test
+    fun `uiState never emits torn non-empty topLevelTypes with empty items across initial load or retry`() = runTest(testDispatcher) {
+        val sample = listOf(
+            MediaItem(id = "n1", type = "NOVEL", title = "Novel 1", userStatus = UserStatus.CURRENT, lastUpdated = 1L, dateAdded = 1L),
+            MediaItem(id = "m1", type = "MANGA", title = "Manga 1", userStatus = UserStatus.COMPLETED, lastUpdated = 2L, dateAdded = 2L),
+        )
+        var attempt = 0
+        val deferred = MutableSharedFlow<List<MediaItem>>(replay = 0)
+        val repo = object : MediaRepository by repository {
+            override fun observeFilteredByTypeId(typeId: String?, statusFilter: StatusFilter): Flow<List<MediaItem>> = flow {
+                attempt++
+                if (attempt == 1) {
+                    deferred.collect { emit(it) }
+                } else {
+                    emit(sample)
+                }
+            }
+        }
+        val workerDispatcher = StandardTestDispatcher(testScheduler)
+        val vm = DexViewModel(repo, themePreferences, defaultDispatcher = workerDispatcher)
+        val emissions = mutableListOf<DexUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect { emissions.add(it) }
+        }
+
+        // First step: loading state emitted while DB has not responded
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value.isLoading)
+
+        // Emit real items and step scheduler incrementally to catch any intermediate torn combine emission
+        deferred.emit(sample)
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+
+        // Retry with groupMode switch under incremental stepping
+        vm.setGroupMode(LibraryGroupMode.BY_STATUS)
+        vm.retry()
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+
+        val torn = emissions.filter { state ->
+            !state.isLoading &&
+                state.errorMessage == null &&
+                state.topLevelTypes.isNotEmpty() &&
+                state.items.isEmpty()
+        }
+        assertTrue("Unexpected torn emissions: $torn", torn.isEmpty())
+        assertEquals(2, vm.uiState.value.items.size)
+        assertEquals(LibraryGroupMode.BY_STATUS, vm.uiState.value.groupMode)
+    }
+
+    @Test
+    fun `switching groupMode never tears ahead of sortedItems when status filter is active`() = runTest(testDispatcher) {
+        val current = MediaItem(id = "c", mediaType = MediaType.NOVEL, userStatus = UserStatus.CURRENT, title = "Current", lastUpdated = 1L, dateAdded = 1L)
+        val completed = MediaItem(id = "d", mediaType = MediaType.NOVEL, userStatus = UserStatus.COMPLETED, title = "Completed", lastUpdated = 2L, dateAdded = 2L)
+        repository.itemsFlow.value = listOf(current, completed)
+
+        val workerDispatcher = StandardTestDispatcher(testScheduler)
+        val vm = DexViewModel(repository, themePreferences, defaultDispatcher = workerDispatcher)
+        val emissions = mutableListOf<DexUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect { emissions.add(it) }
+        }
+        advanceUntilIdle()
+
+        vm.selectTypeId("NOVEL")
+        vm.selectStatus(StatusFilter.CURRENT)
+        advanceUntilIdle()
+        emissions.clear()
+
+        vm.setGroupMode(LibraryGroupMode.BY_STATUS)
+        repeat(20) { testScheduler.runCurrent() }
+        advanceUntilIdle()
+
+        // Whenever BY_STATUS is visible on uiState, completed item must already be present
+        val tornGroupEmissions = emissions.filter { state ->
+            !state.isLoading &&
+                state.groupMode == LibraryGroupMode.BY_STATUS &&
+                state.items.none { it.id == "d" }
+        }
+        assertTrue("Unexpected torn groupMode emissions: $tornGroupEmissions", tornGroupEmissions.isEmpty())
+    }
 }
 

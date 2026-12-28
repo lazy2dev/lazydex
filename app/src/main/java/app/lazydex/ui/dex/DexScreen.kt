@@ -102,8 +102,8 @@ import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
-import app.lazydex.ui.components.LoadingScreen
 import app.lazydex.ui.components.SearchToolbar
+import app.lazydex.ui.dex.components.DexSkeleton
 import app.lazydex.ui.components.ToolbarTooltipIconButton
 import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
@@ -402,9 +402,13 @@ fun DexScreen(
         val errorMessage = uiState.errorMessage
         when {
             uiState.isLoading -> {
-                LoadingScreen(
-                    modifier = Modifier.padding(innerPadding),
-                    accessibilityLabel = "Loading library",
+                DexSkeleton(
+                    displayMode = uiState.displayMode,
+                    listVariant = uiState.listVariant,
+                    gridColumns = uiState.gridColumns,
+                    showTypeTabs = uiState.showTypeTabs,
+                    groupMode = groupMode,
+                    contentPadding = innerPadding,
                 )
             }
             errorMessage != null -> {

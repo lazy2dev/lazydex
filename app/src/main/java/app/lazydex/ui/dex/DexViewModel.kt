@@ -124,6 +124,12 @@ private data class DexSelectionTabControls(
     val advancedFilters: AdvancedFilterBundle,
 )
 
+private data class DexSortedData(
+    val raw: DexRawData,
+    val sorted: List<MediaItem>,
+    val groupMode: LibraryGroupMode,
+)
+
 private data class BatchSelectionSummary(
     val selectedIds: Set<String> = emptySet(),
     val initialStatus: UserStatus? = null,
@@ -318,15 +324,16 @@ class DexViewModel(
     }
 
     /**
-     * Kept separate from [selectedTypeId] so tab switches preserve the exact [List] instance
-     * without re-filtering or re-sorting.
+     * Carries [DexRawData] and [LibraryGroupMode] alongside [sorted] so [uiState] never pairs
+     * a loaded `isLoading = false` snapshot with a stale `emptyList()` from an earlier loading
+     * emission, and tab switches (`selectTypeId`) preserve the exact [List] instance.
      */
-    private val sortedItemsFlow: Flow<List<MediaItem>> = combine(
+    private val sortedItemsFlow: Flow<DexSortedData> = combine(
         dexRawData,
         sortInputs,
     ) { raw, inputs ->
         if (raw.isLoading || raw.errorMessage != null) {
-            return@combine emptyList()
+            return@combine DexSortedData(raw = raw, sorted = emptyList(), groupMode = inputs.groupMode)
         }
 
         val selectedGenres = inputs.genreTagFilters.includedGenres
@@ -375,7 +382,11 @@ class DexViewModel(
                     ))
         }
 
-        sortItems(filtered, raw.sortField, raw.sortDirection, inputs.randomSeed)
+        DexSortedData(
+            raw = raw,
+            sorted = sortItems(filtered, raw.sortField, raw.sortDirection, inputs.randomSeed),
+            groupMode = inputs.groupMode,
+        )
     }.flowOn(defaultDispatcher)
 
     private val selectionTabControls: Flow<DexSelectionTabControls> = combine(
@@ -395,12 +406,15 @@ class DexViewModel(
     }
 
     val uiState: StateFlow<DexUiState> = combine(
-        dexRawData,
         sortedItemsFlow,
         selectionTabControls,
         themePreferences.displayPreferences,
-        combine(formatsForSelectedType, selectedIds, _statusMessage, ::Triple),
-    ) { raw, sorted, controls, dp, (formatConfigs, ids, message) ->
+        formatsForSelectedType,
+        combine(selectedIds, _statusMessage) { ids, message -> ids to message },
+    ) { sortedData, controls, dp, formatConfigs, (ids, message) ->
+        val raw = sortedData.raw
+        val sorted = sortedData.sorted
+        val activeGroupMode = sortedData.groupMode
         if (raw.isLoading || raw.errorMessage != null) {
             return@combine DexUiState(
                 displayMode = dp.displayMode,
@@ -412,7 +426,7 @@ class DexViewModel(
                 showScoreBadge = dp.showScoreBadge,
                 showItemCount = dp.showItemCount,
                 blurAdultCovers = dp.blurAdultCovers,
-                groupMode = dp.groupMode,
+                groupMode = activeGroupMode,
                 statusShortcutMode = dp.statusShortcutMode,
                 statusMessage = message,
                 errorMessage = raw.errorMessage,
@@ -433,7 +447,7 @@ class DexViewModel(
 
         // Dynamic to display settings: scope counts & metadata to the active tab in BY_DEFAULT,
         // or across the whole library in BY_STATUS / UNGROUPED mode.
-        val scopeTypeId = if (dp.groupMode == LibraryGroupMode.BY_DEFAULT) {
+        val scopeTypeId = if (activeGroupMode == LibraryGroupMode.BY_DEFAULT) {
             selTypeId ?: topLevelTypes.firstOrNull()?.id
         } else {
             null
@@ -508,7 +522,7 @@ class DexViewModel(
             showScoreBadge = dp.showScoreBadge,
             showItemCount = dp.showItemCount,
             blurAdultCovers = dp.blurAdultCovers,
-            groupMode = dp.groupMode,
+            groupMode = activeGroupMode,
             statusShortcutMode = dp.statusShortcutMode,
             selectedIds = selectionSummary.selectedIds,
             isSelectionMode = selectionSummary.selectedIds.isNotEmpty(),
