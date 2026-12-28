@@ -79,26 +79,6 @@ class StatisticsCalculatorTest {
     }
 
     @Test
-    fun `computeConsumptionStats splits per-type units and distinguishes anime movies without dividing by 60`() {
-        val items = listOf(
-            MediaItem(id = "n1", type = "NOVEL", format = "NOVEL", title = "Novel 1", userStatus = UserStatus.CURRENT, currentProgress = 120, progress = 120.0, lastUpdated = 1L, dateAdded = 1L),
-            MediaItem(id = "m1", type = "MANGA", format = "MANGA", title = "Manga 1", userStatus = UserStatus.CURRENT, currentProgress = 45, progress = 45.0, lastUpdated = 1L, dateAdded = 1L),
-            MediaItem(id = "a1", type = "ANIME", format = "TV", title = "Anime 1", userStatus = UserStatus.CURRENT, currentProgress = 24, progress = 24.0, lastUpdated = 1L, dateAdded = 1L),
-            MediaItem(id = "a2", type = "ANIME", format = "MOVIE", title = "Anime Movie", userStatus = UserStatus.COMPLETED, currentProgress = 1, progress = 1.0, lastUpdated = 1L, dateAdded = 1L),
-            MediaItem(id = "g1", type = "GAME", format = "GAME", title = "Game 1", userStatus = UserStatus.CURRENT, currentProgress = 35, progress = 35.5, lastUpdated = 1L, dateAdded = 1L)
-        )
-
-        val stats = StatisticsCalculator.computeConsumptionStats(items).associateBy { it.key }
-        assertEquals("120", stats["novel_chapters"]?.valueText)
-        assertEquals("45", stats["manga_chapters"]?.valueText)
-        assertEquals("24", stats["anime_episodes"]?.valueText)
-        assertEquals("1", stats["anime_movies"]?.valueText)
-        assertEquals("35.5", stats["game_hours"]?.valueText)
-        assertNull(stats["movies_watched"])
-        assertNull(stats["tv_episodes"])
-    }
-
-    @Test
     fun `computeStackedRatings bins fractional ratings into 5 buckets with type slices on All tab`() {
         val items = listOf(
             MediaItem(id = "1", title = "T1", mediaType = MediaType.NOVEL, userStatus = UserStatus.COMPLETED, rating = 5.0),

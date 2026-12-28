@@ -5,7 +5,6 @@ import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.color
 import app.lazydex.ui.theme.getRatingColor
-import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -133,84 +132,6 @@ object StatisticsCalculator {
         }
     }
 
-    fun computeConsumptionStats(items: List<MediaItem>): List<ConsumptionStatItem> {
-        if (items.isEmpty()) return emptyList()
-
-        val novelChapters = items
-            .filter { it.mediaType == MediaType.NOVEL && !it.type.equals("MOVIE", true) && !it.type.equals("TV", true) }
-            .sumOf { it.effectiveProgress() }
-
-        val mangaChapters = items
-            .filter { it.mediaType == MediaType.MANGA }
-            .sumOf { it.effectiveProgress() }
-
-        val animeEpisodes = items
-            .filter { it.mediaType == MediaType.ANIME && !it.format.equals("MOVIE", ignoreCase = true) }
-            .sumOf { it.effectiveProgress() }
-
-        val animeMovies = items
-            .filter {
-                it.mediaType == MediaType.ANIME &&
-                    it.format.equals("MOVIE", ignoreCase = true) &&
-                    (it.userStatus == UserStatus.COMPLETED || it.effectiveProgress() > 0.0)
-            }
-            .size
-            .toDouble()
-
-        val gameHours = items
-            .filter { it.mediaType == MediaType.GAME }
-            .sumOf { it.effectiveProgress() }
-
-        val liveActionMovies = items
-            .filter { it.type.equals("MOVIE", ignoreCase = true) && (it.userStatus == UserStatus.COMPLETED || it.effectiveProgress() > 0.0) }
-            .size
-            .toDouble()
-
-        val tvEpisodes = items
-            .filter { it.type.equals("TV", ignoreCase = true) }
-            .sumOf { it.effectiveProgress() }
-
-        return listOfNotNull(
-            buildConsumptionItem("novel_chapters", MediaType.NOVEL, novelChapters, "Novel chapters read"),
-            buildConsumptionItem("manga_chapters", MediaType.MANGA, mangaChapters, "Manga chapters read"),
-            buildConsumptionItem("anime_episodes", MediaType.ANIME, animeEpisodes, "Anime episodes watched"),
-            buildConsumptionItem("anime_movies", MediaType.ANIME, animeMovies, "Anime movies watched"),
-            buildConsumptionItem("game_hours", MediaType.GAME, gameHours, "Game hours played"),
-            buildConsumptionItem("movies_watched", MediaType.MOVIE, liveActionMovies, "Movies watched"),
-            buildConsumptionItem("tv_episodes", MediaType.TV, tvEpisodes, "TV episodes watched")
-        )
-    }
-
-    private fun buildConsumptionItem(
-        key: String,
-        mediaType: MediaType,
-        value: Double,
-        label: String
-    ): ConsumptionStatItem? {
-        if (value <= 0.0) return null
-        return ConsumptionStatItem(
-            key = key,
-            mediaType = mediaType,
-            valueText = formatConsumptionValue(value),
-            label = label,
-            rawValue = value,
-            accentColor = mediaType.color()
-        )
-    }
-
-    private fun formatConsumptionValue(value: Double): String {
-        val roundedInt = kotlin.math.round(value)
-        return if (kotlin.math.abs(value - roundedInt) < 0.05) {
-            NumberFormat.getIntegerInstance(Locale.US).format(roundedInt.toLong())
-        } else {
-            val nf = NumberFormat.getNumberInstance(Locale.US).apply {
-                maximumFractionDigits = 1
-                minimumFractionDigits = 1
-            }
-            nf.format(value)
-        }
-    }
-
     private fun MediaItem.effectiveProgress(): Double =
         maxOf(progress, currentProgress.toDouble()).coerceAtLeast(0.0)
 
@@ -300,19 +221,6 @@ object StatisticsCalculator {
                 null
             }
         }
-    }
-
-    fun computeTypeStatusStacks(items: List<MediaItem>): List<TypeStatusStack> {
-        val grouped = MediaType.entries.mapNotNull { mediaType ->
-            val typeItems = items.filter { it.mediaType == mediaType }
-            if (typeItems.isEmpty()) return@mapNotNull null
-            TypeStatusStack(
-                mediaType = mediaType,
-                totalCount = typeItems.size,
-                segments = computeStatusBreakdown(typeItems, mediaType)
-            )
-        }
-        return if (grouped.size >= 2) grouped else emptyList()
     }
 
     fun computeStackedRatings(

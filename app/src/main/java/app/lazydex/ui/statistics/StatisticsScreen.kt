@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -59,8 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.TypeConfig
-import app.lazydex.domain.model.resolveMediaType
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import app.lazydex.ui.components.AdaptiveSheet
@@ -76,7 +75,6 @@ import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.komikkuTopAppBarColors
 import app.lazydex.ui.statistics.components.ChartStyleSwitcher
-import app.lazydex.ui.statistics.components.ConsumptionBlock
 import app.lazydex.ui.statistics.components.StatsChartBlock
 import app.lazydex.ui.statistics.components.StatsChartStyle
 import app.lazydex.ui.statistics.components.StatusRevampBlock
@@ -97,7 +95,7 @@ fun StatisticsScreen(
     viewModel: StatisticsViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val chartPrefs by viewModel.chartPreferences.collectAsState()
+    val chartPrefs = uiState.chartPreferences
     val coroutineScope = rememberCoroutineScope()
     var showDateSheet by remember { mutableStateOf(false) }
     var showChartSettingsSheet by remember { mutableStateOf(false) }
@@ -114,28 +112,13 @@ fun StatisticsScreen(
     }
 
     val tabs = remember(uiState.topLevelTypes, uiState.libraryTypeCounts) {
-        val baseTypes = if (uiState.topLevelTypes.isNotEmpty()) {
-            uiState.topLevelTypes
-        } else {
-            listOf(
-                TypeConfig(id = "NOVEL", name = "Novel", unitName = "Chapter"),
-                TypeConfig(id = "MANGA", name = "Manga", unitName = "Chapter"),
-                TypeConfig(id = "ANIME", name = "Anime", unitName = "Episode"),
-                TypeConfig(id = "GAME", name = "Game", unitName = "Hour"),
-                TypeConfig(id = "MOVIE", name = "Movie", unitName = "Movie"),
-                TypeConfig(id = "TV", name = "TV", unitName = "Episode")
-            )
-        }
-        baseTypes.filter { tab ->
-            val mediaType = MediaType.fromString(tab.id)
-            !tab.isHidden && mediaType != null && (uiState.libraryTypeCounts[mediaType] ?: 0) > 0
-        }
+        resolveVisibleStatsTabs(uiState.topLevelTypes, uiState.libraryTypeCounts)
     }
     val showTabsStrip = !uiState.isLoading && uiState.errorMessage == null && uiState.showTypeTabs && tabs.size > 1
 
     val initialTabIndex = remember(tabs, uiState.selectedType) {
         if (uiState.selectedType != null) {
-            tabs.indexOfFirst { resolveMediaType(it.id) == uiState.selectedType }.takeIf { it != -1 } ?: 0
+            tabs.indexOfFirst { MediaType.fromString(it.id) == uiState.selectedType }.takeIf { it != -1 } ?: 0
         } else {
             0
         }
@@ -144,35 +127,29 @@ fun StatisticsScreen(
         initialPage = initialTabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
     ) { tabs.size }
 
-    LaunchedEffect(tabs) {
+    val latestTabs by rememberUpdatedState(tabs)
+    val latestSelectedType by rememberUpdatedState(uiState.selectedType)
+
+    LaunchedEffect(tabs, uiState.selectedType) {
         if (tabs.isNotEmpty()) {
             val targetIndex = if (uiState.selectedType != null) {
-                tabs.indexOfFirst { resolveMediaType(it.id) == uiState.selectedType }.takeIf { it != -1 } ?: 0
+                tabs.indexOfFirst { MediaType.fromString(it.id) == uiState.selectedType }.takeIf { it != -1 } ?: 0
             } else {
                 0
             }
             if (targetIndex != pagerState.currentPage) {
                 pagerState.scrollToPage(targetIndex)
             }
-            val activeTab = tabs.getOrNull(targetIndex)
-            val targetType = activeTab?.let { resolveMediaType(it.id) }
-            if (targetType != null && targetType != uiState.selectedType) {
-                viewModel.selectType(targetType)
-            }
         }
     }
 
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.setActivePageIndex(pagerState.currentPage)
-    }
-
-    LaunchedEffect(pagerState, tabs) {
+    LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .collect { settledPage ->
-                if (tabs.isNotEmpty()) {
-                    val activeTab = tabs.getOrNull(settledPage)
-                    val activeType = activeTab?.let { resolveMediaType(it.id) }
-                    if (activeType != null && activeType != uiState.selectedType) {
+                val currentTabs = latestTabs
+                if (currentTabs.isNotEmpty() && settledPage in currentTabs.indices) {
+                    val activeType = MediaType.fromString(currentTabs[settledPage].id)
+                    if (activeType != null && activeType != latestSelectedType) {
                         viewModel.selectType(activeType)
                     }
                 }
@@ -355,20 +332,7 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // 2. Per-type Consumption (if present)
-                    if (uiState.selectedType == null && uiState.consumptionStats.isNotEmpty()) {
-                        item(key = "consumption") {
-                            SectionCard(
-                                title = "Consumption",
-                                trailing = "By unit",
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                ConsumptionBlock(items = uiState.consumptionStats)
-                            }
-                        }
-                    }
-
-                    // 3. Status Breakdown & Type Stacks
+                    // 2. Status Breakdown
                     item(key = "status_breakdown") {
                         SectionCard(
                             title = "Status",
@@ -377,16 +341,7 @@ fun StatisticsScreen(
                         ) {
                             StatusRevampBlock(
                                 segments = uiState.statusBreakdown,
-                                typeStacks = uiState.typeStatusStacks,
                                 chartStyle = statusChartStyle,
-                                onSelectType = { targetType ->
-                                    val targetIndex = tabs.indexOfFirst { resolveMediaType(it.id) == targetType }
-                                    if (targetIndex != -1) {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(targetIndex) }
-                                    } else {
-                                        viewModel.selectType(targetType)
-                                    }
-                                }
                             )
                         }
                     }

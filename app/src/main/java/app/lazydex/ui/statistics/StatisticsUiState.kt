@@ -1,6 +1,7 @@
 package app.lazydex.ui.statistics
 
 import androidx.compose.ui.graphics.Color
+import app.lazydex.data.local.StatsChartPreferences
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
@@ -18,21 +19,6 @@ data class DateRangeUiState(
     val startMs: Long? = null,
     val endMs: Long? = null,
     val displayLabel: String = StatsDateRangePreset.ALL_TIME.shortLabel
-)
-
-data class ConsumptionStatItem(
-    val key: String,
-    val mediaType: MediaType,
-    val valueText: String,
-    val label: String,
-    val rawValue: Double,
-    val accentColor: Color
-)
-
-data class TypeStatusStack(
-    val mediaType: MediaType,
-    val totalCount: Int,
-    val segments: List<StatusSegmentData>
 )
 
 data class RatingTypeSlice(
@@ -104,12 +90,10 @@ data class StatisticsUiState(
     val libraryTypeCounts: Map<MediaType, Int> = emptyMap(),
     val showTypeTabs: Boolean = true,
     val showItemCount: Boolean = false,
+    val chartPreferences: StatsChartPreferences = StatsChartPreferences(),
     val dateRange: DateRangeUiState = DateRangeUiState(),
     val overview: StatsOverviewData = StatsOverviewData(),
-    val consumptionStats: List<ConsumptionStatItem> = emptyList(),
     val statusBreakdown: List<StatusSegmentData> = emptyList(),
-    val typeStatusStacks: List<TypeStatusStack> = emptyList(),
-    val ratingDistribution: Map<Int, Int> = emptyMap(),
     val stackedRatingBuckets: List<RatingBucketRow> = emptyList(),
     val topRatedItems: List<TopRatedMediaCardData> = emptyList(),
     val genreBars: List<StatBarItem> = emptyList(),

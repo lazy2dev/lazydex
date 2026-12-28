@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +32,14 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
+
+internal fun resolveVisibleStatsTabs(
+    topLevelTypes: List<TypeConfig>,
+    libraryTypeCounts: Map<MediaType, Int>,
+): List<TypeConfig> = topLevelTypes.filter { tab ->
+    val mediaType = MediaType.fromString(tab.id)
+    !tab.isHidden && mediaType != null && (libraryTypeCounts[mediaType] ?: 0) > 0
+}
 
 class StatisticsViewModel(
     private val repository: MediaRepository,
@@ -52,13 +59,6 @@ class StatisticsViewModel(
     private val _dateRangeSelection = MutableStateFlow(DateRangeSelection())
     private val retryTrigger = MutableStateFlow(0)
 
-    private val _activePageIndex = MutableStateFlow(0)
-    val activePageIndex: StateFlow<Int> = _activePageIndex.asStateFlow()
-
-    fun setActivePageIndex(index: Int) {
-        _activePageIndex.value = index
-    }
-
     fun retry() {
         retryTrigger.update { it + 1 }
     }
@@ -67,19 +67,17 @@ class StatisticsViewModel(
         themePreferences?.displayPreferences?.map { it.blurAdultCovers }?.distinctUntilChanged()
             ?: flowOf(false)
 
-    private val headerDisplayPrefsFlow: Flow<Pair<Boolean, Boolean>> =
-        themePreferences?.displayPreferences
-            ?.map { it.showTypeTabs to it.showItemCount }
-            ?.distinctUntilChanged()
-            ?: flowOf(true to false)
-
-    val chartPreferences: StateFlow<StatsChartPreferences> =
-        (themePreferences?.statsChartPreferences ?: flowOf(StatsChartPreferences()))
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000),
-                initialValue = StatsChartPreferences()
-            )
+    private val headerAndChartPrefsFlow: Flow<Triple<Boolean, Boolean, StatsChartPreferences>> =
+        combine(
+            themePreferences?.displayPreferences
+                ?.map { it.showTypeTabs to it.showItemCount }
+                ?.distinctUntilChanged()
+                ?: flowOf(true to false),
+            themePreferences?.statsChartPreferences?.distinctUntilChanged()
+                ?: flowOf(StatsChartPreferences())
+        ) { (showTypeTabs, showItemCount), chartPrefs ->
+            Triple(showTypeTabs, showItemCount, chartPrefs)
+        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<StatisticsUiState> = combine(
@@ -121,10 +119,11 @@ class StatisticsViewModel(
                     )
                 }
                 .flowOn(computeDispatcher)
-        }.combine(headerDisplayPrefsFlow) { state, (showTypeTabs, showItemCount) ->
+        }.combine(headerAndChartPrefsFlow) { state, (showTypeTabs, showItemCount, chartPrefs) ->
             state.copy(
                 showTypeTabs = showTypeTabs,
-                showItemCount = showItemCount
+                showItemCount = showItemCount,
+                chartPreferences = chartPrefs,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -191,10 +190,17 @@ class StatisticsViewModel(
             }
         }
 
-        val activeItems = if (selectedType == null) {
-            rangeItems
+        val visibleTabs = resolveVisibleStatsTabs(topLevelTypes, typeCountsMap)
+        val visibleMediaTypes = visibleTabs.mapNotNull { MediaType.fromString(it.id) }
+        val effectiveType = when {
+            selectedType != null && selectedType in visibleMediaTypes -> selectedType
+            else -> visibleMediaTypes.firstOrNull()
+        }
+
+        val activeItems = if (effectiveType == null) {
+            emptyList()
         } else {
-            rangeItems.filter { it.mediaType == selectedType }
+            rangeItems.filter { it.mediaType == effectiveType }
         }
         val activeTotal = activeItems.size
 
@@ -212,15 +218,10 @@ class StatisticsViewModel(
         val ratedCount = ratedItems.size
         val unratedCount = activeTotal - ratedCount
         val meanRating = if (ratedItems.isNotEmpty()) ratedItems.average() else null
-        val ratingDistribution = (1..5).associateWith { star ->
-            ratedItems.count { rating ->
-                kotlin.math.round(rating).toInt().coerceIn(1, 5) == star
-            }
-        }
 
         val overview = buildOverview(
             activeItems = activeItems,
-            selectedType = selectedType,
+            selectedType = effectiveType,
             activeTotal = activeTotal,
             totalProgressUnits = totalProgressUnits,
             inProgressCount = inProgressCount,
@@ -234,22 +235,11 @@ class StatisticsViewModel(
             unratedCount = unratedCount
         )
 
-        val consumptionStats = if (selectedType == null) {
-            StatisticsCalculator.computeConsumptionStats(rangeItems)
-        } else {
-            emptyList()
-        }
-
-        val statusSegments = StatisticsCalculator.computeStatusBreakdown(activeItems, selectedType)
-        val typeStatusStacks = if (selectedType == null) {
-            StatisticsCalculator.computeTypeStatusStacks(rangeItems)
-        } else {
-            emptyList()
-        }
-        val stackedRatingBuckets = StatisticsCalculator.computeStackedRatings(activeItems, selectedType)
+        val statusSegments = StatisticsCalculator.computeStatusBreakdown(activeItems, effectiveType)
+        val stackedRatingBuckets = StatisticsCalculator.computeStackedRatings(activeItems, effectiveType)
         val topRatedItems = StatisticsCalculator.computeTopRated(activeItems, blurAdultCovers, limit = 12)
 
-        val barColor = selectedType?.color()
+        val barColor = effectiveType?.color()
         val genreBars = computeBarItems(
             items = activeItems.flatMap { it.genres },
             totalScopeCount = activeTotal,
@@ -264,15 +254,12 @@ class StatisticsViewModel(
         return StatisticsUiState(
             isLoading = false,
             topLevelTypes = topLevelTypes,
-            selectedType = selectedType,
+            selectedType = effectiveType,
             typeCounts = tabCounts,
             libraryTypeCounts = typeCountsMap,
             dateRange = resolvedRange.toUiState(),
             overview = overview,
-            consumptionStats = consumptionStats,
             statusBreakdown = statusSegments,
-            typeStatusStacks = typeStatusStacks,
-            ratingDistribution = ratingDistribution,
             stackedRatingBuckets = stackedRatingBuckets,
             topRatedItems = topRatedItems,
             genreBars = genreBars,

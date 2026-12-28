@@ -158,29 +158,31 @@ class StatisticsViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(4, state.topLevelTypes.size)
         assertEquals("NOVEL", state.topLevelTypes[0].id)
-        assertEquals(4, state.overview.totalCount)
-        assertEquals(2, state.overview.completedCount)
+        // Automatically selects first non-empty visible tab on first non-loading frame
+        assertEquals(MediaType.NOVEL, state.selectedType)
+        assertEquals(2, state.overview.totalCount)
+        assertEquals(1, state.overview.completedCount)
         assertEquals(1, state.overview.inProgressCount)
-        assertEquals(175, state.overview.totalProgressUnits)
-        assertEquals("8h", state.overview.durationText)
-        assertEquals("Duration", state.overview.durationLabel)
-        assertEquals(4.0, state.overview.meanRating!!, 0.001)
+        assertEquals(150, state.overview.totalProgressUnits)
+        assertEquals("5h", state.overview.durationText)
+        assertEquals("Read duration", state.overview.durationLabel)
+        assertEquals(4.5, state.overview.meanRating!!, 0.001)
 
-        // Tab counts
+        // Tab counts still cover full library
         assertEquals(4, state.typeCounts[null])
         assertEquals(2, state.typeCounts[MediaType.NOVEL])
         assertEquals(1, state.typeCounts[MediaType.MANGA])
         assertEquals(1, state.typeCounts[MediaType.ANIME])
 
-        // Genres
+        // Genres (Novel tab only)
         val fantasyGenre = state.genreBars.find { it.name == "Fantasy" }
         assertEquals(2, fantasyGenre?.count)
-        assertEquals(50.0f, fantasyGenre?.percentage!!, 0.01f)
+        assertEquals(100.0f, fantasyGenre?.percentage!!, 0.01f)
 
-        // Tags
+        // Tags (Novel tab only)
         val magicTag = state.tagBars.find { it.name == "Magic" }
         assertEquals(2, magicTag?.count)
-        assertEquals(50.0f, magicTag?.percentage!!, 0.01f)
+        assertEquals(100.0f, magicTag?.percentage!!, 0.01f)
 
         collectJob.cancel()
     }
@@ -193,6 +195,9 @@ class StatisticsViewModelTest {
         val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect {}
         }
+
+        viewModel.selectType(MediaType.MANGA)
+        assertEquals(MediaType.MANGA, viewModel.uiState.value.selectedType)
 
         viewModel.selectType(MediaType.NOVEL)
 
@@ -227,26 +232,24 @@ class StatisticsViewModelTest {
         }
 
         val state = viewModel.uiState.value
-        // 3 items have rating, 1 does not
-        assertEquals(3, state.overview.ratedCount)
-        assertEquals(1, state.overview.unratedCount)
-        assertEquals(4.0, state.overview.meanRating!!, 0.001)
+        // Novel tab: 2 items, both rated (5.0 and 4.0)
+        assertEquals(2, state.overview.ratedCount)
+        assertEquals(0, state.overview.unratedCount)
+        assertEquals(4.5, state.overview.meanRating!!, 0.001)
 
-        // 1 inProgress, 0 planTo, 0 onHold, 1 dropped
+        // 1 inProgress, 0 planTo, 0 onHold, 0 dropped
         assertEquals(1, state.overview.inProgressCount)
         assertEquals(0, state.overview.planToCount)
         assertEquals(0, state.overview.onHoldCount)
-        assertEquals(1, state.overview.droppedCount)
+        assertEquals(0, state.overview.droppedCount)
 
-        // Status breakdown verification
+        // Status breakdown verification (CURRENT 50%, COMPLETED 50%)
         val breakdown = state.statusBreakdown
-        assertEquals(3, breakdown.size) // inProgress (1), completed (2), dropped (1)
+        assertEquals(2, breakdown.size)
         assertEquals(1, breakdown[0].count)
-        assertEquals(25.0f, breakdown[0].percentage, 0.01f)
-        assertEquals(2, breakdown[1].count)
+        assertEquals(50.0f, breakdown[0].percentage, 0.01f)
+        assertEquals(1, breakdown[1].count)
         assertEquals(50.0f, breakdown[1].percentage, 0.01f)
-        assertEquals(1, breakdown[2].count)
-        assertEquals(25.0f, breakdown[2].percentage, 0.01f)
 
         collectJob.cancel()
     }
@@ -353,12 +356,11 @@ class StatisticsViewModelTest {
         )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
-        // Default: All Time includes all 3 entries
+        // Default: All Time auto-selects first visible non-empty tab (NOVEL)
         val allState = vm.uiState.value
         assertEquals(StatsDateRangePreset.ALL_TIME, allState.dateRange.preset)
-        assertEquals(3, allState.overview.totalCount)
-        assertEquals(3, allState.consumptionStats.size)
-        assertTrue(allState.typeStatusStacks.size >= 2)
+        assertEquals(MediaType.NOVEL, allState.selectedType)
+        assertEquals(1, allState.overview.totalCount)
 
         // Bounded preset: Last 7d excludes undated and old items
         vm.selectDateRangePreset(StatsDateRangePreset.LAST_7_DAYS)
@@ -464,7 +466,7 @@ class StatisticsViewModelTest {
         val sample = listOf(
             MediaItem(id = "s1", mediaType = MediaType.ANIME, title = "Sample", userStatus = UserStatus.CURRENT),
         )
-        val flakyRepo = object : MediaRepository by FakeRepository(emptyList()) {
+        val flakyRepo = object : MediaRepository by FakeRepository(sample) {
             override fun observeAll(): Flow<List<MediaItem>> = flow {
                 attempt++
                 if (attempt == 1) {
@@ -490,6 +492,32 @@ class StatisticsViewModelTest {
         assertFalse(vm.uiState.value.isLoading)
         assertNull(vm.uiState.value.errorMessage)
         assertEquals(1, vm.uiState.value.overview.totalCount)
+
+        job.cancel()
+    }
+
+    @Test
+    fun testChartPreferencesArriveInFirstNonLoadingEmission() = runTest {
+        val customChartPrefs = app.lazydex.data.local.StatsChartPreferences(
+            statusStyle = "VERTICAL_BAR",
+            genresStyle = "LINE",
+            tagsStyle = "DONUT",
+        )
+        val fakeThemePrefs = object : ThemePreferences(null) {
+            override val displayPreferences: Flow<DisplayPreferences> = flowOf(DisplayPreferences())
+            override val statsChartPreferences: Flow<app.lazydex.data.local.StatsChartPreferences> =
+                flowOf(customChartPrefs)
+        }
+        val vm = StatisticsViewModel(
+            repository = FakeRepository(sampleMediaItems()),
+            themePreferences = fakeThemePrefs,
+            computeDispatcher = testDispatcher,
+        )
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(customChartPrefs, vm.uiState.value.chartPreferences)
+        assertEquals(MediaType.NOVEL, vm.uiState.value.selectedType)
 
         job.cancel()
     }
