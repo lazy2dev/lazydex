@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import app.lazydex.data.local.ThemePreset
@@ -346,6 +347,30 @@ fun LazyDexTheme(
     )
 }
 
+private fun ensureReadableOnBackground(
+    seedColor: Color,
+    background: Color,
+    isDark: Boolean,
+    minContrast: Float = 4.5f,
+): Color {
+    var candidate = seedColor.copy(alpha = 1f)
+    if (wcagContrastRatio(candidate, background) >= minContrast) return candidate
+    val target = if (isDark) Color.White else Color.Black
+    repeat(16) {
+        val t = (it + 1) / 16f
+        val next = Color(
+            red = candidate.red + (target.red - candidate.red) * t,
+            green = candidate.green + (target.green - candidate.green) * t,
+            blue = candidate.blue + (target.blue - candidate.blue) * t,
+            alpha = 1f,
+        )
+        if (wcagContrastRatio(next, background) >= minContrast) {
+            return next
+        }
+    }
+    return target
+}
+
 /**
  * Derives a dynamic ColorScheme for the Media Details screen based on the cover's vibrant seed color.
  */
@@ -354,39 +379,26 @@ fun coverColorScheme(
     isDark: Boolean,
     base: ColorScheme
 ): ColorScheme {
-    val seedLum = seedColor.luminance()
-    val adjustedPrimary = if (!isDark && seedLum > 0.45f) {
-        // Darken for sufficient contrast on light theme backgrounds
-        Color(
-            red = seedColor.red * 0.65f,
-            green = seedColor.green * 0.65f,
-            blue = seedColor.blue * 0.65f,
-            alpha = 1f
-        )
-    } else if (isDark && seedLum < 0.15f) {
-        // Brighten for sufficient contrast on dark theme backgrounds
-        Color(
-            red = (seedColor.red + 0.35f).coerceAtMost(1f),
-            green = (seedColor.green + 0.35f).coerceAtMost(1f),
-            blue = (seedColor.blue + 0.35f).coerceAtMost(1f),
-            alpha = 1f
-        )
-    } else {
-        seedColor
-    }
-
-    val onPrimaryColor = if (adjustedPrimary.luminance() > 0.5f) Color.Black else Color.White
-    val containerAlpha = if (isDark) 0.22f else 0.14f
+    val adjustedPrimary = ensureReadableOnBackground(
+        seedColor = seedColor,
+        background = base.background,
+        isDark = isDark,
+    )
+    val containerBase = if (isDark) base.surface else base.surfaceContainerHigh
+    val containerAlpha = if (isDark) 0.26f else 0.22f
+    val pc = adjustedPrimary.copy(alpha = containerAlpha).compositeOver(containerBase)
+    val sc = adjustedPrimary.copy(alpha = containerAlpha).compositeOver(containerBase)
 
     return base.copy(
         primary = adjustedPrimary,
-        onPrimary = onPrimaryColor,
-        primaryContainer = adjustedPrimary.copy(alpha = containerAlpha),
-        onPrimaryContainer = adjustedPrimary,
+        onPrimary = bestOnColor(adjustedPrimary),
+        primaryContainer = pc,
+        onPrimaryContainer = bestOnColor(pc),
         surfaceTint = adjustedPrimary,
-        secondary = adjustedPrimary.copy(alpha = 0.85f),
-        secondaryContainer = adjustedPrimary.copy(alpha = containerAlpha * 0.8f),
-        onSecondaryContainer = adjustedPrimary,
-        outlineVariant = adjustedPrimary.copy(alpha = 0.35f),
+        secondary = adjustedPrimary,
+        onSecondary = bestOnColor(adjustedPrimary),
+        secondaryContainer = sc,
+        onSecondaryContainer = bestOnColor(sc),
+        outlineVariant = base.onSurface.copy(alpha = 0.16f),
     )
 }

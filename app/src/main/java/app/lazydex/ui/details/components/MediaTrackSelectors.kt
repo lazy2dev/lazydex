@@ -63,16 +63,112 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.isBuiltInTypeId
+import app.lazydex.ui.components.normalizeCountryBadge
 import app.lazydex.util.pluralizeUnit
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val BUILT_IN_COUNTRY_OPTIONS: List<Pair<String?, String>> = listOf(
+    null to "Unknown",
+    "JP" to "JP",
+    "KR" to "KR",
+    "CN" to "CN",
+    "TW" to "TW",
+)
+
+internal fun buildCountryOriginOptions(currentCountry: String?): List<Pair<String?, String>> {
+    val normalized = normalizeCountryBadge(currentCountry)
+    return if (normalized != null && BUILT_IN_COUNTRY_OPTIONS.none { it.first == normalized }) {
+        BUILT_IN_COUNTRY_OPTIONS + (normalized to normalized)
+    } else {
+        BUILT_IN_COUNTRY_OPTIONS
+    }
+}
+
+internal fun filterSelectableFormats(
+    typeId: String,
+    typeName: String,
+    mediaType: MediaType,
+    formats: List<TypeConfig>,
+): List<TypeConfig> {
+    val isBuiltInManga = isBuiltInTypeId(typeId) && mediaType == MediaType.MANGA
+    return formats.filterNot { format ->
+        format.id.equals(typeId, ignoreCase = true) ||
+            format.name.equals(typeName, ignoreCase = true) ||
+            (isBuiltInManga && format.id.uppercase(Locale.ROOT) in setOf("MANGA", "MANHWA", "MANHUA"))
+    }
+}
+
+internal fun normalizeInitialFormatId(
+    typeId: String,
+    typeName: String,
+    mediaType: MediaType,
+    formatId: String?,
+): String? {
+    val trimmed = formatId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val upper = trimmed.uppercase(Locale.ROOT)
+    val isBuiltInManga = isBuiltInTypeId(typeId) && mediaType == MediaType.MANGA
+    return when {
+        trimmed.equals(typeId, ignoreCase = true) -> null
+        trimmed.equals(typeName, ignoreCase = true) -> null
+        isBuiltInManga && upper in setOf("MANGA", "MANHWA", "MANHUA") -> null
+        else -> trimmed
+    }
+}
+
+internal fun resolveRepeatLabel(
+    typeId: String,
+    mediaType: MediaType,
+): String = when {
+    !isBuiltInTypeId(typeId) -> "Repeats"
+    mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE -> "Rewatches"
+    mediaType == MediaType.GAME -> "Replays"
+    else -> "Rereads"
+}
+
+internal fun resolveProgressUnitLabel(
+    typeId: String,
+    mediaType: MediaType,
+    unitName: String? = null,
+): String {
+    if (!isBuiltInTypeId(typeId)) {
+        return unitName?.trim()?.takeIf { it.isNotEmpty() } ?: "Item"
+    }
+    return when (mediaType) {
+        MediaType.MANGA, MediaType.NOVEL -> "Ch."
+        MediaType.ANIME, MediaType.TV -> "Ep."
+        MediaType.GAME -> "Hrs"
+        MediaType.MOVIE -> "Part"
+    }
+}
+
+internal fun resolveProgressDialogTitle(
+    typeId: String,
+    mediaType: MediaType,
+    unitName: String? = null,
+    actionVerb: String? = null,
+): String {
+    if (!isBuiltInTypeId(typeId)) {
+        val cleanUnit = unitName?.trim()?.takeIf { it.isNotEmpty() }?.let(::pluralizeUnit)
+            ?: return "Progress"
+        val cleanVerb = actionVerb?.trim()?.takeIf { it.isNotEmpty() }
+        return if (cleanVerb != null) "$cleanUnit ($cleanVerb)" else cleanUnit
+    }
+    return when (mediaType) {
+        MediaType.MANGA, MediaType.NOVEL -> "Chapters Read"
+        MediaType.ANIME, MediaType.TV -> "Episodes Watched"
+        MediaType.GAME -> "Hours Played"
+        MediaType.MOVIE -> "Progress"
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,47 +177,70 @@ fun TrackClassificationSelector(
     currentTypeId: String = currentType.name,
     availableTypes: List<TypeConfig> = emptyList(),
     currentFormatId: String?,
+    currentCountryOfOrigin: String? = null,
     currentIsAdult: Boolean,
     currentVolumesEnabled: Boolean,
     repeatCount: Int = 0,
     initialFormats: List<TypeConfig>,
     observeFormatsForType: (String) -> Flow<List<TypeConfig>>,
-    onConfirmed: (typeId: String, mediaType: MediaType, formatId: String?, isAdult: Boolean, volumesEnabled: Boolean, repeatCount: Int) -> Unit,
+    onConfirmed: (
+        typeId: String,
+        mediaType: MediaType,
+        formatId: String?,
+        countryOfOrigin: String?,
+        isAdult: Boolean,
+        volumesEnabled: Boolean,
+        repeatCount: Int,
+    ) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    val selectableTypes = remember(availableTypes, currentTypeId) {
+        val base = if (availableTypes.isNotEmpty()) {
+            availableTypes.filter { !it.isHidden || it.id.equals(currentTypeId, ignoreCase = true) }
+        } else {
+            MediaType.entries.map { TypeConfig(id = it.name, name = it.displayName) }
+        }
+        if (base.any { it.id.equals(currentTypeId, ignoreCase = true) }) {
+            base
+        } else {
+            base + TypeConfig(id = currentTypeId, name = currentTypeId)
+        }
+    }
+    val initialTypeName = selectableTypes.firstOrNull { it.id.equals(currentTypeId, ignoreCase = true) }?.name
+        ?: currentType.displayName
+
     var selectedTypeId by remember { mutableStateOf(currentTypeId) }
     var selectedType by remember { mutableStateOf(currentType) }
-    var selectedFormatId by remember { mutableStateOf(currentFormatId) }
+    var selectedFormatId by remember {
+        mutableStateOf(
+            normalizeInitialFormatId(
+                typeId = currentTypeId,
+                typeName = initialTypeName,
+                mediaType = currentType,
+                formatId = currentFormatId,
+            )
+        )
+    }
+    var selectedCountry by remember { mutableStateOf(normalizeCountryBadge(currentCountryOfOrigin)) }
     var isAdult by remember { mutableStateOf(currentIsAdult) }
     var volumesEnabled by remember { mutableStateOf(currentVolumesEnabled) }
     var count by remember { mutableIntStateOf(repeatCount.coerceAtLeast(0)) }
     val scrollState = rememberScrollState()
     val isBuiltInSelected = isBuiltInTypeId(selectedTypeId)
-    val repeatLabel = when {
-        !isBuiltInSelected -> "Repeats"
-        selectedType == MediaType.ANIME || selectedType == MediaType.TV || selectedType == MediaType.MOVIE -> "Rewatches"
-        selectedType == MediaType.GAME -> "Replays"
-        else -> "Rereads"
-    }
+    val repeatLabel = resolveRepeatLabel(selectedTypeId, selectedType)
 
     val availableFormats by remember(selectedTypeId) {
         observeFormatsForType(selectedTypeId)
     }.collectAsState(initial = if (selectedTypeId == currentTypeId) initialFormats else emptyList())
 
-    val selectableTypes = remember(availableTypes, selectedTypeId) {
-        val base = if (availableTypes.isNotEmpty()) {
-            availableTypes
-        } else {
-            MediaType.entries.map { TypeConfig(id = it.name, name = it.displayName) }
-        }
-        if (base.any { it.id.equals(selectedTypeId, ignoreCase = true) }) {
-            base
-        } else {
-            base + TypeConfig(id = selectedTypeId, name = selectedTypeId)
-        }
-    }
     val selectedTypeName = selectableTypes.firstOrNull { it.id.equals(selectedTypeId, ignoreCase = true) }?.name
         ?: selectedType.displayName
+    val filteredFormats = remember(selectedTypeId, selectedTypeName, selectedType, availableFormats) {
+        filterSelectableFormats(selectedTypeId, selectedTypeName, selectedType, availableFormats)
+    }
+    val countryOptions = remember(currentCountryOfOrigin) {
+        buildCountryOriginOptions(currentCountryOfOrigin)
+    }
 
     BaseSelector(
         title = "Type & Format",
@@ -129,119 +248,173 @@ fun TrackClassificationSelector(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .verticalScroll(scrollState)
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = "Media Type",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    selectableTypes.forEach { tConfig ->
-                        val isSelected = selectedTypeId.equals(tConfig.id, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (!isSelected) {
-                                    selectedTypeId = tConfig.id
-                                    selectedType = MediaType.fromString(tConfig.id) ?: MediaType.NOVEL
-                                    selectedFormatId = null
-                                }
-                            },
-                            label = { Text(tConfig.name) },
-                        )
-                    }
-                }
-
-                if (availableFormats.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Format / Origin",
+                        text = "Media Type",
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        FilterChip(
-                            selected = selectedFormatId == null,
-                            onClick = { selectedFormatId = null },
-                            label = { Text("Standard ($selectedTypeName)") },
-                        )
-                        availableFormats.forEach { format ->
+                        selectableTypes.forEach { tConfig ->
+                            val isSelected = selectedTypeId.equals(tConfig.id, ignoreCase = true)
                             FilterChip(
-                                selected = selectedFormatId == format.id,
-                                onClick = { selectedFormatId = format.id },
-                                label = { Text(format.name) },
+                                selected = isSelected,
+                                onClick = {
+                                    if (!isSelected) {
+                                        selectedTypeId = tConfig.id
+                                        selectedType = MediaType.fromString(tConfig.id) ?: MediaType.NOVEL
+                                        selectedFormatId = null
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = tConfig.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { isAdult = !isAdult }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                if (filteredFormats.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "18+ Adult Content",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = "Apply adult cover blur and content filters",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Format",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilterChip(
+                                selected = selectedFormatId == null,
+                                onClick = { selectedFormatId = null },
+                                label = {
+                                    Text(
+                                        text = "Standard",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                            filteredFormats.forEach { format ->
+                                FilterChip(
+                                    selected = selectedFormatId.equals(format.id, ignoreCase = true),
+                                    onClick = { selectedFormatId = format.id },
+                                    label = {
+                                        Text(
+                                            text = format.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
-                    Switch(
-                        checked = isAdult,
-                        onCheckedChange = { isAdult = it },
-                    )
                 }
 
-                if (isBuiltInSelected && (selectedType == MediaType.MANGA || selectedType == MediaType.NOVEL)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Country / Origin",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        countryOptions.forEach { (code, label) ->
+                            val isSelected = selectedCountry == code
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCountry = code },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { volumesEnabled = !volumesEnabled }
+                            .clickable { isAdult = !isAdult }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = "Track Volumes",
+                                text = "18+ Adult Content",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "Show secondary volume counter in progress",
+                                text = "Blur cover and apply 18+ filter",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Switch(
-                            checked = volumesEnabled,
-                            onCheckedChange = { volumesEnabled = it },
+                            checked = isAdult,
+                            onCheckedChange = { isAdult = it },
                         )
                     }
-                }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    if (isBuiltInSelected && (selectedType == MediaType.MANGA || selectedType == MediaType.NOVEL)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { volumesEnabled = !volumesEnabled }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Track Volumes",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "Show volume counter with progress",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Switch(
+                                checked = volumesEnabled,
+                                onCheckedChange = { volumesEnabled = it },
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -258,6 +431,8 @@ fun TrackClassificationSelector(
                             text = "Completed repeat cycles",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -286,9 +461,21 @@ fun TrackClassificationSelector(
                     }
                 }
             }
+            if (scrollState.canScrollBackward) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+            if (scrollState.canScrollForward) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         },
         onConfirm = {
-            onConfirmed(selectedTypeId, selectedType, selectedFormatId, isAdult, volumesEnabled, count)
+            onConfirmed(selectedTypeId, selectedType, selectedFormatId, selectedCountry, isAdult, volumesEnabled, count)
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest,
@@ -383,7 +570,7 @@ fun TrackProgressSelector(
                             onClick = { selectedTab = 1 },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                         ) {
-                            Text("${unitName}s")
+                            Text(pluralizeUnit(unitName))
                         }
                     }
                 }
@@ -660,7 +847,7 @@ fun BaseSelector(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            TextButton(onClick = onConfirm) {
                 Text("OK")
             }
         },

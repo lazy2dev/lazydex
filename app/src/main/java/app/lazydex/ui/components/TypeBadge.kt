@@ -2,6 +2,7 @@ package app.lazydex.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Folder
@@ -11,6 +12,15 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.lazydex.domain.model.MediaType
@@ -38,6 +48,29 @@ fun MediaType.color(): Color = when (this) {
     MediaType.MOVIE -> TypeMovieColor
     MediaType.TV -> TypeTvColor
 }
+
+fun MediaType.outlinedIcon(): ImageVector = when (this) {
+    MediaType.NOVEL -> Icons.Outlined.AutoStories
+    MediaType.MANGA -> Icons.AutoMirrored.Outlined.MenuBook
+    MediaType.ANIME -> Icons.Outlined.VideoLibrary
+    MediaType.GAME -> Icons.Outlined.Gamepad
+    MediaType.MOVIE -> Icons.Outlined.Movie
+    MediaType.TV -> Icons.Outlined.Tv
+}
+
+fun typeOutlinedIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVector =
+    when (iconKey?.lowercase()) {
+        "book" -> Icons.Outlined.AutoStories
+        "image", "manga" -> Icons.AutoMirrored.Outlined.MenuBook
+        "video", "anime" -> Icons.Outlined.VideoLibrary
+        "gamepad" -> Icons.Outlined.Gamepad
+        "movie" -> Icons.Outlined.Movie
+        "tv" -> Icons.Outlined.Tv
+        "headphones", "audio" -> Icons.Outlined.Headphones
+        "star" -> Icons.Outlined.StarOutline
+        "bookmark" -> Icons.Outlined.Bookmark
+        else -> fallbackTypeId?.let { MediaType.fromString(it)?.outlinedIcon() } ?: Icons.Outlined.Folder
+    }
 
 fun typeIconForKey(iconKey: String?, fallbackTypeId: String? = null): ImageVector =
     when (iconKey?.lowercase()) {

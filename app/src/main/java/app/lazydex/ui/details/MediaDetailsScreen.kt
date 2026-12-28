@@ -3,26 +3,20 @@ package app.lazydex.ui.details
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,7 +33,6 @@ import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,19 +40,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -93,14 +79,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
-import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.isBuiltInTypeId
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
-import app.lazydex.ui.components.icon
-import app.lazydex.ui.components.typeIconForKey
+import app.lazydex.ui.components.normalizeCountryBadge
+import app.lazydex.ui.components.resolveFormatName
+import app.lazydex.ui.components.typeOutlinedIconForKey
 import app.lazydex.ui.details.components.DuplicateMediaDialog
 import app.lazydex.ui.details.components.EditCoverAction
 import app.lazydex.ui.details.components.MediaActionRow
@@ -117,6 +102,8 @@ import app.lazydex.ui.details.components.TrackDateSelector
 import app.lazydex.ui.details.components.TrackProgressSelector
 import app.lazydex.ui.details.components.TrackScoreSelector
 import app.lazydex.ui.details.components.TrackStatusSelector
+import app.lazydex.ui.details.components.normalizeInitialFormatId
+import app.lazydex.ui.details.components.resolveProgressDialogTitle
 import app.lazydex.ui.details.components.saveCoverToGallery
 import app.lazydex.ui.details.components.shareCover
 import app.lazydex.ui.theme.coverColorScheme
@@ -140,7 +127,7 @@ private sealed interface ActiveDialog {
     data object TrackerSearch : ActiveDialog
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaDetailsScreen(
     itemId: String? = null,
@@ -190,11 +177,11 @@ fun MediaDetailsScreen(
     var draftAuthor by rememberSaveable { mutableStateOf(state.author) }
     var draftDescription by rememberSaveable { mutableStateOf(state.description) }
     var draftFormatId by rememberSaveable { mutableStateOf(state.formatId) }
+    var draftCountryOfOrigin by rememberSaveable { mutableStateOf(state.countryOfOrigin) }
     var draftTotalItems by rememberSaveable { mutableStateOf(state.totalItems) }
     var draftSecondaryProgressTotal by rememberSaveable { mutableStateOf(state.secondaryProgressTotal) }
     var draftVolumesEnabled by rememberSaveable { mutableStateOf(state.hasSecondaryProgress) }
     var draftIsAdult by rememberSaveable { mutableStateOf(state.isAdult) }
-    var draftAverageScore by rememberSaveable { mutableStateOf(state.averageScore?.toString() ?: "") }
     var draftSourceUrl by rememberSaveable { mutableStateOf(state.sourceUrl) }
     var draftMediaType by rememberSaveable { mutableStateOf(state.mediaType) }
     var draftTypeId by rememberSaveable { mutableStateOf(state.typeId) }
@@ -207,11 +194,11 @@ fun MediaDetailsScreen(
         draftAuthor = state.author
         draftDescription = state.description
         draftFormatId = state.formatId
+        draftCountryOfOrigin = state.countryOfOrigin
         draftTotalItems = state.totalItems
         draftSecondaryProgressTotal = state.secondaryProgressTotal
         draftVolumesEnabled = state.hasSecondaryProgress
         draftIsAdult = state.isAdult
-        draftAverageScore = state.averageScore?.toString() ?: ""
         draftSourceUrl = state.sourceUrl
         draftMediaType = state.mediaType
         draftTypeId = state.typeId
@@ -235,6 +222,7 @@ fun MediaDetailsScreen(
             draftMediaType = state.mediaType
             draftTypeId = state.typeId
             draftFormatId = state.formatId
+            draftCountryOfOrigin = state.countryOfOrigin
             draftTitle = state.title
             draftAuthor = state.author
             draftTotalItems = state.totalItems
@@ -242,7 +230,6 @@ fun MediaDetailsScreen(
             draftVolumesEnabled = state.hasSecondaryProgress
             draftDescription = state.description
             draftIsAdult = state.isAdult
-            draftAverageScore = state.averageScore?.toString() ?: ""
             draftGenres = state.genres
             draftTags = state.tags
             if (state.sourceUrl.isNotBlank()) {
@@ -254,6 +241,7 @@ fun MediaDetailsScreen(
     LaunchedEffect(state.scrapeError) {
         state.scrapeError?.let {
             snackbarHostState.showSnackbar(it)
+            viewModel.clearScrapeError()
         }
     }
 
@@ -263,23 +251,29 @@ fun MediaDetailsScreen(
     }
 
     val isDirty by remember(
-        isEditing, draftTitle, draftAuthor, draftDescription, draftFormatId,
+        isEditing, draftTitle, draftAuthor, draftDescription, draftFormatId, draftCountryOfOrigin,
         draftTotalItems, draftSecondaryProgressTotal, draftVolumesEnabled,
-        draftIsAdult, draftAverageScore, draftSourceUrl, draftMediaType, draftTypeId,
+        draftIsAdult, draftSourceUrl, draftMediaType, draftTypeId,
         draftRepeat, draftGenres, draftTags, state
     ) {
         derivedStateOf {
             if (!isEditing) false
             else {
+                val baseTypeName = state.availableTypes.firstOrNull { it.id.equals(state.typeId, ignoreCase = true) }?.name
+                    ?: state.mediaType.displayName
+                val draftTypeName = state.availableTypes.firstOrNull { it.id.equals(draftTypeId, ignoreCase = true) }?.name
+                    ?: draftMediaType.displayName
+                val normDraftFmt = normalizeInitialFormatId(draftTypeId, draftTypeName, draftMediaType, draftFormatId)
+                val normStateFmt = normalizeInitialFormatId(state.typeId, baseTypeName, state.mediaType, state.formatId)
                 draftTitle.trim() != state.title.trim() ||
                     draftAuthor.trim() != state.author.trim() ||
                     draftDescription.trim() != state.description.trim() ||
-                    draftFormatId != state.formatId ||
+                    normDraftFmt != normStateFmt ||
+                    normalizeCountryBadge(draftCountryOfOrigin) != normalizeCountryBadge(state.countryOfOrigin) ||
                     draftTotalItems.trim() != state.totalItems.trim() ||
                     draftSecondaryProgressTotal.trim() != state.secondaryProgressTotal.trim() ||
-                    draftVolumesEnabled != state.hasSecondaryProgress ||
+                    draftVolumesEnabled != state.volumesEnabled ||
                     draftIsAdult != state.isAdult ||
-                    draftAverageScore.trim() != (state.averageScore?.toString() ?: "") ||
                     draftSourceUrl.trim() != state.sourceUrl.trim() ||
                     draftMediaType != state.mediaType ||
                     draftTypeId != state.typeId ||
@@ -307,8 +301,6 @@ fun MediaDetailsScreen(
 
     val urlInvalid = !isHttpUrlValidOrBlank(draftSourceUrl)
     val titleBlank = draftTitle.trim().isBlank()
-    val parsedDraftAvgScore = draftAverageScore.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
-    val avgScoreInvalid = draftAverageScore.trim().isNotEmpty() && (parsedDraftAvgScore == null || parsedDraftAvgScore !in 0..100)
 
     fun tryCommit(): Boolean {
         if (state.isScraping) {
@@ -325,12 +317,12 @@ fun MediaDetailsScreen(
             description = draftDescription,
             isAdult = draftIsAdult,
             secondaryProgressTotal = if (draftVolumesEnabled) draftSecondaryProgressTotal else "",
-            averageScore = draftAverageScore,
             genres = draftGenres,
             tags = draftTags,
             typeId = draftTypeId,
             repeat = draftRepeat,
             volumesEnabled = draftVolumesEnabled,
+            countryOfOrigin = draftCountryOfOrigin,
         )
         if (!ok) {
             focusManager.clearFocus()
@@ -584,18 +576,27 @@ fun MediaDetailsScreen(
                 val activeTypeId = if (isEditing) draftTypeId else state.typeId
                 val activeTypeConfig = state.availableTypes.firstOrNull { it.id.equals(activeTypeId, ignoreCase = true) }
                 val activeFormatId = if (isEditing) draftFormatId else state.formatId
+                val activeCountry = if (isEditing) draftCountryOfOrigin else state.countryOfOrigin
                 val dynamicFormats by remember(activeTypeId) {
                     viewModel.observeFormatsForType(activeTypeId)
                 }.collectAsState(initial = if (activeTypeId == state.typeId) state.availableFormats else emptyList())
 
                 val baseTypeName = activeTypeConfig?.name ?: activeMediaType.displayName
-                val resolvedFormatName = dynamicFormats.find { it.id == activeFormatId }?.name
-                    ?: activeFormatId?.takeIf { !it.startsWith("typ_") && !it.equals(activeTypeId, ignoreCase = true) }
+                val cleanFormatForLabel = normalizeInitialFormatId(
+                    typeId = activeTypeId,
+                    typeName = baseTypeName,
+                    mediaType = activeMediaType,
+                    formatId = activeFormatId,
+                )?.takeIf { !it.startsWith("typ_", ignoreCase = true) }
                 val classificationLabel = when {
-                    !resolvedFormatName.isNullOrBlank() &&
-                        !resolvedFormatName.equals(baseTypeName, ignoreCase = true) &&
-                        !resolvedFormatName.startsWith("typ_", ignoreCase = true) -> resolvedFormatName
-                    else -> baseTypeName
+                    !isBuiltInTypeId(activeTypeId) -> baseTypeName
+                    cleanFormatForLabel == null && activeMediaType != MediaType.MANGA -> baseTypeName
+                    else -> resolveFormatName(
+                        typeId = activeTypeId,
+                        extraFormat = cleanFormatForLabel,
+                        mediaType = activeMediaType,
+                        countryOfOrigin = activeCountry,
+                    ).ifBlank { baseTypeName }
                 }
 
                 Column(
@@ -603,7 +604,7 @@ fun MediaDetailsScreen(
                         .fillMaxSize()
                         .imePadding()
                         .verticalScroll(scrollState)
-                        .padding(bottom = 88.dp)
+                        .padding(bottom = innerPadding.calculateBottomPadding() + 16.dp)
                 ) {
                     // 1. Media Info Header (Backdrop + Cover + Title + Metadata)
                     val effectiveObscured = (if (isEditing) draftIsAdult else state.isAdult) && state.blurAdultCovers
@@ -620,6 +621,10 @@ fun MediaDetailsScreen(
                                 activeDialog = ActiveDialog.Cover
                             } else if (!effectiveObscured) {
                                 activeDialog = ActiveDialog.CoverViewer
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Adult cover blur is enabled in Appearance")
+                                }
                             }
                         },
                         isUpdatingCover = state.isUpdatingArtwork,
@@ -628,19 +633,15 @@ fun MediaDetailsScreen(
                         isEditing = isEditing,
                         onTitleChange = { draftTitle = it },
                         onAuthorChange = { draftAuthor = it },
-                        averageScore = if (isEditing) draftAverageScore.toIntOrNull() else state.averageScore,
-                        averageScoreText = if (isEditing) draftAverageScore else (state.averageScore?.toString() ?: ""),
-                        onAverageScoreChange = { draftAverageScore = it },
                         onSourceClick = { activeDialog = ActiveDialog.SourceUrl },
                         titleError = isEditing && titleBlank,
-                        avgScoreError = isEditing && avgScoreInvalid,
                     )
 
                     // 2. Action Row (Type/Format, Updated X, Sync, Edit)
                     MediaActionRow(
                         inLibrary = !state.isNew,
                         classificationLabel = classificationLabel,
-                        classificationIcon = typeIconForKey(activeTypeConfig?.icon, activeTypeId),
+                        classificationIcon = typeOutlinedIconForKey(activeTypeConfig?.icon, activeTypeId),
                         onClassificationClick = {
                             activeDialog = ActiveDialog.Classification
                         },
@@ -766,6 +767,8 @@ fun MediaDetailsScreen(
                         onEndDateClick = { activeDialog = ActiveDialog.FinishDate },
                         onNotesClick = { activeDialog = ActiveDialog.Notes },
                         isEditing = isEditing,
+                        typeId = activeTypeId,
+                        primaryUnitName = activeTypeConfig?.unitName ?: state.resolvedConfig?.unitName,
                     )
                 }
             }
@@ -794,25 +797,28 @@ fun MediaDetailsScreen(
                 val activeType = if (isEditing) draftMediaType else state.mediaType
                 val activeTypeId = if (isEditing) draftTypeId else state.typeId
                 val activeFmt = if (isEditing) draftFormatId else state.formatId
+                val activeCountry = if (isEditing) draftCountryOfOrigin else state.countryOfOrigin
                 val activeAdult = if (isEditing) draftIsAdult else state.isAdult
-                val activeVolumes = if (isEditing) draftVolumesEnabled else state.hasSecondaryProgress
+                val activeVolumes = if (isEditing) draftVolumesEnabled else state.volumesEnabled
                 TrackClassificationSelector(
                     currentType = activeType,
                     currentTypeId = activeTypeId,
                     availableTypes = state.availableTypes,
                     currentFormatId = activeFmt,
+                    currentCountryOfOrigin = activeCountry,
                     currentIsAdult = activeAdult,
                     currentVolumesEnabled = activeVolumes,
                     repeatCount = if (isEditing) draftRepeat else state.repeat,
                     initialFormats = state.availableFormats,
                     observeFormatsForType = viewModel::observeFormatsForType,
-                    onConfirmed = { typeId, mediaType, formatId, isAdult, volumesEnabled, repeat ->
+                    onConfirmed = { typeId, mediaType, formatId, countryOfOrigin, isAdult, volumesEnabled, repeat ->
                         val supportsVolumes = isBuiltInTypeId(typeId) && (mediaType == MediaType.MANGA || mediaType == MediaType.NOVEL)
                         val effectiveVolumes = if (supportsVolumes) volumesEnabled else false
                         if (isEditing) {
                             draftTypeId = typeId
                             draftMediaType = mediaType
                             draftFormatId = formatId
+                            draftCountryOfOrigin = countryOfOrigin
                             draftIsAdult = isAdult
                             if (!effectiveVolumes && draftVolumesEnabled && (state.parsedSecondaryProgress ?: 0.0) > 0.0) {
                                 showDisableConfirmDialog = true
@@ -823,8 +829,20 @@ fun MediaDetailsScreen(
                             draftRepeat = repeat
                         } else {
                             var changed = false
-                            if (typeId != state.typeId || mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
-                                viewModel.updateClassification(mediaType, formatId, isAdult, typeId = typeId)
+                            if (
+                                typeId != state.typeId ||
+                                mediaType != state.mediaType ||
+                                formatId != state.formatId ||
+                                normalizeCountryBadge(countryOfOrigin) != normalizeCountryBadge(state.countryOfOrigin) ||
+                                isAdult != state.isAdult
+                            ) {
+                                viewModel.updateClassification(
+                                    mediaType = mediaType,
+                                    formatId = formatId,
+                                    isAdult = isAdult,
+                                    typeId = typeId,
+                                    countryOfOrigin = countryOfOrigin,
+                                )
                                 changed = true
                             }
                             if (repeat != state.repeat) {
@@ -834,7 +852,7 @@ fun MediaDetailsScreen(
                             if (changed) {
                                 viewModel.autoSave()
                             }
-                            if (effectiveVolumes != state.hasSecondaryProgress) {
+                            if (effectiveVolumes != state.volumesEnabled) {
                                 if (!effectiveVolumes && (state.parsedSecondaryProgress ?: 0.0) > 0.0) {
                                     showDisableConfirmDialog = true
                                 } else {
@@ -859,13 +877,16 @@ fun MediaDetailsScreen(
                 )
             }
             ActiveDialog.Progress -> {
+                val activeTypeId = if (isEditing) draftTypeId else state.typeId
+                val activeMediaType = if (isEditing) draftMediaType else state.mediaType
+                val activeTypeConfig = state.availableTypes.firstOrNull { it.id.equals(activeTypeId, ignoreCase = true) }
                 TrackProgressSelector(
-                    title = when (state.mediaType) {
-                        MediaType.MANGA, MediaType.NOVEL -> "Chapters Read"
-                        MediaType.ANIME, MediaType.TV -> "Episodes Watched"
-                        MediaType.GAME -> "Hours Played"
-                        MediaType.MOVIE -> "Progress"
-                    },
+                    title = resolveProgressDialogTitle(
+                        typeId = activeTypeId,
+                        mediaType = activeMediaType,
+                        unitName = activeTypeConfig?.unitName ?: state.resolvedConfig?.unitName,
+                        actionVerb = activeTypeConfig?.actionVerb ?: state.resolvedConfig?.actionVerb,
+                    ),
                     currentProgress = state.parsedProgress ?: 0,
                     total = state.parsedTotal,
                     hasSecondaryProgress = state.hasSecondaryProgress,
@@ -1006,8 +1027,8 @@ fun MediaDetailsScreen(
                 )
             }
             ActiveDialog.Cover -> {
-                var tempCoverUrl by remember { mutableStateOf(state.coverImageUrl) }
-                var tempBannerUrl by remember { mutableStateOf(state.bannerImage ?: "") }
+                var tempCoverUrl by remember(state.id) { mutableStateOf(state.coverImageUrl) }
+                var tempBannerUrl by remember(state.id) { mutableStateOf(state.bannerImage ?: "") }
                 val trimmedCover = tempCoverUrl.trim()
                 val trimmedBanner = tempBannerUrl.trim()
                 val coverInvalid = !isHttpUrlValidOrBlank(trimmedCover)
@@ -1055,7 +1076,7 @@ fun MediaDetailsScreen(
                 )
             }
             ActiveDialog.SourceUrl -> {
-                var tempUrl by remember { mutableStateOf(if (isEditing) draftSourceUrl else state.sourceUrl) }
+                var tempUrl by remember(state.id) { mutableStateOf(if (isEditing) draftSourceUrl else state.sourceUrl) }
                 val trimmedTemp = tempUrl.trim()
                 val tempInvalid = !isHttpUrlValidOrBlank(trimmedTemp)
 
@@ -1204,11 +1225,10 @@ fun MediaDetailsScreen(
                 title = { Text("Delete Entry") },
                 text = { Text("Are you sure you want to remove \"${state.title}\" from your library? This cannot be undone.") },
                 confirmButton = {
-                    Button(
+                    TextButton(
                         onClick = { viewModel.deleteItem() },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Delete")
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
@@ -1236,7 +1256,7 @@ fun MediaDetailsScreen(
                     )
                 },
                 confirmButton = {
-                    Button(
+                    TextButton(
                         onClick = {
                             if (isVmDiscard) {
                                 viewModel.dismissDiscardConfirm()
@@ -1251,9 +1271,8 @@ fun MediaDetailsScreen(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Discard")
+                        Text("Discard", color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {

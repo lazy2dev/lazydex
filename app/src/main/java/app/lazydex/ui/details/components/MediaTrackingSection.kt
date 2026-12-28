@@ -73,13 +73,10 @@ fun MediaTrackingSection(
     secondaryUnitName: String? = null,
     repeatCount: Int = 0,
     isEditing: Boolean = false,
+    typeId: String = mediaType.name,
+    primaryUnitName: String? = null,
 ) {
-    val unitLabel = when (mediaType) {
-        MediaType.MANGA, MediaType.NOVEL -> "Ch."
-        MediaType.ANIME, MediaType.TV -> "Ep."
-        MediaType.GAME -> "Hrs"
-        MediaType.MOVIE -> "Part"
-    }
+    val unitLabel = resolveProgressUnitLabel(typeId, mediaType, primaryUnitName)
 
     val progressDisplay = if (totalItems != null && totalItems > 0) {
         "$unitLabel $currentProgress / $totalItems"

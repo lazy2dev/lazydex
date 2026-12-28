@@ -1734,5 +1734,152 @@ class MediaDetailsViewModelTest {
 
         assertEquals("v2", repo.items.find { it.id == "existing-invalid" }?.notes)
     }
+
+    @Test
+    fun save_mangaStandardWithCountry_setsFormatAndCountry_andOneShotKeepsCountry() = runTest {
+        val repo = FakeRepository()
+        val existing = MediaItem(
+            id = "manga-origin-1",
+            type = "MANGA",
+            format = "MANHWA",
+            countryOfOrigin = "KR",
+            title = "Tower of God",
+            userStatus = UserStatus.CURRENT,
+            lastUpdated = 1000L,
+            dateAdded = 1000L,
+        )
+        repo.items.add(existing)
+
+        val vm = createViewModel(repository = repo)
+        vm.initialize("manga-origin-1", null)
+
+        // Switch country to JP with Standard (formatId = null) -> MANGA / JP
+        assertTrue(
+            vm.commitMetadataEdits(
+                sourceUrl = "",
+                mediaType = MediaType.MANGA,
+                formatId = null,
+                title = "Tower of God",
+                author = "",
+                totalItems = "",
+                description = "",
+                countryOfOrigin = "JP",
+            )
+        )
+        var saved = repo.items.single()
+        assertEquals("MANGA", saved.format)
+        assertEquals("JP", saved.countryOfOrigin)
+
+        // Switch to One Shot + KR -> preserves ONE_SHOT and KR
+        assertTrue(
+            vm.commitMetadataEdits(
+                sourceUrl = "",
+                mediaType = MediaType.MANGA,
+                formatId = "ONE_SHOT",
+                title = "Tower of God",
+                author = "",
+                totalItems = "",
+                description = "",
+                countryOfOrigin = "KR",
+            )
+        )
+        saved = repo.items.single()
+        assertEquals("ONE_SHOT", saved.format)
+        assertEquals("KR", saved.countryOfOrigin)
+
+        // Switch back to Standard + KR -> MANHWA / KR
+        assertTrue(
+            vm.commitMetadataEdits(
+                sourceUrl = "",
+                mediaType = MediaType.MANGA,
+                formatId = null,
+                title = "Tower of God",
+                author = "",
+                totalItems = "",
+                description = "",
+                countryOfOrigin = "KR",
+            )
+        )
+        saved = repo.items.single()
+        assertEquals("MANHWA", saved.format)
+        assertEquals("KR", saved.countryOfOrigin)
+    }
+
+    @Test
+    fun save_novelToCustomType_doesNotLeakLightNovelFormat_andDisablesSecondaryProgress() = runTest {
+        val repo = FakeRepository()
+        val existing = MediaItem(
+            id = "novel-custom-1",
+            type = "NOVEL",
+            format = "LIGHT_NOVEL",
+            title = "Spice and Wolf",
+            secondaryProgress = 2.0,
+            userStatus = UserStatus.CURRENT,
+            lastUpdated = 1000L,
+            dateAdded = 1000L,
+        )
+        repo.items.add(existing)
+
+        val vm = createViewModel(repository = repo)
+        vm.initialize("novel-custom-1", null)
+
+        assertTrue(
+            vm.commitMetadataEdits(
+                sourceUrl = "",
+                mediaType = MediaType.NOVEL,
+                formatId = null,
+                title = "Spice and Wolf",
+                author = "",
+                totalItems = "",
+                description = "",
+                typeId = "CUSTOM_PODCAST",
+                countryOfOrigin = "US",
+            )
+        )
+        val saved = repo.items.single()
+        assertEquals("CUSTOM_PODCAST", saved.type)
+        assertEquals("", saved.format)
+        assertEquals("US", saved.countryOfOrigin)
+        assertFalse(vm.uiState.value.hasSecondaryProgress)
+    }
+
+    @Test
+    fun clearScrapeError_preservesScreenErrorMsg() = runTest {
+        val repo = FakeRepository()
+        val vm = createViewModel(repository = repo)
+
+        vm.scrapeUrl("http://127.0.0.1/blocked")
+        testScheduler.advanceUntilIdle()
+        vm.setError("unrelated error")
+
+        assertNotNull(vm.uiState.value.scrapeError)
+        assertEquals("unrelated error", vm.uiState.value.errorMsg)
+
+        vm.clearScrapeError()
+        assertNull(vm.uiState.value.scrapeError)
+        assertEquals("unrelated error", vm.uiState.value.errorMsg)
+    }
+
+    @Test
+    fun checkBackPressAllowed_cleanAfterLoadingMangaFormat_returnsTrue() = runTest {
+        val repo = FakeRepository()
+        repo.items.add(
+            MediaItem(
+                id = "manga-clean-1",
+                type = "MANGA",
+                format = "MANGA",
+                title = "Berserk",
+                userStatus = UserStatus.CURRENT,
+                lastUpdated = 1000L,
+                dateAdded = 1000L,
+            )
+        )
+        val vm = createViewModel(repository = repo)
+        vm.initialize("manga-clean-1", null)
+
+        assertTrue(vm.checkBackPressAllowed())
+        vm.updateRepeat(2)
+        assertFalse(vm.checkBackPressAllowed())
+    }
 }
 

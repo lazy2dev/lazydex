@@ -110,6 +110,7 @@ import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
 import app.lazydex.domain.model.MediaType
 import app.lazydex.ui.details.components.TrackProgressSelector
+import app.lazydex.ui.details.components.resolveProgressDialogTitle
 import app.lazydex.ui.components.VerticalFastScroller
 import app.lazydex.ui.components.VerticalGridFastScroller
 import app.lazydex.domain.model.MediaItem
@@ -802,18 +803,20 @@ fun DexScreen(
     }
 
     progressDialogItem?.let { item ->
-        val title = when (item.mediaType) {
-            MediaType.MANGA, MediaType.NOVEL -> "Chapters Read"
-            MediaType.ANIME, MediaType.TV -> "Episodes Watched"
-            MediaType.GAME -> "Hours Played"
-            else -> "Progress"
-        }
+        val typeConfig = uiState.allVisibleTypes.firstOrNull { it.id.equals(item.type, ignoreCase = true) }
+        val title = resolveProgressDialogTitle(
+            typeId = item.type.ifBlank { item.mediaType.name },
+            mediaType = item.mediaType,
+            unitName = typeConfig?.unitName,
+            actionVerb = typeConfig?.actionVerb,
+        )
         TrackProgressSelector(
             title = title,
             currentProgress = item.currentProgress,
             total = item.totalItems,
             hasSecondaryProgress = item.secondaryProgress > 0.0 || ((item.secondaryProgressTotal ?: 0.0) > 0.0),
-            secondaryUnitName = if (item.mediaType == MediaType.MANGA) "Volume" else null,
+            secondaryUnitName = if (item.mediaType == MediaType.MANGA || item.mediaType == MediaType.NOVEL) "Volume" else null,
+            primaryUnitName = typeConfig?.unitName,
             currentVolume = item.secondaryProgress,
             totalVolumes = item.secondaryProgressTotal,
             onConfirmed = { progress, total, volume, totalVolumes ->

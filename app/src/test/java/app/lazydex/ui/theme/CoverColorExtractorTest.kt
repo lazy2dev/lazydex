@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -41,9 +42,9 @@ class CoverColorExtractorTest {
         val vibrantRed = Color.Red
 
         val darkScheme = coverColorScheme(vibrantRed, isDark = true, base = baseDark)
-        assertEquals(vibrantRed, darkScheme.primary)
+        assertTrue(wcagContrastRatio(darkScheme.primary, baseDark.background) >= 4.5f)
         assertNotNull(darkScheme.primaryContainer)
-        assertEquals(vibrantRed, darkScheme.surfaceTint)
+        assertEquals(darkScheme.primary, darkScheme.surfaceTint)
 
         val baseLight = androidx.compose.material3.lightColorScheme()
         val lightScheme = coverColorScheme(vibrantRed, isDark = false, base = baseLight)

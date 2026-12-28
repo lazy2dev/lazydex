@@ -49,6 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+private val COLLAPSED_NEWLINES_REGEX = Regex("\\s*\\n+\\s*")
+
+internal fun formatCollapsedDescription(raw: String): String =
+    raw.trim().replace(COLLAPSED_NEWLINES_REGEX, " ")
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaDescriptionSection(
@@ -69,6 +74,9 @@ fun MediaDescriptionSection(
     var addAsGenreDefault by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.animateContentSize()) {
+        val trimmedRawDesc = description.trim()
+        val hasCollapsedNewlines = !isEditing && !isExpanded && trimmedRawDesc.contains('\n')
+
         if (isEditing) {
             BasicTextField(
                 value = description,
@@ -94,7 +102,11 @@ fun MediaDescriptionSection(
                 }
             )
         } else {
-            val descText = description.ifBlank { "No description provided." }
+            val descText = when {
+                trimmedRawDesc.isEmpty() -> "No description provided."
+                isExpanded -> trimmedRawDesc
+                else -> formatCollapsedDescription(trimmedRawDesc)
+            }
 
             Text(
                 text = descText,
@@ -106,18 +118,24 @@ fun MediaDescriptionSection(
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (description.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (trimmedRawDesc.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .padding(horizontal = 16.dp)
-                    .then(if (hasOverflow || isExpanded || genres.isNotEmpty() || tags.isNotEmpty()) Modifier.clickable { onToggleExpand() } else Modifier)
+                    .then(
+                        if (hasOverflow || hasCollapsedNewlines || isExpanded || genres.isNotEmpty() || tags.isNotEmpty()) {
+                            Modifier.clickable { onToggleExpand() }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
         }
 
         val hasGenres = genres.isNotEmpty()
         val hasTags = tags.isNotEmpty()
 
-        if (!isEditing && (isExpanded || hasOverflow || hasGenres || hasTags)) {
+        if (!isEditing && (isExpanded || hasOverflow || hasCollapsedNewlines || hasGenres || hasTags)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -303,7 +321,7 @@ fun GenreChip(
     Surface(
         modifier = modifier.then(if (onRemove != null) Modifier.heightIn(min = 28.dp) else Modifier.height(28.dp)),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = if (onRemove != null) 4.dp else 12.dp),
@@ -397,7 +415,7 @@ private fun AddChipButton(
         Surface(
             modifier = Modifier.height(26.dp),
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            color = MaterialTheme.colorScheme.primaryContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         ) {
             Row(

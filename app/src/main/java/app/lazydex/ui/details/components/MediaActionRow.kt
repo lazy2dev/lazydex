@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.lazydex.util.formatRelativeTime
 
 @Composable
@@ -74,7 +73,7 @@ fun MediaActionRow(
         val canClickEdit = !isEditing || !isDirty
         MediaActionButton(
             title = if (isEditing) "Editing" else "Edit",
-            icon = Icons.Default.Edit,
+            icon = Icons.Outlined.Edit,
             color = if (isEditing && isDirty) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
             } else {
@@ -122,8 +121,7 @@ private fun RowScope.MediaActionButton(
             Text(
                 text = title,
                 color = color,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
+                style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

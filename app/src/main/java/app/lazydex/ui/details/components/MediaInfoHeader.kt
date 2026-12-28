@@ -12,8 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PersonOutline
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -51,13 +47,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.ui.components.CoverImage
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaInfoHeader(
     title: String,
@@ -74,12 +69,8 @@ fun MediaInfoHeader(
     isEditing: Boolean = false,
     onTitleChange: (String) -> Unit = {},
     onAuthorChange: (String) -> Unit = {},
-    averageScore: Int? = null,
-    averageScoreText: String = averageScore?.toString() ?: "",
-    onAverageScoreChange: (String) -> Unit = {},
     onSourceClick: (() -> Unit)? = null,
     titleError: Boolean = false,
-    avgScoreError: Boolean = false,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -248,6 +239,8 @@ fun MediaInfoHeader(
                             Text(
                                 text = author.takeIf { it.isNotBlank() } ?: "Unknown author",
                                 style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.combinedClickable(
                                     interactionSource = null,
                                     indication = null,
@@ -266,24 +259,18 @@ fun MediaInfoHeader(
 
                     val sourceHost = sourceUrl?.takeIf { it.isNotBlank() }?.let { parseSourceHost(it) }
 
-                    // Metadata Row: Source Host, Average Score
-                    if (sourceHost != null || averageScore != null || isEditing) {
-                        FlowRow(
+                    // Metadata Row: Source Host
+                    if (sourceHost != null) {
+                        Text(
+                            text = sourceHost,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            // Source Host (if present)
-                            if (sourceHost != null) {
-                                Text(
-                                    text = sourceHost,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = if (isEditing && onSourceClick != null) {
+                                .padding(top = 2.dp)
+                                .then(
+                                    if (isEditing && onSourceClick != null) {
                                         Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .clickable(onClick = onSourceClick)
@@ -291,75 +278,7 @@ fun MediaInfoHeader(
                                         Modifier
                                     }
                                 )
-                            }
-
-                            // Average Score / Community Rating
-                            if (isEditing || averageScore != null) {
-                                if (sourceHost != null) {
-                                    Text(
-                                        text = "•",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.StarOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    if (isEditing) {
-                                        BasicTextField(
-                                            value = averageScoreText,
-                                            onValueChange = { input ->
-                                                onAverageScoreChange(input.filter { it.isDigit() }.take(3))
-                                            },
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                                color = when {
-                                                    avgScoreError -> MaterialTheme.colorScheme.error
-                                                    averageScoreText.isNotBlank() -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
-                                            ),
-                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                                            modifier = Modifier.widthIn(min = 36.dp),
-                                            decorationBox = { innerTextField ->
-                                                if (averageScoreText.isBlank()) {
-                                                    Text(
-                                                        text = "Score",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                                    )
-                                                }
-                                                innerTextField()
-                                            }
-                                        )
-                                        if (avgScoreError) {
-                                            Text(
-                                                text = "(0–100)",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "$averageScore",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
                 }
             }

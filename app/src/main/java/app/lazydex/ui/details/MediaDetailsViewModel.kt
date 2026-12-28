@@ -14,6 +14,9 @@ import app.lazydex.data.tracker.anilist.dto.AniListMedia
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.SyncSnapshot
 import app.lazydex.domain.model.MediaItem
+import app.lazydex.domain.model.isBuiltInTypeId
+import app.lazydex.ui.components.normalizeCountryBadge
+import app.lazydex.ui.details.components.normalizeInitialFormatId
 import app.lazydex.ui.details.components.toAniListType
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.ResolvedTypeConfig
@@ -57,6 +60,7 @@ data class MediaDetailsUiState(
     val mediaType: MediaType = MediaType.NOVEL,
     val typeId: String = "NOVEL",
     val formatId: String? = null,
+    val countryOfOrigin: String? = null,
     val availableTypes: List<TypeConfig> = emptyList(),
     val availableFormats: List<TypeConfig> = emptyList(),
     val title: String = "",
@@ -122,6 +126,7 @@ data class MediaDetailsUiState(
     val parsedSecondaryTotal: Double? get() = secondaryProgressTotal.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
 
     val hasSecondaryProgress: Boolean get() {
+        if (!isBuiltInTypeId(typeId)) return false
         if (mediaType == MediaType.ANIME || mediaType == MediaType.MOVIE || mediaType == MediaType.GAME || mediaType == MediaType.TV) {
             return false
         }
@@ -191,15 +196,14 @@ class MediaDetailsViewModel(
     private var itemObservationJob: Job? = null
     private var linkObservationJob: Job? = null
     private var formatObservationJob: Job? = null
+    private var typesObservationJob: Job? = null
     private var metadataFetchJob: Job? = null
+    private var scrapeJob: Job? = null
+    private var initializedKey: Triple<String?, String?, String?>? = null
 
     init {
         initialize(itemId, initialUrl, initialTitle)
-        viewModelScope.launch {
-            repository.observeTopLevelTypes().collect { types ->
-                _uiState.update { it.copy(availableTypes = types) }
-            }
-        }
+        observeTypes()
         if (themePreferences != null) {
             viewModelScope.launch {
                 themePreferences.blurAdultCovers.collect { blur ->
@@ -229,13 +233,26 @@ class MediaDetailsViewModel(
         }
     }
 
+    private fun observeTypes() {
+        typesObservationJob?.cancel()
+        typesObservationJob = viewModelScope.launch {
+            repository.observeTopLevelTypes().collect { types ->
+                _uiState.update { it.copy(availableTypes = types) }
+            }
+        }
+    }
+
     fun initialize(id: String?, initialUrl: String?, initialTitle: String? = null) {
         val effectiveTitle = initialTitle ?: this.initialTitle
+        val effectiveUrl = initialUrl?.takeIf { it.isNotBlank() }
+        val effectiveId = id?.takeIf { it.isNotBlank() }
+        val key = Triple(effectiveId, effectiveUrl, effectiveTitle?.takeIf { it.isNotBlank() })
+        if (initializedKey == key) return
+        initializedKey = key
+
         if (!effectiveTitle.isNullOrBlank() && _uiState.value.title.isBlank()) {
             _uiState.update { it.copy(title = effectiveTitle) }
         }
-        val effectiveUrl = initialUrl?.takeIf { it.isNotBlank() }
-        val effectiveId = id?.takeIf { it.isNotBlank() }
 
         lastExtractedSource = null
         _uiState.value = _uiState.value.copy(
@@ -253,13 +270,6 @@ class MediaDetailsViewModel(
 
         observeTypeFormats(_uiState.value.typeId, _uiState.value.formatId)
 
-        viewModelScope.launch {
-            repository.observeTopLevelTypes().collect { types ->
-                val visible = types.filter { !it.isHidden }
-                _uiState.update { it.copy(availableTypes = visible) }
-            }
-        }
-
         effectiveId?.let { targetId ->
             observeItem(targetId)
         }
@@ -272,7 +282,7 @@ class MediaDetailsViewModel(
     }
 
     fun clearScrapeError() {
-        _uiState.update { it.copy(scrapeError = null, errorMsg = null) }
+        _uiState.update { it.copy(scrapeError = null) }
     }
 
     private fun observeTypeFormats(typeId: String, formatId: String? = null) {
@@ -286,11 +296,17 @@ class MediaDetailsViewModel(
         }
     }
 
-    private fun resolveFormatId(item: MediaItem): String? = when {
-        item.type.equals("MANGA", ignoreCase = true) && item.countryOfOrigin.equals("KR", ignoreCase = true) -> "MANHWA"
-        item.type.equals("MANGA", ignoreCase = true) && (item.countryOfOrigin.equals("CN", ignoreCase = true) || item.countryOfOrigin.equals("TW", ignoreCase = true)) -> "MANHUA"
-        item.format.isNotBlank() -> item.format.uppercase()
-        else -> null
+    private fun resolveFormatId(item: MediaItem): String? {
+        val rawFormat = item.format.trim().uppercase()
+        if (rawFormat.isNotEmpty() && rawFormat != "MANGA") {
+            return rawFormat
+        }
+        return when {
+            item.type.equals("MANGA", ignoreCase = true) && item.countryOfOrigin.equals("KR", ignoreCase = true) -> "MANHWA"
+            item.type.equals("MANGA", ignoreCase = true) && (item.countryOfOrigin.equals("CN", ignoreCase = true) || item.countryOfOrigin.equals("TW", ignoreCase = true)) -> "MANHUA"
+            rawFormat.isNotEmpty() -> rawFormat
+            else -> null
+        }
     }
 
     private fun observeItem(targetId: String) {
@@ -333,7 +349,7 @@ class MediaDetailsViewModel(
                     val effectiveTypeId = item.type.ifBlank { item.mediaType.name }
                     val config = repository.getResolvedConfig(resolvedFormatId ?: effectiveTypeId)
                     val timeSpent = repository.getTimeSpentMinutes(item.id)
-                    val typeChanged = effectiveTypeId != _uiState.value.typeId || _uiState.value.availableFormats.isEmpty()
+                    val typeChanged = effectiveTypeId != _uiState.value.typeId || resolvedFormatId != _uiState.value.formatId
                     val romaji = item.alternativeTitles.getOrNull(0) ?: ""
                     val native = item.alternativeTitles.getOrNull(2) ?: ""
                     val banner = item.getExtra("banner_image")
@@ -342,6 +358,7 @@ class MediaDetailsViewModel(
                         mediaType = item.mediaType,
                         typeId = effectiveTypeId,
                         formatId = resolvedFormatId,
+                        countryOfOrigin = normalizeCountryBadge(item.countryOfOrigin),
                         title = item.title,
                         titleRomaji = romaji,
                         titleNative = native,
@@ -378,7 +395,7 @@ class MediaDetailsViewModel(
                         isNotFound = false,
                     )
                     if (typeChanged) {
-                        observeTypeFormats(item.mediaType.name, resolvedFormatId)
+                        observeTypeFormats(effectiveTypeId, resolvedFormatId)
                     }
                     extractSeedColor(item.coverImagePath, item.coverImageUrl ?: "")
                 } else if (item == null) {
@@ -401,7 +418,7 @@ class MediaDetailsViewModel(
             try {
                 val aniMedia = client.getMediaDetails(
                     id = rId,
-                    type = if (type.equals("ANIME", ignoreCase = true)) "ANIME" else "MANGA",
+                    type = (MediaType.fromString(type) ?: MediaType.NOVEL).toAniListType(uppercase = true),
                     priority = app.lazydex.data.tracker.anilist.TokenBucketLimiter.Priority.INTERACTIVE
                 )
                 if (aniMedia != null) {
@@ -433,12 +450,19 @@ class MediaDetailsViewModel(
         }
     }
 
-    /** Atomically updates media type, format/origin, and adult flag, then refreshes format options. */
-    fun updateClassification(mediaType: MediaType, formatId: String?, isAdult: Boolean, typeId: String = mediaType.name) {
+    /** Atomically updates media type, format, country of origin, and adult flag, then refreshes format options. */
+    fun updateClassification(
+        mediaType: MediaType,
+        formatId: String?,
+        isAdult: Boolean,
+        typeId: String = mediaType.name,
+        countryOfOrigin: String? = _uiState.value.countryOfOrigin,
+    ) {
         _uiState.value = _uiState.value.copy(
             mediaType = mediaType,
             typeId = typeId,
             formatId = formatId,
+            countryOfOrigin = normalizeCountryBadge(countryOfOrigin),
             isAdult = isAdult,
         )
         observeTypeFormats(typeId, formatId)
@@ -639,7 +663,8 @@ class MediaDetailsViewModel(
 
         _uiState.value = _uiState.value.copy(isScraping = true, scrapeError = null)
 
-        viewModelScope.launch {
+        scrapeJob?.cancel()
+        scrapeJob = viewModelScope.launch {
             try {
                 val result = scraper.scrape(trimmed)
                 result.onSuccess { metadata ->
@@ -663,7 +688,7 @@ class MediaDetailsViewModel(
                             genres = if (metadata.genres.isNotEmpty()) metadata.genres else current.genres,
                             tags = if (metadata.tags.isNotEmpty()) metadata.tags else current.tags,
                             totalItems = metadata.totalItems?.toString() ?: current.totalItems,
-                            averageScore = metadata.averageScore?.toInt() ?: current.averageScore,
+                            averageScore = metadata.averageScore?.toInt()?.coerceIn(0, 100) ?: current.averageScore,
                             startDate = metadata.startDate ?: current.startDate,
                             isScraping = false,
                             scrapeError = null,
@@ -715,6 +740,7 @@ class MediaDetailsViewModel(
         typeId: String = mediaType.name,
         repeat: Int = _uiState.value.repeat,
         volumesEnabled: Boolean = _uiState.value.volumesEnabled,
+        countryOfOrigin: String? = _uiState.value.countryOfOrigin,
     ): Boolean {
         val current = _uiState.value
         if (current.isScraping || current.isSaving) return false
@@ -724,11 +750,13 @@ class MediaDetailsViewModel(
         val cleanGenres = genres.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val coercedRepeat = repeat.coerceAtLeast(0)
+        val cleanCountry = normalizeCountryBadge(countryOfOrigin)
 
         val unchanged = current.sourceUrl.trim() == sourceUrl.trim() &&
             current.mediaType == mediaType &&
             current.typeId == typeId &&
             current.formatId == formatId &&
+            current.countryOfOrigin == cleanCountry &&
             current.title.trim() == title.trim() &&
             current.author.trim() == author.trim() &&
             current.totalItems.trim() == totalItems.trim() &&
@@ -747,6 +775,7 @@ class MediaDetailsViewModel(
             mediaType = mediaType,
             typeId = typeId,
             formatId = formatId,
+            countryOfOrigin = cleanCountry,
             title = title,
             author = author,
             totalItems = totalItems,
@@ -835,17 +864,38 @@ class MediaDetailsViewModel(
             val progressVal = state.parsedProgress ?: 0
 
             val existing = originalItem
-            val resolvedFormat = formatIdToDomainFormat(state.formatId).ifBlank {
-                existing?.format?.takeIf { state.mediaType == existing.mediaType }.orEmpty()
-            }
-            val resolvedCountry = when {
-                state.mediaType != MediaType.MANGA -> existing?.countryOfOrigin
-                resolvedFormat == "MANHWA" -> "KR"
-                resolvedFormat == "MANHUA" -> existing?.countryOfOrigin?.takeIf {
-                    it.equals("CN", ignoreCase = true) || it.equals("TW", ignoreCase = true)
-                } ?: "CN"
-                resolvedFormat == "MANGA" && existing?.countryOfOrigin?.uppercase() in setOf("KR", "CN", "TW") -> null
-                else -> existing?.countryOfOrigin
+            val selectedCountry = normalizeCountryBadge(state.countryOfOrigin)
+            val isBuiltInManga = isBuiltInTypeId(state.typeId) && state.mediaType == MediaType.MANGA
+            val resolvedFormat: String
+            val resolvedCountry: String?
+            if (isBuiltInManga) {
+                if (state.formatId == null) {
+                    when (selectedCountry) {
+                        "KR" -> {
+                            resolvedFormat = "MANHWA"
+                            resolvedCountry = "KR"
+                        }
+                        "CN", "TW" -> {
+                            resolvedFormat = "MANHUA"
+                            resolvedCountry = selectedCountry
+                        }
+                        else -> {
+                            resolvedFormat = "MANGA"
+                            resolvedCountry = selectedCountry
+                        }
+                    }
+                } else {
+                    resolvedFormat = formatIdToDomainFormat(state.formatId)
+                    resolvedCountry = when (resolvedFormat) {
+                        "MANHWA" -> "KR"
+                        "MANHUA" -> selectedCountry?.takeIf { it == "CN" || it == "TW" } ?: "CN"
+                        "MANGA" -> selectedCountry?.takeIf { it !in setOf("KR", "CN", "TW") }
+                        else -> selectedCountry
+                    }
+                }
+            } else {
+                resolvedFormat = if (state.formatId == null) "" else formatIdToDomainFormat(state.formatId)
+                resolvedCountry = selectedCountry
             }
 
             val romaji = state.titleRomaji.trim().ifEmpty { state.alternativeTitles.getOrNull(0) ?: "" }
@@ -1104,7 +1154,7 @@ class MediaDetailsViewModel(
             return
         }
         val anilistClient = client ?: return
-        val mediaType = if (_uiState.value.mediaType == MediaType.ANIME || _uiState.value.mediaType == MediaType.TV || _uiState.value.mediaType == MediaType.MOVIE) "ANIME" else "MANGA"
+        val mediaType = _uiState.value.mediaType.toAniListType(uppercase = true)
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -1146,7 +1196,7 @@ class MediaDetailsViewModel(
         val linkDao = mediaLinkDao ?: return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val type = if (_uiState.value.mediaType == MediaType.ANIME || _uiState.value.mediaType == MediaType.TV || _uiState.value.mediaType == MediaType.MOVIE) "anime" else "manga"
+            val type = _uiState.value.mediaType.toAniListType(uppercase = false)
 
             // Remove any pending suggestion or old links for anilist on this item
             val existingLinks = linkDao.getByMediaId(targetId)
@@ -1256,24 +1306,43 @@ class MediaDetailsViewModel(
             state.title.isNotBlank() || state.sourceUrl.isNotBlank() || state.notes.isNotBlank()
         } else {
             val orig = originalItem ?: return true
-            state.title != orig.title ||
+            val normalizedStateFmt = normalizeInitialFormatId(
+                typeId = state.typeId,
+                typeName = state.availableTypes.firstOrNull { it.id.equals(state.typeId, ignoreCase = true) }?.name ?: state.mediaType.displayName,
+                mediaType = state.mediaType,
+                formatId = state.formatId,
+            )
+            val origTypeId = orig.type.ifBlank { orig.mediaType.name }
+            val normalizedOrigFmt = normalizeInitialFormatId(
+                typeId = origTypeId,
+                typeName = state.availableTypes.firstOrNull { it.id.equals(origTypeId, ignoreCase = true) }?.name ?: orig.mediaType.displayName,
+                mediaType = orig.mediaType,
+                formatId = resolveFormatId(orig),
+            )
+            state.title.trim() != orig.title.trim() ||
             state.mediaType != orig.mediaType ||
+            state.typeId != origTypeId ||
             state.alternativeTitles != orig.alternativeTitles ||
-            state.titleRomaji != (orig.alternativeTitles.getOrNull(0) ?: "") ||
-            state.titleNative != (orig.alternativeTitles.getOrNull(2) ?: "") ||
-            state.formatId != resolveFormatId(orig) ||
+            state.titleRomaji.trim() != (orig.alternativeTitles.getOrNull(0) ?: "").trim() ||
+            state.titleNative.trim() != (orig.alternativeTitles.getOrNull(2) ?: "").trim() ||
+            normalizedStateFmt != normalizedOrigFmt ||
+            normalizeCountryBadge(state.countryOfOrigin) != normalizeCountryBadge(orig.countryOfOrigin) ||
             state.bannerImage != orig.getExtra("banner_image") ||
             state.secondaryProgress != formatProgress(orig.secondaryProgress) ||
             state.secondaryProgressTotal != (orig.secondaryProgressTotal?.let { formatProgress(it) } ?: "") ||
-            state.sourceUrl != (orig.sourceUrl ?: "") ||
+            state.volumesEnabled != orig.isVolumesEnabled ||
+            state.sourceUrl.trim() != (orig.sourceUrl ?: "").trim() ||
             state.coverImageUrl != (orig.coverImageUrl ?: "") ||
             state.currentProgress != orig.currentProgress.toString() ||
-            state.totalItems != (orig.totalItems?.toString() ?: "") ||
+            state.totalItems.trim() != (orig.totalItems?.toString() ?: "").trim() ||
             state.userStatus != orig.userStatus ||
             state.rating != orig.rating ||
+            state.repeat != orig.repeat ||
+            state.isAdult != orig.isAdult ||
+            state.averageScore != orig.averageScore ||
             state.notes != orig.notes ||
-            state.author != orig.author ||
-            state.description != orig.description ||
+            state.author.trim() != orig.author.trim() ||
+            state.description.trim() != orig.description.trim() ||
             state.genres != orig.genres ||
             state.tags != orig.tags ||
             state.startDate != orig.startDate ||
