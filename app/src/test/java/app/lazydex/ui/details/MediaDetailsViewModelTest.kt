@@ -1603,5 +1603,136 @@ class MediaDetailsViewModelTest {
         assertTrue(okVolumesOnly)
         assertEquals(false, repo.getById("item-1")?.isVolumesEnabled)
     }
+
+    @Test
+    fun flushNotes_whileSaveInFlight_queuesPendingAutoSaveAndPersistsFinalEdit() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var blockFirstUpdate = true
+        val savedNotes = mutableListOf<String>()
+        val innerRepo = FakeRepository()
+        val blockingRepo = object : MediaRepository by innerRepo {
+            override suspend fun update(item: MediaItem) {
+                if (blockFirstUpdate) {
+                    blockFirstUpdate = false
+                    gate.await()
+                }
+                savedNotes.add(item.notes)
+                innerRepo.update(item)
+            }
+        }
+        val existing = MediaItem(
+            id = "existing-race",
+            mediaType = MediaType.NOVEL,
+            title = "Race Test",
+            currentProgress = 10,
+            userStatus = UserStatus.CURRENT,
+            notes = "v1",
+            lastUpdated = 100L,
+            dateAdded = 100L,
+        )
+        innerRepo.items.add(existing)
+
+        val vm = createViewModel(repository = blockingRepo)
+        vm.initialize("existing-race", null)
+
+        // Start first auto-save ("v2") which suspends inside update()
+        vm.updateNotes("v2")
+        vm.flushNotes()
+        assertTrue(vm.uiState.value.isSaving)
+
+        // While first save is in flight, edit notes to "v3" and flush on dismiss
+        vm.updateNotes("v3")
+        vm.flushNotes()
+
+        // Release the first update; queued pendingAutoSave must drain and persist "v3"
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isSaving)
+        assertEquals(listOf("v2", "v3"), savedNotes)
+        assertEquals("v3", innerRepo.items.find { it.id == "existing-race" }?.notes)
+    }
+
+    @Test
+    fun flushNotes_whileSaveInFlightAndThrows_clearsPendingAndKeepsLatestNoteInState() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var attempts = 0
+        val innerRepo = FakeRepository()
+        val failingRepo = object : MediaRepository by innerRepo {
+            override suspend fun update(item: MediaItem) {
+                attempts++
+                if (attempts == 1) {
+                    gate.await()
+                    throw RuntimeException("disk full")
+                }
+                innerRepo.update(item)
+            }
+        }
+        val existing = MediaItem(
+            id = "existing-throw",
+            mediaType = MediaType.NOVEL,
+            title = "Throw Test",
+            currentProgress = 5,
+            userStatus = UserStatus.CURRENT,
+            notes = "v1",
+            lastUpdated = 100L,
+            dateAdded = 100L,
+        )
+        innerRepo.items.add(existing)
+
+        val vm = createViewModel(repository = failingRepo)
+        vm.initialize("existing-throw", null)
+
+        vm.updateNotes("v2")
+        vm.flushNotes()
+        assertTrue(vm.uiState.value.isSaving)
+
+        vm.updateNotes("v3")
+        vm.flushNotes()
+
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isSaving)
+        assertEquals(1, attempts)
+        assertEquals("disk full", vm.uiState.value.errorMsg)
+        assertEquals("v3", vm.uiState.value.notes)
+    }
+
+    @Test
+    fun flushNotes_withValidationError_doesNotCrashOrDropNote() = runTest {
+        val repo = FakeRepository()
+        val existing = MediaItem(
+            id = "existing-invalid",
+            mediaType = MediaType.ANIME,
+            title = "Invalid Test",
+            currentProgress = 2,
+            totalItems = 12,
+            userStatus = UserStatus.CURRENT,
+            notes = "v1",
+            lastUpdated = 100L,
+            dateAdded = 100L,
+        )
+        repo.items.add(existing)
+
+        val vm = createViewModel(repository = repo)
+        vm.initialize("existing-invalid", null)
+
+        // Introduce invalid progress (> totalItems) so save() fails validation
+        vm.updateCurrentProgress("99")
+        vm.updateNotes("v2")
+        vm.flushNotes()
+        testScheduler.advanceUntilIdle()
+
+        assertNotNull(vm.uiState.value.errorMsg)
+        assertEquals("v2", vm.uiState.value.notes)
+
+        // Fix progress and save -> "v2" is persisted
+        vm.updateCurrentProgress("3")
+        vm.save(exitOnSuccess = false)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("v2", repo.items.find { it.id == "existing-invalid" }?.notes)
+    }
 }
 

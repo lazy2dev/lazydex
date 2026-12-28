@@ -187,6 +187,7 @@ class MediaDetailsViewModel(
 
     private var originalItem: MediaItem? = null
     private val notesFlow = MutableStateFlow<String?>(null)
+    private var pendingAutoSave = false
     private var itemObservationJob: Job? = null
     private var linkObservationJob: Job? = null
     private var formatObservationJob: Job? = null
@@ -598,11 +599,13 @@ class MediaDetailsViewModel(
     }
 
     fun flushNotes() {
-        val pending = notesFlow.value
-        if (pending != null) {
+        if (notesFlow.value == null) return
+        val state = _uiState.value
+        if (state.isNew || state.isTitleBlank || state.id.isBlank()) {
             notesFlow.value = null
-            autoSave()
+            return
         }
+        autoSave()
     }
 
     fun updateAuthor(author: String) {
@@ -791,14 +794,21 @@ class MediaDetailsViewModel(
     }
 
     fun save(exitOnSuccess: Boolean = true, allowDuplicate: Boolean = false) {
-        notesFlow.value = null
         val state = _uiState.value
         val validationError = validateMetadata(state)
         if (validationError != null) {
             _uiState.value = _uiState.value.copy(errorMsg = validationError)
             return
         }
-        if (state.isSaving || state.isScraping) return
+        if (state.isSaving) {
+            if (!exitOnSuccess) {
+                notesFlow.value = null
+                pendingAutoSave = true
+            }
+            return
+        }
+        if (state.isScraping) return
+        notesFlow.value = null
 
         _uiState.value = _uiState.value.copy(isSaving = true, errorMsg = null)
 
@@ -911,6 +921,7 @@ class MediaDetailsViewModel(
                     } else {
                         _uiState.value = _uiState.value.copy(id = existing.id, isNew = false, isSaving = false)
                     }
+                    drainPendingAutoSave(exitOnSuccess)
                     return@launch
                 }
 
@@ -987,12 +998,21 @@ class MediaDetailsViewModel(
                 if (wasNew && tokenStore?.isLoggedIn == true && tokenStore.trackOnAdd && savedItem.title.isNotBlank()) {
                     autoTrackMedia(savedItem.id, savedItem.title, savedItem.mediaType)
                 }
+                drainPendingAutoSave(exitOnSuccess)
             } catch (e: Exception) {
+                pendingAutoSave = false
                 _uiState.value = _uiState.value.copy(
                     errorMsg = e.message ?: "Failed to save media item.",
                     isSaving = false,
                 )
             }
+        }
+    }
+
+    private fun drainPendingAutoSave(exitOnSuccess: Boolean) {
+        if (pendingAutoSave && !exitOnSuccess && !_uiState.value.isDone) {
+            pendingAutoSave = false
+            autoSave()
         }
     }
 
@@ -1008,6 +1028,11 @@ class MediaDetailsViewModel(
     fun autoSave() {
         val state = _uiState.value
         if (state.isNew || state.isTitleBlank || state.id.isBlank()) return
+        if (state.isSaving) {
+            notesFlow.value = null
+            pendingAutoSave = true
+            return
+        }
         save(exitOnSuccess = false)
     }
 

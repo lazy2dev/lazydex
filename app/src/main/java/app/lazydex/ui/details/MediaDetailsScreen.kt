@@ -956,7 +956,6 @@ fun MediaDetailsScreen(
                     },
                     onFlush = {
                         viewModel.flushNotes()
-                        viewModel.autoSave()
                     },
                     onDismissRequest = { activeDialog = null },
                 )
