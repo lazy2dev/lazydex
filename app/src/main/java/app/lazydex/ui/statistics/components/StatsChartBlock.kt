@@ -122,6 +122,25 @@ fun List<StatBarItem>.toChartSlices(): List<ChartSlice> {
     }
 }
 
+private fun groupTailIntoOther(
+    slices: List<ChartSlice>,
+    otherColor: Color,
+    maxSlices: Int = 7,
+): List<ChartSlice> {
+    if (slices.size <= maxSlices) return slices
+    val headCount = (maxSlices - 1).coerceAtLeast(1)
+    val head = slices.take(headCount)
+    val tail = slices.drop(headCount)
+    val otherVal = tail.sumOf { it.value }
+    val otherPct = tail.sumOf { it.percentage.toDouble() }.toFloat()
+    return head + ChartSlice(
+        label = "Other",
+        value = otherVal,
+        percentage = otherPct,
+        color = otherColor,
+    )
+}
+
 private fun ChartSlice.tintedForSelection(index: Int, selectedIndex: Int?): Color =
     if (selectedIndex != null && selectedIndex != index) color.copy(alpha = 0.35f) else color
 
@@ -151,6 +170,10 @@ fun StatsChartBlock(
     }
 
     var selectedIndex by remember(slices, style) { mutableStateOf<Int?>(null) }
+    val otherColor = MaterialTheme.colorScheme.outlineVariant
+    val groupedSlices = remember(slices, otherColor) {
+        groupTailIntoOther(slices, otherColor)
+    }
 
     Column(
         modifier = modifier
@@ -158,14 +181,19 @@ fun StatsChartBlock(
             .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val selectedSlice = selectedIndex?.let { slices.getOrNull(it) }
+        val selectedSlice = selectedIndex?.let {
+            when (style) {
+                StatsChartStyle.DONUT, StatsChartStyle.VERTICAL_BAR -> groupedSlices.getOrNull(it)
+                else -> slices.getOrNull(it)
+            }
+        }
         if (selectedSlice != null) {
             SelectedSliceCallout(slice = selectedSlice)
         }
 
         when (style) {
             StatsChartStyle.DONUT -> DonutChartView(
-                slices = slices,
+                displaySlices = groupedSlices,
                 totalCount = totalCount,
                 centerLabel = centerLabel,
                 selectedIndex = selectedIndex,
@@ -181,7 +209,7 @@ fun StatsChartBlock(
                 }
             )
             StatsChartStyle.VERTICAL_BAR -> VerticalBarChartView(
-                slices = slices,
+                visibleSlices = groupedSlices,
                 selectedIndex = selectedIndex,
                 onSelectIndex = { idx ->
                     selectedIndex = if (selectedIndex == idx) null else idx
@@ -270,9 +298,15 @@ fun ChartStyleSwitcher(
                         .clickable { onSelectStyle(style) },
                     contentAlignment = Alignment.Center
                 ) {
+                    val label = when (style) {
+                        StatsChartStyle.DONUT -> "Donut chart"
+                        StatsChartStyle.HORIZONTAL_BAR -> "Horizontal bars"
+                        StatsChartStyle.VERTICAL_BAR -> "Vertical bars"
+                        StatsChartStyle.LINE -> "Line chart"
+                    }
                     Icon(
                         imageVector = icon,
-                        contentDescription = style.name,
+                        contentDescription = label,
                         tint = if (isSelected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
@@ -289,30 +323,12 @@ fun ChartStyleSwitcher(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DonutChartView(
-    slices: List<ChartSlice>,
+    displaySlices: List<ChartSlice>,
     totalCount: Int,
     centerLabel: String,
     selectedIndex: Int?,
     onSelectIndex: (Int) -> Unit,
 ) {
-    // Cap visible ring slices at 7 (tail grouped into "Other") so radial % labels stay legible
-    val displaySlices = remember(slices) {
-        if (slices.size <= 7) {
-            slices
-        } else {
-            val head = slices.take(6)
-            val tail = slices.drop(6)
-            val otherVal = tail.sumOf { it.value }
-            val otherPct = tail.sumOf { it.percentage.toDouble() }.toFloat()
-            head + ChartSlice(
-                label = "Other",
-                value = otherVal,
-                percentage = otherPct,
-                color = Color(0xFF7D8590)
-            )
-        }
-    }
-
     val sliceSum = remember(displaySlices) { displaySlices.sumOf { it.value }.coerceAtLeast(1) }
     val gapAngle = if (displaySlices.size > 1) 2.2f else 0f
     val sweeps = remember(displaySlices, sliceSum, gapAngle) {
@@ -423,20 +439,34 @@ private fun DonutChartView(
                 val leftSide = anchorsWithTrig.filter { it[1] < 0f }.sortedBy { it[2] }
 
                 fun drawSideLabels(side: List<List<Float>>, isRight: Boolean) {
+                    if (side.isEmpty()) return
+                    val ys = FloatArray(side.size)
                     var lastY = Float.NEGATIVE_INFINITY
-                    side.forEach { entry ->
+                    side.forEachIndexed { i, entry ->
+                        val sinA = entry[2]
+                        var y = (cy + sinA * (outerR + radialStep)).coerceIn(minY, maxY)
+                        if (y - lastY < minVerticalGap) {
+                            y = (lastY + minVerticalGap).coerceAtMost(maxY)
+                        }
+                        ys[i] = y
+                        lastY = y
+                    }
+                    // Bottom-up pass to prevent labels clamped to maxY from overlapping
+                    for (i in side.lastIndex - 1 downTo 0) {
+                        if (ys[i + 1] - ys[i] < minVerticalGap) {
+                            ys[i] = (ys[i + 1] - minVerticalGap).coerceAtLeast(minY)
+                        }
+                    }
+
+                    side.forEachIndexed { i, entry ->
                         val index = entry[0].toInt()
                         val cosA = entry[1]
                         val sinA = entry[2]
                         val pct = entry[3]
                         val slice = displaySlices[index]
+                        val elbowY = ys[i]
 
                         val p1 = Offset(cx + cosA * outerR, cy + sinA * outerR)
-                        var elbowY = (cy + sinA * (outerR + radialStep)).coerceIn(minY, maxY)
-                        if (elbowY - lastY < minVerticalGap) {
-                            elbowY = (lastY + minVerticalGap).coerceAtMost(maxY)
-                        }
-                        lastY = elbowY
 
                         val p2 = Offset(cx + cosA * (outerR + radialStep), elbowY)
                         val p3 = Offset(p2.x + if (isRight) elbowLen else -elbowLen, elbowY)
@@ -620,11 +650,10 @@ private fun HorizontalBarChartView(
 
 @Composable
 private fun VerticalBarChartView(
-    slices: List<ChartSlice>,
+    visibleSlices: List<ChartSlice>,
     selectedIndex: Int?,
     onSelectIndex: (Int) -> Unit,
 ) {
-    val visibleSlices = remember(slices) { slices.take(7) }
     val maxVal = remember(visibleSlices) { (visibleSlices.maxOfOrNull { it.value } ?: 1).coerceAtLeast(1) }
 
     Column(
@@ -712,8 +741,17 @@ private fun LineAreaChartView(
                 .pointerInput(visibleSlices) {
                     detectTapGestures { offset ->
                         if (visibleSlices.isNotEmpty()) {
-                            val step = size.width.toFloat() / visibleSlices.size.coerceAtLeast(1)
-                            val idx = (offset.x / step).toInt().coerceIn(0, visibleSlices.lastIndex)
+                            val idx = if (visibleSlices.size == 1) {
+                                0
+                            } else {
+                                val startX = 14.dp.toPx()
+                                val stepX = (size.width - 28.dp.toPx()) / (visibleSlices.size - 1)
+                                if (stepX > 0f) {
+                                    ((offset.x - startX) / stepX).roundToInt().coerceIn(0, visibleSlices.lastIndex)
+                                } else {
+                                    0
+                                }
+                            }
                             onSelectIndex(idx)
                         }
                     }

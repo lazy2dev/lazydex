@@ -126,7 +126,6 @@ fun DexScreen(
     onNavigateToEditItem: (String) -> Unit,
     viewModel: DexViewModel,
     modifier: Modifier = Modifier,
-    onSearchClick: (() -> Unit)? = null,
     onNavigateToManageTypes: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -252,7 +251,6 @@ fun DexScreen(
                 searchQuery = searchQuery,
                 onChangeSearchQuery = { viewModel.setSearchQuery(it) },
                 placeholderText = "Search dex...",
-                onClickSearch = onSearchClick,
                 actionModeCounter = if (uiState.isSelectionMode) uiState.selectedIds.size else 0,
                 onCancelActionMode = { viewModel.clearSelection() },
                 actionModeActions = {
@@ -677,9 +675,9 @@ fun DexScreen(
             onSelectStatusShortcutMode = { viewModel.setStatusShortcutMode(it) },
             onNavigateToManageTypes = onNavigateToManageTypes,
             minRating = uiState.minRating,
-            onSelectMinRating = { viewModel.setRatingRange(it, null) },
+            onSelectMinRating = { viewModel.setRatingRange(it, uiState.maxRating) },
             dateRangeStart = uiState.dateRangeStart,
-            onSelectDateRangeStart = { viewModel.setDateRange(it, null) },
+            onSelectDateRangeStart = { viewModel.setDateRange(it, uiState.dateRangeEnd) },
             groupMode = groupMode,
             onSelectGroupMode = { viewModel.setGroupMode(it) },
             availableTypes = tabs,

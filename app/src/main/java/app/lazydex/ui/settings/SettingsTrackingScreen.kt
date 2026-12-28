@@ -442,7 +442,7 @@ private fun AniListImportCard(
                     )
                     IconButton(
                         onClick = onImportNow,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,

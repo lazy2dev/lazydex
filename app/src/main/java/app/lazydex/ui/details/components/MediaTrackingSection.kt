@@ -36,8 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
-import java.text.SimpleDateFormat
-import java.util.Date
+import app.lazydex.util.formatDate
 import java.util.Locale
 
 @Composable
@@ -236,6 +235,8 @@ fun MediaTrackingSection(
                     text = if (notes.isNotBlank()) notes else "Tap to write personal notes...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (notes.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -305,6 +306,4 @@ fun TrackMatrixCell(
     }
 }
 
-internal fun formatTrackDate(epochMillis: Long): String {
-    return SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(epochMillis))
-}
+internal fun formatTrackDate(epochMillis: Long): String = formatDate(epochMillis)

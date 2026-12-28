@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,6 +101,9 @@ fun AppThemesList(
             Column(
                 modifier = Modifier
                     .width(114.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = { onItemClick(preset) })
+                    .semantics(mergeDescendants = true) {}
                     .padding(top = 8.dp),
             ) {
                 LazyDexTheme(
@@ -109,7 +113,6 @@ fun AppThemesList(
                 ) {
                     AppThemePreviewItem(
                         selected = currentPreset == preset,
-                        onClick = { onItemClick(preset) },
                     )
                 }
 
@@ -133,7 +136,6 @@ fun AppThemesList(
 @Composable
 private fun AppThemePreviewItem(
     selected: Boolean,
-    onClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -150,8 +152,7 @@ private fun AppThemePreviewItem(
             )
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         // App Bar
         Row(

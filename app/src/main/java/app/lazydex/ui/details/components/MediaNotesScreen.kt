@@ -289,6 +289,7 @@ fun MediaNotesScreen(
                         .fillMaxWidth(),
                 ) {
                     LazyRow(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -367,7 +368,7 @@ private fun NotesFormatButton(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .clickable(
                 onClick = onClick,

@@ -60,8 +60,12 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URL
+import java.io.InputStream
+import java.util.Locale
 
 enum class EditCoverAction {
     EDIT,
@@ -285,20 +289,21 @@ suspend fun saveCoverToGallery(
     title: String,
     coverImagePath: String,
     coverImageUrl: String?,
+    okHttpClient: OkHttpClient,
 ): Result<String> = withContext(Dispatchers.IO) {
     runCatching {
-        val bytes = readCoverBytes(coverImagePath, coverImageUrl)
+        val cover = readCoverBytes(coverImagePath, coverImageUrl, okHttpClient)
             ?: error("No cover image available to save")
 
         val safeTitle = title.ifBlank { "cover" }
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .take(40)
-        val fileName = "${safeTitle}_${System.currentTimeMillis()}.jpg"
+        val fileName = "${safeTitle}_${System.currentTimeMillis()}.${cover.extension}"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.MIME_TYPE, mimeTypeForExtension(cover.extension))
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/LazyDex")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
@@ -307,7 +312,7 @@ suspend fun saveCoverToGallery(
                 ?: error("Failed to create MediaStore entry")
 
             resolver.openOutputStream(uri)?.use { out ->
-                out.write(bytes)
+                out.write(cover.bytes)
             } ?: error("Failed to open output stream")
 
             values.clear()
@@ -319,7 +324,7 @@ suspend fun saveCoverToGallery(
                 ?: error("Storage unavailable")
             if (!dir.exists()) dir.mkdirs()
             val outFile = File(dir, fileName)
-            outFile.writeBytes(bytes)
+            outFile.writeBytes(cover.bytes)
             "Saved cover to ${outFile.name}"
         }
     }
@@ -330,15 +335,15 @@ suspend fun shareCover(
     title: String,
     coverImagePath: String,
     coverImageUrl: String?,
+    okHttpClient: OkHttpClient,
 ): Result<Unit> = withContext(Dispatchers.IO) {
     runCatching {
         val localFile = coverImagePath.trim().takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
         val shareFile = localFile ?: run {
-            val remote = coverImageUrl?.trim()?.takeIf { it.isNotBlank() }
+            val cover = readCoverBytes("", coverImageUrl, okHttpClient)
                 ?: error("No cover image available to share")
-            val bytes = URL(remote).openStream().use { it.readBytes() }
-            File(context.cacheDir, "shared_cover_${System.currentTimeMillis()}.jpg").apply {
-                writeBytes(bytes)
+            File(context.cacheDir, "shared_cover_${System.currentTimeMillis()}.${cover.extension}").apply {
+                writeBytes(cover.bytes)
             }
         }
 
@@ -365,11 +370,75 @@ suspend fun shareCover(
     }
 }
 
-private fun readCoverBytes(coverImagePath: String, coverImageUrl: String?): ByteArray? {
+private data class CoverBytes(
+    val bytes: ByteArray,
+    val extension: String,
+)
+
+private const val MAX_COVER_BYTES = 25L * 1024L * 1024L
+private val SUPPORTED_COVER_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif")
+
+private fun readCoverBytes(
+    coverImagePath: String,
+    coverImageUrl: String?,
+    okHttpClient: OkHttpClient,
+): CoverBytes? {
     val localFile = coverImagePath.trim().takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
     if (localFile != null) {
-        return localFile.readBytes()
+        val ext = localFile.extension.lowercase(Locale.US).takeIf { it in SUPPORTED_COVER_EXTENSIONS } ?: "jpg"
+        return CoverBytes(localFile.readBytes(), ext)
     }
     val remote = coverImageUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    return URL(remote).openStream().use { it.readBytes() }
+    val request = Request.Builder().url(remote).build()
+    okHttpClient.newCall(request).execute().use { response ->
+        check(response.isSuccessful) { "Failed to download cover (HTTP ${response.code})" }
+        val body = response.body ?: error("Empty cover response")
+        val contentLength = body.contentLength()
+        if (contentLength > MAX_COVER_BYTES) {
+            error("Cover image exceeds maximum size of ${MAX_COVER_BYTES / (1024L * 1024L)} MB")
+        }
+        val ext = extensionFromContentType(response.header("Content-Type"), remote)
+        val bytes = body.byteStream().use { readBytesWithLimit(it, MAX_COVER_BYTES) }
+        return CoverBytes(bytes, ext)
+    }
+}
+
+private fun readBytesWithLimit(input: InputStream, maxBytes: Long): ByteArray {
+    val buffer = ByteArray(8192)
+    val out = ByteArrayOutputStream()
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read == -1) break
+        total += read
+        if (total > maxBytes) {
+            error("Cover image exceeds maximum size of ${maxBytes / (1024L * 1024L)} MB")
+        }
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
+
+private fun extensionFromContentType(contentType: String?, url: String): String {
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.US)
+    return when (mime) {
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/jpeg", "image/jpg" -> "jpg"
+        else -> extensionFromUrl(url)
+    }
+}
+
+private fun extensionFromUrl(url: String): String {
+    val path = url.substringBefore('?').substringBefore('#')
+    val ext = path.substringAfterLast('.', "").lowercase(Locale.US)
+    return ext.takeIf { it in SUPPORTED_COVER_EXTENSIONS } ?: "jpg"
+}
+
+private fun mimeTypeForExtension(extension: String): String = when (extension.lowercase(Locale.US)) {
+    "png" -> "image/png"
+    "webp" -> "image/webp"
+    "gif" -> "image/gif"
+    else -> "image/jpeg"
 }

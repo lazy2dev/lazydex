@@ -12,7 +12,6 @@ import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.repository.MediaRepository
 import app.lazydex.ui.components.color
-import app.lazydex.util.combine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

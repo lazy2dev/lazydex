@@ -20,12 +20,15 @@ import app.lazydex.data.local.ThemePreset
 import app.lazydex.data.tracker.anilist.AnilistApi
 import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.sync.TrackerSyncEngine
+import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.repository.MediaRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,6 +111,9 @@ class SettingsViewModel(
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    val availableTypes: StateFlow<List<TypeConfig>> = repository.observeTopLevelTypes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
@@ -224,7 +230,7 @@ class SettingsViewModel(
                         val statFs = StatFs(cacheDir.absolutePath)
                         statFs.totalBytes to statFs.availableBytes
                     } catch (_: Throwable) {
-                        cacheDir.totalSpace to cacheDir.usableSpace
+                        0L to 0L
                     }
 
                     val cacheSize = calculateDirectorySize(cacheDir)
@@ -560,8 +566,6 @@ class SettingsViewModel(
             }
         }
     }
-
-    fun executeMerge() = restoreBackup()
 
     fun executeOverwrite(restoreCovers: Boolean = true) {
         val imported = _uiState.value.importedBackup ?: return

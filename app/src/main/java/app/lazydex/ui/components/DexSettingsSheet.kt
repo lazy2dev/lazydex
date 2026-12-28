@@ -274,7 +274,8 @@ private fun FilterPage(
         )
     }
 
-    val dateOptions = remember {
+    val todayKey = Calendar.getInstance().let { it.get(Calendar.YEAR) to it.get(Calendar.DAY_OF_YEAR) }
+    val dateOptions = remember(todayKey) {
         val now = Calendar.getInstance()
         val startOf7Days = (now.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, -7)

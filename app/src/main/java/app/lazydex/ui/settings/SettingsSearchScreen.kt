@@ -94,6 +94,13 @@ internal val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
         subtitle = "Extract accent colors dynamically from media cover art"
     ),
     SettingsSearchEntry(
+        destination = SettingsDestination.APPEARANCE,
+        screenTitle = "Appearance",
+        groupTitle = "Options",
+        title = "Show navigation bar labels",
+        subtitle = "Display text labels under bottom navigation icons"
+    ),
+    SettingsSearchEntry(
         destination = SettingsDestination.MANAGE_TYPES,
         screenTitle = "Manage types",
         groupTitle = null,

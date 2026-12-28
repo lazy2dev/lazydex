@@ -7,10 +7,13 @@ import app.lazydex.data.cache.CoverCache
 import app.lazydex.domain.model.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -36,6 +39,9 @@ object BackupManager {
     const val MAX_AUTO_BACKUPS: Int = 4
     const val AUTO_BACKUP_SUBDIR: String = "autobackup"
     const val BACKUP_MIME_TYPE: String = "application/octet-stream"
+    private const val MAX_JSON_BYTES: Long = 50L * 1024L * 1024L
+    private const val MAX_COVER_BYTES: Long = 25L * 1024L * 1024L
+    private const val MAX_TOTAL_EXTRACTED_BYTES: Long = 512L * 1024L * 1024L
 
     val AUTO_BACKUP_FILENAME_REGEX: Regex =
         Regex("""lazydex_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.lazydex""")
@@ -109,7 +115,7 @@ object BackupManager {
             var entry = zis.nextEntry
             while (entry != null) {
                 if (entry.name == "backup.json") {
-                    val jsonString = zis.readBytes().decodeToString()
+                    val jsonString = readZipEntryBytesBounded(zis, MAX_JSON_BYTES, "backup.json").decodeToString()
                     val deserialized = BackupProcessor.deserialize(jsonString)
                     if (deserialized.items.isEmpty()) {
                         throw IllegalStateException("Auto-backup contains no valid media items")
@@ -336,34 +342,58 @@ object BackupManager {
 
         var schemaVersion = 1
         var items: List<MediaItem> = emptyList()
+        var totalExtracted = 0L
 
-        context.contentResolver.openInputStream(uri).use { inputStream ->
-            if (inputStream == null) throw IOException("Failed to open SAF input stream")
-            ZipInputStream(inputStream).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (entry.name == "backup.json") {
-                        val jsonBytes = zis.readBytes()
-                        val jsonString = jsonBytes.decodeToString()
-                        val deserialized = BackupProcessor.deserialize(jsonString)
-                        schemaVersion = deserialized.schemaVersion
-                        items = deserialized.items
-                    } else if (entry.name.startsWith("covers/")) {
-                        val coverId = entry.name.removePrefix("covers/")
-                        if (coverId.isNotEmpty()) {
-                            val coverFile = File(tempCoversDir, File(coverId).name)
-                            if (coverFile.canonicalPath.startsWith(tempCoversDir.canonicalPath)) {
-                                coverFile.parentFile?.mkdirs()
-                                FileOutputStream(coverFile).use { fos ->
-                                    zis.copyTo(fos)
+        try {
+            context.contentResolver.openInputStream(uri).use { inputStream ->
+                if (inputStream == null) throw IOException("Failed to open SAF input stream")
+                ZipInputStream(inputStream).use { zis ->
+                    val canonicalTempDir = tempCoversDir.canonicalPath.trimEnd(File.separatorChar) + File.separator
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        if (entry.name == "backup.json") {
+                            val jsonBytes = readZipEntryBytesBounded(zis, MAX_JSON_BYTES, "backup.json")
+                            totalExtracted += jsonBytes.size
+                            if (totalExtracted > MAX_TOTAL_EXTRACTED_BYTES) {
+                                throw IOException("Backup archive exceeds maximum extracted size ($MAX_TOTAL_EXTRACTED_BYTES bytes)")
+                            }
+                            val jsonString = jsonBytes.decodeToString()
+                            val deserialized = BackupProcessor.deserialize(jsonString)
+                            schemaVersion = deserialized.schemaVersion
+                            items = deserialized.items
+                        } else if (entry.name.startsWith("covers/")) {
+                            val coverId = entry.name.removePrefix("covers/")
+                            val coverFileName = File(coverId).name
+                            if (coverId.isNotEmpty() && coverFileName != "." && coverFileName != "..") {
+                                val coverFile = File(tempCoversDir, coverFileName)
+                                if (coverFile.canonicalPath.startsWith(canonicalTempDir)) {
+                                    coverFile.parentFile?.mkdirs()
+                                    try {
+                                        FileOutputStream(coverFile).use { fos ->
+                                            totalExtracted += copyZipEntryBounded(
+                                                input = zis,
+                                                output = fos,
+                                                maxEntryBytes = MAX_COVER_BYTES,
+                                                alreadyExtracted = totalExtracted,
+                                                maxTotalBytes = MAX_TOTAL_EXTRACTED_BYTES,
+                                                label = "Cover entry $coverFileName",
+                                            )
+                                        }
+                                    } catch (e: IOException) {
+                                        coverFile.delete()
+                                        throw e
+                                    }
                                 }
                             }
                         }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
                 }
             }
+        } catch (e: Exception) {
+            cleanTempDir(tempCoversDir)
+            throw e
         }
 
         if (items.isEmpty()) {
@@ -397,6 +427,51 @@ object BackupManager {
             File(localCoversDir, item.id)
         )
         return candidates.firstOrNull { it.exists() && it.isFile }
+    }
+
+    private fun readZipEntryBytesBounded(
+        input: InputStream,
+        maxBytes: Long,
+        label: String,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IOException("$label exceeds maximum allowed size ($maxBytes bytes)")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun copyZipEntryBounded(
+        input: InputStream,
+        output: OutputStream,
+        maxEntryBytes: Long,
+        alreadyExtracted: Long,
+        maxTotalBytes: Long,
+        label: String,
+    ): Long {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var entryTotal = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            entryTotal += read
+            if (entryTotal > maxEntryBytes) {
+                throw IOException("$label exceeds maximum allowed size ($maxEntryBytes bytes)")
+            }
+            if (alreadyExtracted + entryTotal > maxTotalBytes) {
+                throw IOException("Backup archive exceeds maximum extracted size ($maxTotalBytes bytes)")
+            }
+            output.write(buffer, 0, read)
+        }
+        return entryTotal
     }
 
     /**

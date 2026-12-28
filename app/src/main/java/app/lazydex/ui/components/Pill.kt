@@ -1,6 +1,5 @@
 package app.lazydex.ui.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -20,7 +20,7 @@ fun Pill(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onBackground.copy(
-        alpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
+        alpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.12f else 0.08f
     ),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     style: TextStyle = LocalTextStyle.current,
@@ -49,7 +49,7 @@ fun Pill(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onBackground.copy(
-        alpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
+        alpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.12f else 0.08f
     ),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     fontSize: TextUnit = LocalTextStyle.current.fontSize,

@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,9 @@ fun DexBottomActionMenu(
             val haptic = LocalHapticFeedback.current
             val confirm = remember { mutableStateListOf(false, false) }
             var resetJob by remember { mutableStateOf<Job?>(null) }
+            DisposableEffect(Unit) {
+                onDispose { resetJob?.cancel() }
+            }
             val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 confirm.indices.forEach { i -> confirm[i] = i == toConfirmIndex }
@@ -143,8 +147,8 @@ internal fun RowScope.KomikkuActionButton(
     )
     Box(
         modifier = Modifier
-            .size(48.dp)
             .weight(animatedWeight)
+            .heightIn(min = 48.dp)
             .combinedClickable(
                 interactionSource = null,
                 indication = ripple(bounded = false),

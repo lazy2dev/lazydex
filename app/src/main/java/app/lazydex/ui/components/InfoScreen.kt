@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 
@@ -48,17 +47,18 @@ fun InfoScreen(
     Scaffold(
         modifier = modifier,
         bottomBar = {
-            val strokeWidth = Dp.Hairline
             val borderColor = MaterialTheme.colorScheme.outline
             Column(
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.background)
                     .drawBehind {
+                        val strokeWidthPx = 1.dp.toPx()
+                        val y = strokeWidthPx / 2f
                         drawLine(
                             color = borderColor,
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, 0f),
-                            strokeWidth = strokeWidth.value,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokeWidthPx,
                         )
                     }
                     .windowInsetsPadding(NavigationBarDefaults.windowInsets)

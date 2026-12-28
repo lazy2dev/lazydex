@@ -2,7 +2,6 @@
 
 package app.lazydex.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -62,6 +61,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,9 +164,11 @@ fun ManageTypesScreen(
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var editingType by remember { mutableStateOf<TypeConfig?>(null) }
-    var deletingType by remember { mutableStateOf<TypeConfig?>(null) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var editingTypeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingTypeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingType = editingTypeId?.let { id -> state.types.firstOrNull { it.id == id } }
+    val deletingType = deletingTypeId?.let { id -> state.types.firstOrNull { it.id == id } }
 
     val isFabExpanded by remember {
         derivedStateOf {
@@ -265,9 +267,9 @@ fun ManageTypesScreen(
                     reorderRevision = state.reorderRevision,
                     lazyListState = lazyListState,
                     paddingValues = paddingValues,
-                    onEdit = { editingType = it },
+                    onEdit = { editingTypeId = it.id },
                     onToggleHide = { viewModel.toggleHidden(it) },
-                    onDelete = { deletingType = it },
+                    onDelete = { deletingTypeId = it.id },
                     onReorder = { orderedIds -> viewModel.reorderTypes(orderedIds) },
                 )
             }
@@ -293,7 +295,7 @@ fun ManageTypesScreen(
             confirmLabel = "Save",
             existingTypes = state.types,
             editingType = target,
-            onDismissRequest = { editingType = null },
+            onDismissRequest = { editingTypeId = null },
             onConfirm = { name, unitName, actionVerb, icon ->
                 viewModel.updateType(
                     id = target.id,
@@ -309,7 +311,7 @@ fun ManageTypesScreen(
     deletingType?.let { target ->
         val itemCount = state.itemCounts[target.id.uppercase()] ?: 0
         AlertDialog(
-            onDismissRequest = { deletingType = null },
+            onDismissRequest = { deletingTypeId = null },
             title = { Text("Delete \"${target.name}\"?") },
             text = {
                 val suffix = if (itemCount > 0) {
@@ -323,14 +325,14 @@ fun ManageTypesScreen(
                 TextButton(
                     onClick = {
                         viewModel.deleteCustomType(target)
-                        deletingType = null
+                        deletingTypeId = null
                     },
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deletingType = null }) {
+                TextButton(onClick = { deletingTypeId = null }) {
                     Text("Cancel")
                 }
             },
@@ -749,7 +751,7 @@ private fun TypeEditDialog(
                             },
                         ) {
                             Box(
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(48.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(

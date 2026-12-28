@@ -26,18 +26,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -107,6 +97,8 @@ import androidx.compose.ui.unit.sp
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.isBuiltInTypeId
+import app.lazydex.ui.components.EmptyScreen
+import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.details.components.DuplicateMediaDialog
@@ -129,7 +121,9 @@ import app.lazydex.ui.details.components.saveCoverToGallery
 import app.lazydex.ui.details.components.shareCover
 import app.lazydex.ui.theme.coverColorScheme
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 private sealed interface ActiveDialog {
     data object Classification : ActiveDialog
@@ -158,6 +152,7 @@ fun MediaDetailsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val okHttpClient: OkHttpClient = koinInject()
     val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -176,8 +171,10 @@ fun MediaDetailsScreen(
     var isSynopsisExpanded by remember { mutableStateOf(false) }
 
     var isEditing by rememberSaveable { mutableStateOf(state.isNew) }
-    LaunchedEffect(state.isNew) {
-        if (state.isNew) {
+    LaunchedEffect(state.isNew, state.isNotFound) {
+        if (state.isNotFound) {
+            isEditing = false
+        } else if (state.isNew) {
             isEditing = true
         }
     }
@@ -201,6 +198,7 @@ fun MediaDetailsScreen(
     var draftSourceUrl by rememberSaveable { mutableStateOf(state.sourceUrl) }
     var draftMediaType by rememberSaveable { mutableStateOf(state.mediaType) }
     var draftTypeId by rememberSaveable { mutableStateOf(state.typeId) }
+    var draftRepeat by rememberSaveable { mutableIntStateOf(state.repeat) }
     var draftGenres by rememberSaveable { mutableStateOf(state.genres) }
     var draftTags by rememberSaveable { mutableStateOf(state.tags) }
 
@@ -217,11 +215,12 @@ fun MediaDetailsScreen(
         draftSourceUrl = state.sourceUrl
         draftMediaType = state.mediaType
         draftTypeId = state.typeId
+        draftRepeat = state.repeat
         draftGenres = state.genres
         draftTags = state.tags
     }
 
-    var hasInitializedDrafts by remember { mutableStateOf(false) }
+    var hasInitializedDrafts by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.isLoading, state.title) {
         if (!state.isLoading && !hasInitializedDrafts) {
             hasInitializedDrafts = true
@@ -267,7 +266,7 @@ fun MediaDetailsScreen(
         isEditing, draftTitle, draftAuthor, draftDescription, draftFormatId,
         draftTotalItems, draftSecondaryProgressTotal, draftVolumesEnabled,
         draftIsAdult, draftAverageScore, draftSourceUrl, draftMediaType, draftTypeId,
-        draftGenres, draftTags, state
+        draftRepeat, draftGenres, draftTags, state
     ) {
         derivedStateOf {
             if (!isEditing) false
@@ -284,6 +283,7 @@ fun MediaDetailsScreen(
                     draftSourceUrl.trim() != state.sourceUrl.trim() ||
                     draftMediaType != state.mediaType ||
                     draftTypeId != state.typeId ||
+                    draftRepeat != state.repeat ||
                     draftGenres != state.genres ||
                     draftTags != state.tags
             }
@@ -329,12 +329,13 @@ fun MediaDetailsScreen(
             genres = draftGenres,
             tags = draftTags,
             typeId = draftTypeId,
+            repeat = draftRepeat,
+            volumesEnabled = draftVolumesEnabled,
         )
         if (!ok) {
             focusManager.clearFocus()
             return false
         }
-        viewModel.setVolumesEnabled(draftVolumesEnabled)
         if (state.isNew) {
             viewModel.save(exitOnSuccess = true)
         } else {
@@ -474,7 +475,7 @@ fun MediaDetailsScreen(
                                     }
                                 )
                             }
-                        } else {
+                        } else if (!state.isNotFound) {
                             var menuExpanded by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
@@ -566,6 +567,18 @@ fun MediaDetailsScreen(
         ) { innerPadding ->
             if (state.isLoading) {
                 MediaDetailsSkeleton(topPadding = innerPadding.calculateTopPadding())
+            } else if (state.isNotFound) {
+                EmptyScreen(
+                    message = "Entry not found",
+                    actions = listOf(
+                        EmptyScreenAction(
+                            label = "Go Back",
+                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            onClick = onBack,
+                        )
+                    ),
+                    modifier = Modifier.padding(innerPadding),
+                )
             } else {
                 val activeMediaType = if (isEditing) draftMediaType else state.mediaType
                 val activeTypeId = if (isEditing) draftTypeId else state.typeId
@@ -593,6 +606,7 @@ fun MediaDetailsScreen(
                         .padding(bottom = 88.dp)
                 ) {
                     // 1. Media Info Header (Backdrop + Cover + Title + Metadata)
+                    val effectiveObscured = (if (isEditing) draftIsAdult else state.isAdult) && state.blurAdultCovers
                     MediaInfoHeader(
                         modifier = Modifier.onGloballyPositioned { headerHeightPx = it.size.height },
                         title = if (isEditing) draftTitle else state.title,
@@ -604,12 +618,12 @@ fun MediaDetailsScreen(
                         onCoverClick = {
                             if (isEditing) {
                                 activeDialog = ActiveDialog.Cover
-                            } else if (!state.isObscured) {
+                            } else if (!effectiveObscured) {
                                 activeDialog = ActiveDialog.CoverViewer
                             }
                         },
                         isUpdatingCover = state.isUpdatingArtwork,
-                        isObscured = (if (isEditing) draftIsAdult else state.isAdult) && state.blurAdultCovers,
+                        isObscured = effectiveObscured,
                         topPadding = innerPadding.calculateTopPadding(),
                         isEditing = isEditing,
                         onTitleChange = { draftTitle = it },
@@ -744,7 +758,7 @@ fun MediaDetailsScreen(
                         secondaryProgress = state.secondaryProgress,
                         secondaryProgressTotal = if (isEditing) draftSecondaryProgressTotal else state.secondaryProgressTotal,
                         notes = state.notes,
-                        repeatCount = state.repeat,
+                        repeatCount = if (isEditing) draftRepeat else state.repeat,
                         onStatusClick = { activeDialog = ActiveDialog.Status },
                         onProgressClick = { activeDialog = ActiveDialog.Progress },
                         onScoreClick = { activeDialog = ActiveDialog.Score },
@@ -789,7 +803,7 @@ fun MediaDetailsScreen(
                     currentFormatId = activeFmt,
                     currentIsAdult = activeAdult,
                     currentVolumesEnabled = activeVolumes,
-                    repeatCount = state.repeat,
+                    repeatCount = if (isEditing) draftRepeat else state.repeat,
                     initialFormats = state.availableFormats,
                     observeFormatsForType = viewModel::observeFormatsForType,
                     onConfirmed = { typeId, mediaType, formatId, isAdult, volumesEnabled, repeat ->
@@ -806,9 +820,7 @@ fun MediaDetailsScreen(
                                 draftVolumesEnabled = effectiveVolumes
                                 if (!effectiveVolumes) draftSecondaryProgressTotal = ""
                             }
-                            if (repeat != state.repeat) {
-                                viewModel.updateRepeat(repeat)
-                            }
+                            draftRepeat = repeat
                         } else {
                             var changed = false
                             if (typeId != state.typeId || mediaType != state.mediaType || formatId != state.formatId || isAdult != state.isAdult) {
@@ -858,6 +870,7 @@ fun MediaDetailsScreen(
                     total = state.parsedTotal,
                     hasSecondaryProgress = state.hasSecondaryProgress,
                     secondaryUnitName = state.resolvedConfig?.secondaryUnitName,
+                    primaryUnitName = state.resolvedConfig?.unitName,
                     currentVolume = state.parsedSecondaryProgress ?: 0.0,
                     totalVolumes = state.parsedSecondaryTotal,
                     onConfirmed = { progress, total, vol, totalVol ->
@@ -961,6 +974,7 @@ fun MediaDetailsScreen(
                                 title = state.title,
                                 coverImagePath = state.coverImagePath,
                                 coverImageUrl = state.coverImageUrl,
+                                okHttpClient = okHttpClient,
                             ).onFailure { err ->
                                 snackbarHostState.showSnackbar(err.message ?: "Failed to share cover")
                             }
@@ -973,6 +987,7 @@ fun MediaDetailsScreen(
                                 title = state.title,
                                 coverImagePath = state.coverImagePath,
                                 coverImageUrl = state.coverImageUrl,
+                                okHttpClient = okHttpClient,
                             ).fold(
                                 onSuccess = { msg -> snackbarHostState.showSnackbar(msg) },
                                 onFailure = { err -> snackbarHostState.showSnackbar(err.message ?: "Failed to save cover") },
@@ -1203,44 +1218,38 @@ fun MediaDetailsScreen(
             )
         }
 
-        // Discard Confirmation (from ViewModel)
-        if (state.showDiscardConfirm) {
+        // Discard Confirmation (shared between ViewModel and Inline Edit Mode)
+        if (state.showDiscardConfirm || showInlineDiscardDialog) {
+            val isVmDiscard = state.showDiscardConfirm
+            val dismissDiscard: () -> Unit = {
+                if (isVmDiscard) viewModel.dismissDiscardConfirm() else showInlineDiscardDialog = false
+            }
             AlertDialog(
-                onDismissRequest = { viewModel.dismissDiscardConfirm() },
+                onDismissRequest = dismissDiscard,
                 title = { Text("Discard Changes?") },
-                text = { Text("You have unsaved changes. Leaving now will discard all edits.") },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.dismissDiscardConfirm()
-                            onBack()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text("Discard")
-                    }
+                text = {
+                    Text(
+                        if (isVmDiscard) {
+                            "You have unsaved changes. Leaving now will discard all edits."
+                        } else {
+                            "You have unsaved changes. Leaving edit mode will discard all edits."
+                        }
+                    )
                 },
-                dismissButton = {
-                    TextButton(onClick = { viewModel.dismissDiscardConfirm() }) { Text("Keep Editing") }
-                }
-            )
-        }
-
-        // Discard Confirmation (from Inline Edit Mode)
-        if (showInlineDiscardDialog) {
-            AlertDialog(
-                onDismissRequest = { showInlineDiscardDialog = false },
-                title = { Text("Discard Changes?") },
-                text = { Text("You have unsaved changes. Leaving edit mode will discard all edits.") },
                 confirmButton = {
                     Button(
                         onClick = {
-                            showInlineDiscardDialog = false
-                            if (state.isNew) {
+                            if (isVmDiscard) {
+                                viewModel.dismissDiscardConfirm()
                                 onBack()
                             } else {
-                                resetDraftsFromState()
-                                isEditing = false
+                                showInlineDiscardDialog = false
+                                if (state.isNew) {
+                                    onBack()
+                                } else {
+                                    resetDraftsFromState()
+                                    isEditing = false
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1249,7 +1258,7 @@ fun MediaDetailsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showInlineDiscardDialog = false }) { Text("Keep Editing") }
+                    TextButton(onClick = dismissDiscard) { Text("Keep Editing") }
                 }
             )
         }

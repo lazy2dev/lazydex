@@ -25,9 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -35,14 +37,18 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,6 +158,7 @@ fun DataAndStorageScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val isBusy = state.isExporting || state.isImporting || state.isCleaningStorage
+    var showCleanOrphansDialog by rememberSaveable { mutableStateOf(false) }
 
     // Launcher for picking persistent auto-backup storage folder (SAF OpenDocumentTree)
     val storageLocationLauncher = rememberLauncherForActivityResult(
@@ -352,11 +359,34 @@ fun DataAndStorageScreen(
                     subtitle = formatCoversSubtitle(state.storageStats, state.isLoadingStorageStats),
                     icon = Icons.Default.DeleteSweep,
                     enabled = !isBusy,
-                    onClick = { viewModel.cleanOrphanCovers() }
+                    onClick = { showCleanOrphansDialog = true }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showCleanOrphansDialog) {
+        AlertDialog(
+            onDismissRequest = { showCleanOrphansDialog = false },
+            title = { Text("Clean orphaned covers?") },
+            text = { Text("This permanently deletes local cover files not linked to any item in your library.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCleanOrphansDialog = false
+                        viewModel.cleanOrphanCovers()
+                    }
+                ) {
+                    Text("Clean", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanOrphansDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }

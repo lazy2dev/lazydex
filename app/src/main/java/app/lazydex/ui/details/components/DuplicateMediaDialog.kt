@@ -23,12 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Replay
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,11 +47,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.Badge
 import app.lazydex.ui.components.BadgeGroup
 import app.lazydex.ui.components.AdaptiveSheet
 import app.lazydex.ui.components.CoverImage
+import app.lazydex.ui.components.icon
 import app.lazydex.ui.settings.components.TextPreferenceWidget
 
 private val HorizontalPadding = 24.dp
@@ -235,14 +229,7 @@ private fun DuplicateMediaListItem(
 
         MediaDetailRow(
             text = item.userStatus.displayName,
-            iconImageVector = when (item.userStatus) {
-                UserStatus.CURRENT -> Icons.Outlined.PlayArrow
-                UserStatus.PLANNING -> Icons.Outlined.Schedule
-                UserStatus.COMPLETED -> Icons.Outlined.DoneAll
-                UserStatus.PAUSED -> Icons.Outlined.Pause
-                UserStatus.DROPPED -> Icons.Outlined.Close
-                UserStatus.REPEATING -> Icons.Outlined.Replay
-            },
+            iconImageVector = item.userStatus.icon(),
         )
 
         Spacer(modifier = Modifier.weight(1f))

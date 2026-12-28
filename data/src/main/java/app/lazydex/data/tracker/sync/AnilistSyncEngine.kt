@@ -345,7 +345,8 @@ open class AnilistSyncEngine(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("AnilistSyncEngine", "pushDirtyItem failed for ${localMedia.id}", e)
             false
         } finally {
             clearInFlight(localMedia.id, link.remoteId)

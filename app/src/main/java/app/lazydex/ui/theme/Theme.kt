@@ -80,11 +80,13 @@ private fun presetScheme(
     onDark: Long = 0xFFE5E7EB
 ): ColorScheme = if (dark) {
     val p = Color(primaryDark)
+    val container = Color(primaryContainerDark)
+    val onContainer = if (container.luminance() > 0.25f) Color(0xFF1A1C1E) else Color(0xFFE5E7EB)
     darkColorScheme(
         primary = p,
         onPrimary = Color(onPrimaryDark),
-        primaryContainer = Color(primaryContainerDark),
-        onPrimaryContainer = Color(onDark),
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
         secondary = Color(secondaryDark),
         onSecondary = Color(onPrimaryDark),
         secondaryContainer = Color(surfaceVariantDark),
@@ -104,11 +106,13 @@ private fun presetScheme(
     )
 } else {
     val p = Color(primaryLight)
+    val container = Color(primaryContainerLight)
+    val onContainer = if (container.luminance() > 0.25f) Color(0xFF1A1C1E) else Color(0xFFE5E7EB)
     lightColorScheme(
         primary = p,
         onPrimary = Color(onPrimaryLight),
-        primaryContainer = Color(primaryContainerLight),
-        onPrimaryContainer = Color(0xFF1A1C1E),
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
         secondary = Color(secondaryLight),
         onSecondary = Color(onPrimaryLight),
         secondaryContainer = Color(surfaceContainerLight),
@@ -297,7 +301,10 @@ fun LazyDexTheme(
             background = Color.Black,
             surface = Color.Black,
             surfaceVariant = Color(0xFF111111), // Muted black variant for popups/variant surfaces
-            surfaceContainer = Color(0xFF0A0A0A)
+            surfaceContainerLow = Color.Black,
+            surfaceContainer = Color(0xFF0A0A0A),
+            surfaceContainerHigh = Color(0xFF0E0E0E),
+            surfaceContainerHighest = Color(0xFF141414)
         )
     }
 

@@ -117,7 +117,7 @@ fun Badge(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .background(color),
     ) {
@@ -125,7 +125,6 @@ fun Badge(
             painter = painter,
             tint = tint,
             contentDescription = null,
-            modifier = modifier,
         )
     }
 }
@@ -140,7 +139,7 @@ fun Badge(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .background(color),
     ) {
@@ -148,7 +147,6 @@ fun Badge(
             bitmap = imageBitmap,
             colorFilter = tint?.let { ColorFilter.tint(it) },
             contentDescription = null,
-            modifier = modifier,
         )
     }
 }

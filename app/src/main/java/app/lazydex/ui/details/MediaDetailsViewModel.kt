@@ -98,6 +98,7 @@ data class MediaDetailsUiState(
     val showDiscardConfirm: Boolean = false,
     val isNew: Boolean = true,
     val isLoading: Boolean = false,
+    val isNotFound: Boolean = false,
     val isSyncing: Boolean = false,
     val isUpdatingArtwork: Boolean = false,
     val anilistMediaId: Long? = null,
@@ -239,6 +240,7 @@ class MediaDetailsViewModel(
         _uiState.value = _uiState.value.copy(
             isNew = effectiveId == null,
             isLoading = effectiveId != null,
+            isNotFound = false,
             isAnilistLoggedIn = tokenStore?.isLoggedIn == true,
             seedColor = null,
         )
@@ -372,13 +374,18 @@ class MediaDetailsViewModel(
                         averageScore = item.averageScore,
                         isNew = false,
                         isLoading = false,
+                        isNotFound = false,
                     )
                     if (typeChanged) {
                         observeTypeFormats(item.mediaType.name, resolvedFormatId)
                     }
                     extractSeedColor(item.coverImagePath, item.coverImageUrl ?: "")
                 } else if (item == null) {
-                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    _uiState.value = _uiState.value.copy(
+                        isNew = false,
+                        isLoading = false,
+                        isNotFound = true,
+                    )
                 }
             }
         }
@@ -703,6 +710,8 @@ class MediaDetailsViewModel(
         genres: List<String> = _uiState.value.genres,
         tags: List<String> = _uiState.value.tags,
         typeId: String = mediaType.name,
+        repeat: Int = _uiState.value.repeat,
+        volumesEnabled: Boolean = _uiState.value.volumesEnabled,
     ): Boolean {
         val current = _uiState.value
         if (current.isScraping || current.isSaving) return false
@@ -711,6 +720,7 @@ class MediaDetailsViewModel(
         val avgScoreInvalid = averageScore.trim().isNotEmpty() && (parsedAvgScore == null || parsedAvgScore !in 0..100)
         val cleanGenres = genres.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val cleanTags = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val coercedRepeat = repeat.coerceAtLeast(0)
 
         val unchanged = current.sourceUrl.trim() == sourceUrl.trim() &&
             current.mediaType == mediaType &&
@@ -724,7 +734,9 @@ class MediaDetailsViewModel(
             current.isAdult == isAdult &&
             current.averageScore == parsedAvgScore &&
             current.genres == cleanGenres &&
-            current.tags == cleanTags
+            current.tags == cleanTags &&
+            current.repeat == coercedRepeat &&
+            current.volumesEnabled == volumesEnabled
         if (unchanged) return true
 
         val candidate = current.copy(
@@ -741,6 +753,8 @@ class MediaDetailsViewModel(
             averageScore = parsedAvgScore,
             genres = cleanGenres,
             tags = cleanTags,
+            repeat = coercedRepeat,
+            volumesEnabled = volumesEnabled,
             errorMsg = null,
         )
         if (avgScoreInvalid) {

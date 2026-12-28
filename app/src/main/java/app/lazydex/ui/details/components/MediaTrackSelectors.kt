@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -71,6 +69,7 @@ import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.domain.model.isBuiltInTypeId
+import app.lazydex.util.pluralizeUnit
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -330,6 +329,7 @@ fun TrackProgressSelector(
     secondaryUnitName: String? = null,
     currentVolume: Double = 0.0,
     totalVolumes: Double? = null,
+    primaryUnitName: String? = null,
     onConfirmed: (progress: Int, total: Int?, volume: Double, totalVolumes: Double?) -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -368,7 +368,9 @@ fun TrackProgressSelector(
                             .fillMaxWidth()
                             .padding(bottom = 14.dp)
                     ) {
-                        val primaryLabel = if (title.contains("Episode", ignoreCase = true)) "Episodes" else "Chapters"
+                        val primaryLabel = primaryUnitName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?.let(::pluralizeUnit)
+                            ?: if (title.contains("Episode", ignoreCase = true)) "Episodes" else "Chapters"
                         SegmentedButton(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },

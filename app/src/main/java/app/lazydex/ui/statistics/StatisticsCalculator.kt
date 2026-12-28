@@ -2,7 +2,6 @@ package app.lazydex.ui.statistics
 
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.MediaItem
-import app.lazydex.domain.model.StatusFilter
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.ui.components.color
 import app.lazydex.ui.theme.getRatingColor
@@ -13,7 +12,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
 data class ResolvedDateRange(
     val preset: StatsDateRangePreset,

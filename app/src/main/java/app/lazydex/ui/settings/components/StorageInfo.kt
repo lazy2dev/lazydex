@@ -47,18 +47,11 @@ internal fun getMountedStorageVolumes(context: Context): List<File> {
     return external.ifEmpty { listOf(context.filesDir) }
 }
 
-private fun getAvailableStorageSpace(file: File): Long = try {
+private fun getStorageSpace(file: File): Pair<Long, Long> = try {
     val stat = StatFs(file.absolutePath)
-    stat.availableBlocksLong * stat.blockSizeLong
+    (stat.availableBlocksLong * stat.blockSizeLong) to (stat.blockCountLong * stat.blockSizeLong)
 } catch (_: Exception) {
-    -1L
-}
-
-private fun getTotalStorageSpace(file: File): Long = try {
-    val stat = StatFs(file.absolutePath)
-    stat.blockCountLong * stat.blockSizeLong
-} catch (_: Exception) {
-    -1L
+    -1L to -1L
 }
 
 /**
@@ -87,8 +80,7 @@ private fun StorageVolumeItem(
 ) {
     val context = LocalContext.current
 
-    val available = remember(file) { getAvailableStorageSpace(file) }
-    val total = remember(file) { getTotalStorageSpace(file) }
+    val (available, total) = remember(file) { getStorageSpace(file) }
     val availableText = remember(available) {
         if (available >= 0L) Formatter.formatFileSize(context, available) else "—"
     }

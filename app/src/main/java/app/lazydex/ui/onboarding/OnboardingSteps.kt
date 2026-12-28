@@ -88,7 +88,7 @@ internal class GuidesStep(
             )
 
             Text(
-                text = "Returning user? Restore an existing LazyDex backup (.zip) to bring back your library.",
+                text = "Returning user? Restore an existing LazyDex backup (.lazydex) to bring back your library.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(

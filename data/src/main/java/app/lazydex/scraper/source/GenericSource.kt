@@ -100,7 +100,8 @@ class GenericSource(
                 throw HttpFailureException(code, "HTTP request failed with code $code")
             }
 
-            val html = response.body?.string() ?: throw HttpFailureException(code, "Empty response body")
+            val html = response.body?.let { readBodyBounded(it) }
+                ?: throw HttpFailureException(code, "Empty response body")
             val document = Jsoup.parse(html, url)
 
             // Cloudflare Turnstile / Challenge Payload on HTTP 200 OK
@@ -192,7 +193,7 @@ class GenericSource(
         return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val bodyStr = response.body?.string() ?: return null
+                val bodyStr = response.body?.let { readBodyBounded(it) } ?: return null
                 val root = json.parseToJsonElement(bodyStr).jsonObject
                 val media = root["data"]?.jsonObject?.get("Media")?.jsonObject ?: return null
 
@@ -273,7 +274,7 @@ class GenericSource(
         return try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val bodyStr = response.body?.string() ?: return null
+                val bodyStr = response.body?.let { readBodyBounded(it) } ?: return null
                 val root = json.parseToJsonElement(bodyStr).jsonObject
                 val data = root["data"]?.jsonObject ?: return null
                 val attrs = data["attributes"]?.jsonObject ?: return null
@@ -830,5 +831,33 @@ class GenericSource(
                 .replace(Regex("""_thumb(?=\.\w+)"""), "")
         }
         return url
+    }
+
+    private fun readBodyBounded(body: okhttp3.ResponseBody, maxBytes: Long = MAX_RESPONSE_BYTES): String {
+        val contentLength = body.contentLength()
+        if (contentLength > maxBytes) {
+            throw java.io.IOException("Response body exceeds maximum allowed size ($maxBytes bytes)")
+        }
+        val bytes = body.byteStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    throw java.io.IOException("Response body exceeds maximum allowed size ($maxBytes bytes)")
+                }
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
+        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        return String(bytes, charset)
+    }
+
+    companion object {
+        private const val MAX_RESPONSE_BYTES = 5L * 1024L * 1024L
     }
 }

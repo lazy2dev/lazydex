@@ -242,10 +242,6 @@ class DexViewModel(
         repository.observeDistinctTags(type)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val activeTargetTypeId = combine(selectedTypeId, selectedFormatId) { typeId, formatId ->
-        formatId ?: typeId
-    }
-
     private val dbFiltered = repository.observeFilteredByTypeId(null, StatusFilter.ALL)
         .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -330,18 +326,7 @@ class DexViewModel(
         debouncedSearchQuery,
         combine(sortField, sortDirection, randomSeed) { f, d, r -> SortBundle(f, d, r) },
         currentGroupMode,
-    ) { args ->
-        @Suppress("UNCHECKED_CAST")
-        val items = args[0] as List<MediaItem>
-        @Suppress("UNCHECKED_CAST")
-        val statusFilters = args[1] as Map<String, StatusFilter>
-        @Suppress("UNCHECKED_CAST")
-        val formatFilters = args[2] as Map<String, String?>
-        val gtFilters = args[3] as GenreTagFilters
-        val afs = args[4] as AdvancedFilterBundle
-        val search = args[5] as String?
-        val ss = args[6] as SortBundle
-        val groupMode = args[7] as LibraryGroupMode
+    ) { items, statusFilters, formatFilters, gtFilters, afs, search, ss, groupMode ->
 
         val selectedGenres = gtFilters.includedGenres
         val excludedGenres = gtFilters.excludedGenres

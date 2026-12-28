@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -56,12 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.lazydex.R
 import app.lazydex.ui.components.AdaptiveSheet
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
@@ -405,21 +407,14 @@ private fun AniListLogoIcon(
         Modifier
     }
 
-    Box(
+    Image(
+        painter = painterResource(R.drawable.brand_anilist),
+        contentDescription = "AniList",
         modifier = Modifier
             .size(48.dp)
             .clip(MaterialTheme.shapes.medium)
-            .background(Color(0xFF02A9FF))
             .then(clickModifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "AL",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
+    )
 }
 
 @Composable

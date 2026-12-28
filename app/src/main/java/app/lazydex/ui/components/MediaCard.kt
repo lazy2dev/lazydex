@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.SentimentDissatisfied
+import androidx.compose.material.icons.outlined.SentimentNeutral
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -58,6 +60,8 @@ import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.util.formatRelativeTime
 import app.lazydex.ui.theme.StatusCompleted
+import app.lazydex.ui.theme.StatusDropped
+import app.lazydex.ui.theme.StatusOnHold
 import app.lazydex.ui.theme.getRatingColor
 
 @Immutable
@@ -279,7 +283,7 @@ fun resolveHasSecondaryProgress(
     if (secondaryProgress > 0.0 || (secondaryProgressTotal != null && secondaryProgressTotal > 0.0)) {
         return true
     }
-    return when (typeId) {
+    return when (typeId.lowercase()) {
         "typ_novel_ln", "typ_manga_jp", "typ_tv" -> true
         else -> false
     }
@@ -984,17 +988,17 @@ private fun DetailedListMediaItem(
                         }
 
                         if (showScoreBadge && avgScore != null) {
-                            val smileyColor = when {
-                                avgScore >= 75 -> Color(0xFF22C55E)
-                                avgScore >= 60 -> Color(0xFFEAB308)
-                                else -> Color(0xFFEF4444)
+                            val (smileyIcon, smileyColor) = when {
+                                avgScore >= 75 -> Icons.Outlined.SentimentSatisfied to StatusCompleted
+                                avgScore >= 60 -> Icons.Outlined.SentimentNeutral to StatusOnHold
+                                else -> Icons.Outlined.SentimentDissatisfied to StatusDropped
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.SentimentSatisfied,
+                                    imageVector = smileyIcon,
                                     contentDescription = null,
                                     tint = smileyColor,
                                     modifier = Modifier.size(14.dp),
@@ -1083,24 +1087,31 @@ private fun DetailedListMediaItem(
                 }
 
                 if (!isCompleted && onIncrementProgress != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                             .combinedClickable(
                                 onClick = { onIncrementProgress(item.id) },
                                 onLongClick = { onOpenProgressDialog?.invoke(item) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Increment progress",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Increment progress",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }

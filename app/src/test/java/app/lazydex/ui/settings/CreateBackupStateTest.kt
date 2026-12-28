@@ -43,4 +43,18 @@ class CreateBackupStateTest {
         assertFalse(options.includeCovers)
         assertTrue(options.excludeAniList)
     }
+
+    @Test
+    fun `withAvailableTypes adds custom types to selection when allSelected`() {
+        val updated = CreateBackupState()
+            .withAvailableTypes(DEFAULT_BACKUP_TYPES + "CUSTOM_1234ABCD")
+        assertTrue(updated.allSelected)
+        assertTrue("CUSTOM_1234ABCD" in updated.selectedTypes)
+        assertEquals(emptySet<String>(), updated.toBackupExportOptions().selectedTypes)
+
+        val uncheckedCustom = updated.toggleType("CUSTOM_1234ABCD", false)
+        assertFalse(uncheckedCustom.allSelected)
+        assertFalse("CUSTOM_1234ABCD" in uncheckedCustom.toBackupExportOptions().selectedTypes)
+        assertEquals(uncheckedCustom, uncheckedCustom.withAvailableTypes(DEFAULT_BACKUP_TYPES + "CUSTOM_1234ABCD"))
+    }
 }

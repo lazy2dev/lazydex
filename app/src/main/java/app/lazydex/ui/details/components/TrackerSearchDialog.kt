@@ -67,7 +67,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -219,6 +218,13 @@ fun TrackerSearchDialog(
                 hasSearched && results.isEmpty() -> {
                     EmptyScreen(
                         message = "No results found",
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+
+                !hasSearched && results.isEmpty() && query.isBlank() -> {
+                    EmptyScreen(
+                        message = "Search AniList by title or enter an ID",
                         modifier = Modifier.padding(innerPadding),
                     )
                 }
@@ -419,6 +425,9 @@ private fun ManualAniListIdDialog(
     onDismiss: () -> Unit,
 ) {
     var manualIdText by remember { mutableStateOf("") }
+    val parsedId = manualIdText.toLongOrNull()
+    val isValid = parsedId != null && parsedId > 0L
+    val isError = manualIdText.isNotBlank() && !isValid
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Enter AniList ID") },
@@ -428,6 +437,12 @@ private fun ManualAniListIdDialog(
                 onValueChange = { manualIdText = it.filter(Char::isDigit) },
                 label = { Text("AniList Media ID") },
                 placeholder = { Text("e.g. 140101") },
+                isError = isError,
+                supportingText = if (isError) {
+                    { Text("Enter a positive numeric ID") }
+                } else {
+                    null
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
@@ -436,9 +451,9 @@ private fun ManualAniListIdDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    manualIdText.toLongOrNull()?.let(onConfirm)
+                    parsedId?.takeIf { it > 0L }?.let(onConfirm)
                 },
-                enabled = manualIdText.isNotBlank(),
+                enabled = isValid,
             ) {
                 Text("Link")
             }

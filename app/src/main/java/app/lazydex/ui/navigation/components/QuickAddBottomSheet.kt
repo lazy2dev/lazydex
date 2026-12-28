@@ -1,6 +1,7 @@
 package app.lazydex.ui.navigation.components
 
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,6 +95,7 @@ import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.typeColorForKey
 import app.lazydex.ui.components.typeIconForKey
 import app.lazydex.ui.theme.StatusPaused
+import app.lazydex.util.pluralizeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -192,7 +195,11 @@ fun QuickAddBottomSheet(
             scope.launch {
                 val cachedPath = withContext(Dispatchers.IO) {
                     runCatching {
-                        val tempFile = File(context.cacheDir, "quick_add_${System.currentTimeMillis()}.jpg")
+                        val ext = context.contentResolver.getType(uri)
+                            ?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "jpg"
+                        val tempFile = File(context.cacheDir, "quick_add_${System.currentTimeMillis()}.$ext")
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             tempFile.outputStream().use { output -> input.copyTo(output) }
                         }
@@ -261,10 +268,11 @@ fun QuickAddBottomSheet(
         if (isBuiltInSelected) getFormatsForMediaType(selectedType) else emptyList()
     }
     val unitLabel = remember(selectedTypeId, selectedTypeConfig, isBuiltInSelected, selectedType) {
-        if (isBuiltInSelected) {
-            getUnitLabel(selectedType)
-        } else {
-            selectedTypeConfig?.unitName?.takeIf { it.isNotBlank() }?.let { "${it}s" } ?: "Items"
+        val dbUnit = selectedTypeConfig?.unitName?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            dbUnit != null -> pluralizeUnit(dbUnit)
+            isBuiltInSelected -> getUnitLabel(selectedType)
+            else -> "Items"
         }
     }
     val quickStatuses = remember {
@@ -596,7 +604,7 @@ fun QuickAddBottomSheet(
                         border = if (isSelected) BorderStroke(1.dp, accent) else null,
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -652,7 +660,7 @@ fun QuickAddBottomSheet(
                         border = if (isSelected) BorderStroke(1.dp, accent) else null,
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -769,7 +777,6 @@ fun QuickAddBottomSheet(
                                         selectedContainerColor = selectedType.color().copy(alpha = 0.14f),
                                         selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    modifier = Modifier.height(30.dp)
                                 )
                             }
                         }
@@ -790,7 +797,7 @@ fun QuickAddBottomSheet(
                                     currentProgressText = if (next == 0) "" else next.toString()
                                 },
                                 enabled = currentInt > 0,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Remove,
@@ -828,7 +835,7 @@ fun QuickAddBottomSheet(
                                     currentProgressText = clamped.toString()
                                 },
                                 enabled = totalInt == null || totalInt <= 0 || currentInt < totalInt,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,

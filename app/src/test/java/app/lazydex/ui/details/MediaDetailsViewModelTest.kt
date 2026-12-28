@@ -1543,5 +1543,65 @@ class MediaDetailsViewModelTest {
         assertEquals(listOf("Action", "Fantasy"), repo.getById("item-1")?.genres)
         assertEquals(listOf("magic"), repo.getById("item-1")?.tags)
     }
+
+    @Test
+    fun commitMetadataEdits_updatesRepeatAndVolumesEnabledAtomically() = runTest {
+        val repo = FakeRepository()
+        repo.items.add(
+            MediaItem(
+                id = "item-1",
+                mediaType = MediaType.MANGA,
+                title = "Solo Leveling",
+                userStatus = UserStatus.CURRENT,
+                repeat = 1,
+            )
+        )
+        val vm = createViewModel(repository = repo)
+        vm.initialize("item-1", null)
+
+        val okBoth = vm.commitMetadataEdits(
+            sourceUrl = "",
+            mediaType = MediaType.MANGA,
+            formatId = null,
+            title = "Solo Leveling (Re)",
+            author = "",
+            totalItems = "",
+            description = "",
+            repeat = 3,
+            volumesEnabled = true,
+        )
+        assertTrue(okBoth)
+        assertEquals("Solo Leveling (Re)", repo.getById("item-1")?.title)
+        assertEquals(3, repo.getById("item-1")?.repeat)
+        assertEquals(true, repo.getById("item-1")?.isVolumesEnabled)
+
+        val okRepeatOnly = vm.commitMetadataEdits(
+            sourceUrl = "",
+            mediaType = MediaType.MANGA,
+            formatId = null,
+            title = "Solo Leveling (Re)",
+            author = "",
+            totalItems = "",
+            description = "",
+            repeat = 5,
+            volumesEnabled = true,
+        )
+        assertTrue(okRepeatOnly)
+        assertEquals(5, repo.getById("item-1")?.repeat)
+
+        val okVolumesOnly = vm.commitMetadataEdits(
+            sourceUrl = "",
+            mediaType = MediaType.MANGA,
+            formatId = null,
+            title = "Solo Leveling (Re)",
+            author = "",
+            totalItems = "",
+            description = "",
+            repeat = 5,
+            volumesEnabled = false,
+        )
+        assertTrue(okVolumesOnly)
+        assertEquals(false, repo.getById("item-1")?.isVolumesEnabled)
+    }
 }
 

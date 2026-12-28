@@ -844,8 +844,7 @@ class AnilistApiTest {
             data[key] as? String ?: defValue
 
         override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
-            @Suppress("UNCHECKED_CAST")
-            data[key] as? MutableSet<String> ?: defValues
+            (data[key] as? Set<*>)?.mapNotNullTo(mutableSetOf()) { it as? String } ?: defValues
 
         override fun getInt(key: String, defValue: Int): Int =
             data[key] as? Int ?: defValue

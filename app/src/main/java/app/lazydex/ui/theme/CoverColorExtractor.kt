@@ -2,18 +2,18 @@ package app.lazydex.ui.theme
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.Color
 import androidx.palette.graphics.Palette
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 object CoverColorExtractor {
 
     private const val MAX_CACHE_ENTRIES = 256
+    private const val MAX_REMOTE_IMAGE_BYTES = 10L * 1024L * 1024L
     private val cacheLock = Any()
     private val colorCache = object : LinkedHashMap<String, Color>(128, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Color>?): Boolean {
@@ -89,8 +89,8 @@ object CoverColorExtractor {
                 if (!response.isSuccessful) return null
                 val body = response.body ?: return null
                 val contentLength = body.contentLength()
-                if (contentLength > 10 * 1024 * 1024) return null // Guard against >10MB
-                val bytes = body.bytes()
+                if (contentLength > MAX_REMOTE_IMAGE_BYTES) return null // Guard against >10MB
+                val bytes = body.byteStream().use { readBytesWithLimit(it, MAX_REMOTE_IMAGE_BYTES) } ?: return null
                 extractSeedColorFromBytes(bytes, cacheKey = trimmed)
             }
         } catch (_: Exception) {
@@ -151,34 +151,18 @@ object CoverColorExtractor {
         return palette.getBestColor()?.let { Color(it) }
     }
 
-    /**
-     * Extract vibrant seed color from a Coil/Android Drawable, safely downscaled.
-     */
-    fun extractFromDrawable(drawable: Drawable, cacheKey: String? = null): Color? {
-        cacheKey?.let { key ->
-            getCached(key)?.let { return it }
+    private fun readBytesWithLimit(input: InputStream, maxBytes: Long): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
         }
-
-        val bitmap: Bitmap? = when (drawable) {
-            is BitmapDrawable -> drawable.bitmap
-            else -> {
-                val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 128
-                val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 128
-                val bmp = Bitmap.createBitmap(w.coerceAtMost(128), h.coerceAtMost(128), Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bmp
-            }
-        }
-
-        if (bitmap == null) return null
-        val seedColor = extractFromBitmap(bitmap)
-
-        if (seedColor != null && cacheKey != null) {
-            putCached(cacheKey, seedColor)
-        }
-        return seedColor
+        return out.toByteArray()
     }
 
     private fun calculateInSampleSize(width: Int, height: Int, targetDim: Int): Int {

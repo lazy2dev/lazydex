@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -214,6 +216,7 @@ fun LazyDexNavGraph(
         composable<CreateBackupRoute> {
             val parentEntry = navController.getBackStackEntry<DataAndStorageRoute>()
             val settingsViewModel: SettingsViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
+            val availableTypes by settingsViewModel.availableTypes.collectAsState()
             val context = LocalContext.current
             CreateBackupScreen(
                 onBack = {
@@ -221,7 +224,8 @@ fun LazyDexNavGraph(
                 },
                 onCreateBackup = { uri, options ->
                     settingsViewModel.exportBackup(context, uri, options)
-                }
+                },
+                availableTypes = availableTypes,
             )
         }
 
