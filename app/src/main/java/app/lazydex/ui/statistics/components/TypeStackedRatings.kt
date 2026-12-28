@@ -7,15 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Star
@@ -174,46 +170,21 @@ private fun RatingHistogramRow(row: RatingBucketRow) {
             modifier = Modifier.width(46.dp)
         )
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        ) {
-            if (row.totalCount > 0 && row.barFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(row.barFraction.coerceIn(0.03f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
-                ) {
-                    if (row.typeSlices.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            row.typeSlices.forEach { slice ->
-                                val sliceWeight = slice.count.toFloat() / row.totalCount
-                                if (sliceWeight > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(sliceWeight)
-                                            .fillMaxHeight()
-                                            .background(slice.color)
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(row.color)
-                        )
-                    }
-                }
+        if (row.totalCount > 0 && row.barFraction > 0f && row.typeSlices.isNotEmpty()) {
+            val segments = remember(row.typeSlices, row.totalCount) {
+                row.typeSlices.map { slice -> (slice.count.toFloat() / row.totalCount) to slice.color }
             }
+            StatProgressBar(
+                segments = segments,
+                fraction = row.barFraction,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            StatProgressBar(
+                fraction = if (row.totalCount > 0) row.barFraction else 0f,
+                color = row.color,
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Text(

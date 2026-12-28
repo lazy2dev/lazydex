@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.ui.statistics.StatBarItem
@@ -146,6 +147,78 @@ private fun ChartSlice.tintedForSelection(index: Int, selectedIndex: Int?): Colo
 
 fun formatInt(value: Int): String =
     NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
+
+/**
+ * Unified horizontal progress/histogram bar matching the Ratings bar style
+ * (`8.dp` height, `height / 2` rounded track and fill, `surfaceContainerHighest` track).
+ */
+@Composable
+fun StatProgressBar(
+    fraction: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 8.dp,
+) {
+    val safeFraction = if (fraction > 0f) fraction.coerceIn(0.03f, 1f) else 0f
+    val cornerShape = RoundedCornerShape(height / 2)
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(cornerShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        if (safeFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(safeFraction)
+                    .fillMaxHeight()
+                    .clip(cornerShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+/**
+ * Multi-segment overload of [StatProgressBar] for stacked ratings and per-type status bars.
+ */
+@Composable
+fun StatProgressBar(
+    segments: List<Pair<Float, Color>>,
+    modifier: Modifier = Modifier,
+    fraction: Float = 1f,
+    height: Dp = 8.dp,
+    segmentGap: Dp = 1.dp,
+) {
+    val active = remember(segments) { segments.filter { it.first > 0f } }
+    val safeFraction = if (fraction > 0f) fraction.coerceIn(0.03f, 1f) else 0f
+    val cornerShape = RoundedCornerShape(height / 2)
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(cornerShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        if (active.isNotEmpty() && safeFraction > 0f) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth(safeFraction)
+                    .fillMaxHeight()
+                    .clip(cornerShape),
+                horizontalArrangement = Arrangement.spacedBy(segmentGap),
+            ) {
+                active.forEach { (weight, color) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(weight.coerceAtLeast(0.025f))
+                            .fillMaxHeight()
+                            .background(color),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun StatsChartBlock(
@@ -594,21 +667,11 @@ private fun HorizontalBarChartView(
                     modifier = Modifier.width(104.dp)
                 )
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(slice.tintedForSelection(index, selectedIndex))
-                    )
-                }
+                StatProgressBar(
+                    fraction = fraction,
+                    color = slice.tintedForSelection(index, selectedIndex),
+                    modifier = Modifier.weight(1f),
+                )
 
                 Text(
                     text = formatInt(slice.value),

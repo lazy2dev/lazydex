@@ -101,11 +101,13 @@ fun StatusRevampBlock(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.width(64.dp)
                         )
-                        StatusSegmentedBar(
-                            segments = stack.segments,
-                            height = 6.dp,
-                            segmentGap = 1.5.dp,
-                            modifier = Modifier.weight(1f)
+                        val stackSegments = remember(stack.segments, stack.totalCount) {
+                            val total = stack.totalCount.coerceAtLeast(1).toFloat()
+                            stack.segments.filter { it.count > 0 }.map { (it.count / total) to it.color }
+                        }
+                        StatProgressBar(
+                            segments = stackSegments,
+                            modifier = Modifier.weight(1f),
                         )
                         Text(
                             text = "${stack.totalCount}",
