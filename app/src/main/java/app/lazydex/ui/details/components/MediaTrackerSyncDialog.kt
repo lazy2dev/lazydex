@@ -70,6 +70,16 @@ import java.util.Locale
 
 private const val UNSET_TEXT_ALPHA = 0.5f
 
+internal fun MediaType.toAniListType(uppercase: Boolean = false): String {
+    val isAnime = this == MediaType.ANIME || this == MediaType.TV || this == MediaType.MOVIE
+    return when {
+        isAnime && uppercase -> "ANIME"
+        isAnime -> "anime"
+        uppercase -> "MANGA"
+        else -> "manga"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MediaTrackerSyncDialog(
@@ -101,7 +111,7 @@ fun MediaTrackerSyncDialog(
 ) {
     val context = LocalContext.current
 
-    val anilistType = if (mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE) "anime" else "manga"
+    val anilistType = mediaType.toAniListType()
     val anilistUrl = anilistMediaId?.let { "https://anilist.co/$anilistType/$it" }
 
     val openInBrowser: () -> Unit = {

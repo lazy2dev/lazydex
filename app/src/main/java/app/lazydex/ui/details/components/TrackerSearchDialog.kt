@@ -35,14 +35,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,7 +55,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +66,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +82,8 @@ import app.lazydex.domain.model.MediaType
 import app.lazydex.ui.components.CoverImage
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
+import app.lazydex.ui.components.SearchToolbar
+import app.lazydex.ui.components.ToolbarTooltipIconButton
 import app.lazydex.ui.components.VerticalFastScroller
 import java.util.Locale
 
@@ -113,11 +109,7 @@ fun TrackerSearchDialog(
     var hasSearched by remember { mutableStateOf(false) }
     var showManualIdDialog by remember { mutableStateOf(false) }
 
-    val anilistType = if (mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE) {
-        "anime"
-    } else {
-        "manga"
-    }
+    val anilistType = mediaType.toAniListType()
 
     val dispatchQueryAndClearFocus: () -> Unit = {
         if (query.isNotBlank()) {
@@ -148,66 +140,25 @@ fun TrackerSearchDialog(
                 .imePadding(),
             topBar = {
                 Column {
-                    TopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onDismissRequest) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    SearchToolbar(
+                        searchQuery = query,
+                        onChangeSearchQuery = { query = it.orEmpty() },
+                        placeholderText = "Search AniList...",
+                        onSearch = { dispatchQueryAndClearFocus() },
+                        onClickCloseSearch = onDismissRequest,
+                        onClearSearch = {
+                            query = ""
+                            selected = null
                         },
-                        title = {
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(focusRequester),
-                                textStyle = MaterialTheme.typography.bodyLarge
-                                    .copy(color = MaterialTheme.colorScheme.onSurface),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = { dispatchQueryAndClearFocus() },
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                decorationBox = { innerTextField ->
-                                    if (query.isEmpty()) {
-                                        Text(
-                                            text = "Search AniList...",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                    }
-                                    innerTextField()
-                                },
-                            )
-                        },
+                        autoRequestFocus = false,
+                        focusRequester = focusRequester,
                         actions = {
-                            if (query.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        query = ""
-                                        selected = null
-                                        focusRequester.requestFocus()
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { showManualIdDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Tag,
-                                    contentDescription = "Enter AniList ID manually",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            ToolbarTooltipIconButton(
+                                icon = Icons.Default.Tag,
+                                contentDescription = "Enter AniList ID manually",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = { showManualIdDialog = true },
+                            )
                         },
                     )
                     HorizontalDivider()

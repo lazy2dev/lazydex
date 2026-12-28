@@ -14,6 +14,7 @@ import app.lazydex.data.tracker.anilist.dto.AniListMedia
 import app.lazydex.data.tracker.sync.AnilistSyncEngine
 import app.lazydex.data.tracker.sync.SyncSnapshot
 import app.lazydex.domain.model.MediaItem
+import app.lazydex.ui.details.components.toAniListType
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.ResolvedTypeConfig
 import app.lazydex.domain.model.TypeConfig
@@ -1138,13 +1139,13 @@ class MediaDetailsViewModel(
         val linkDao = mediaLinkDao ?: return
         viewModelScope.launch {
             try {
-                val anilistType = if (mediaType == MediaType.ANIME || mediaType == MediaType.TV || mediaType == MediaType.MOVIE) "ANIME" else "MANGA"
+                val anilistType = mediaType.toAniListType(uppercase = true)
                 val results = withContext(ioDispatcher) {
                     anilistClient.searchMedia(title.trim(), anilistType, perPage = 1)
                 }
                 val match = results.firstOrNull() ?: return@launch
                 val now = System.currentTimeMillis()
-                val type = if (anilistType == "ANIME") "anime" else "manga"
+                val type = mediaType.toAniListType(uppercase = false)
 
                 val existing = linkDao.getByMediaId(mediaId)
                 if (existing.none { it.providerId == "anilist" }) {

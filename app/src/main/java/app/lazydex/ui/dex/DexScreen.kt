@@ -38,9 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -82,9 +80,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -107,7 +102,8 @@ import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
-import app.lazydex.ui.components.komikkuTopAppBarColors
+import app.lazydex.ui.components.SearchToolbar
+import app.lazydex.ui.components.ToolbarTooltipIconButton
 import app.lazydex.ui.components.MediaCard
 import app.lazydex.ui.components.Pill
 import app.lazydex.domain.model.MediaType
@@ -159,14 +155,6 @@ fun DexScreen(
     }
     BackHandler(enabled = searchQuery != null && !uiState.isSelectionMode) {
         viewModel.setSearchQuery(null)
-    }
-
-    val searchFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(searchQuery != null) {
-        if (searchQuery != null) {
-            searchFocusRequester.requestFocus()
-        }
     }
 
     val isFilterActive = uiState.selectedFormatId != null ||
@@ -260,135 +248,60 @@ fun DexScreen(
 
     KomikkuScaffold(
         topBar = { scrollBehavior ->
-            if (uiState.isSelectionMode) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "${uiState.selectedIds.size}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { viewModel.clearSelection() }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close selection mode"
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { viewModel.selectAll() }) {
-                            Icon(
-                                imageVector = Icons.Outlined.SelectAll,
-                                contentDescription = "Select all"
-                            )
-                        }
-                        IconButton(onClick = { viewModel.invertSelection() }) {
-                            Icon(
-                                imageVector = Icons.Outlined.FlipToBack,
-                                contentDescription = "Invert selection"
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            SearchToolbar(
+                searchQuery = searchQuery,
+                onChangeSearchQuery = { viewModel.setSearchQuery(it) },
+                placeholderText = "Search dex...",
+                onClickSearch = onSearchClick,
+                actionModeCounter = if (uiState.isSelectionMode) uiState.selectedIds.size else 0,
+                onCancelActionMode = { viewModel.clearSelection() },
+                actionModeActions = {
+                    ToolbarTooltipIconButton(
+                        icon = Icons.Outlined.SelectAll,
+                        contentDescription = "Select all",
+                        onClick = { viewModel.selectAll() },
                     )
-                )
-            } else {
-                TopAppBar(
-                    title = {
-                        if (searchQuery != null) {
-                            BasicTextField(
-                                value = searchQuery.orEmpty(),
-                                onValueChange = { viewModel.setSearchQuery(it) },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.titleMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(searchFocusRequester),
-                                decorationBox = { innerTextField ->
-                                    if (searchQuery.isNullOrEmpty()) {
-                                        Text(
-                                            text = "Search dex...",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    innerTextField()
-                                }
+                    ToolbarTooltipIconButton(
+                        icon = Icons.Outlined.FlipToBack,
+                        contentDescription = "Invert selection",
+                        onClick = { viewModel.invertSelection() },
+                    )
+                },
+                titleContent = {
+                    KomikkuBadgeTitle(
+                        title = "Dex",
+                        badge = if (!showTabsStrip && groupMode != LibraryGroupMode.UNGROUPED) activePageLabel else null,
+                    ) {
+                        if (uiState.showItemCount && pageIds.isNotEmpty() && !showTabsStrip) {
+                            Pill(
+                                text = "$activeTabItemsCount",
+                                fontSize = 14.sp,
                             )
-                        } else {
-                            KomikkuBadgeTitle(
-                                title = "Dex",
-                                badge = if (!showTabsStrip && groupMode != LibraryGroupMode.UNGROUPED) activePageLabel else null,
-                            ) {
-                                if (uiState.showItemCount && pageIds.isNotEmpty() && !showTabsStrip) {
-                                    Pill(
-                                        text = "$activeTabItemsCount",
-                                        fontSize = 14.sp,
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showFilterSheet = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (hasAnyFilterActive) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(7.dp),
                                     )
                                 }
-                            }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FilterList,
+                                contentDescription = "Filter and Sort",
+                                tint = if (hasAnyFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
-                    },
-                    navigationIcon = {
-                        if (searchQuery != null) {
-                            IconButton(onClick = { viewModel.setSearchQuery(null) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Close search"
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        if (searchQuery != null) {
-                            if (!searchQuery.isNullOrEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear search"
-                                    )
-                                }
-                            }
-                        } else {
-                            IconButton(onClick = {
-                                if (onSearchClick != null) onSearchClick() else viewModel.setSearchQuery("")
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = "Search",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        IconButton(onClick = { showFilterSheet = true }) {
-                            BadgedBox(
-                                badge = {
-                                    if (hasAnyFilterActive) {
-                                        Badge(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(7.dp)
-                                        )
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = "Filter and Sort",
-                                    tint = if (hasAnyFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    },
-                    colors = komikkuTopAppBarColors(),
-                    scrollBehavior = scrollBehavior
-                )
-            }
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
         },
         floatingActionButton = {
             if (showFloatingQuickFilter) {
@@ -485,17 +398,13 @@ fun DexScreen(
             pageIds.isEmpty() && searchQuery.isNullOrEmpty() && !hasAnyFilterActive -> {
                 EmptyScreen(
                     message = "Nothing here yet. Tap Add to start tracking.",
-                    actions = if (onNavigateToAddItem != null) {
-                        listOf(
-                            EmptyScreenAction(
-                                label = "Add Item",
-                                icon = Icons.Default.Add,
-                                onClick = onNavigateToAddItem,
-                            )
+                    actions = listOf(
+                        EmptyScreenAction(
+                            label = "Add Item",
+                            icon = Icons.Default.Add,
+                            onClick = onNavigateToAddItem,
                         )
-                    } else {
-                        emptyList()
-                    },
+                    ),
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -610,14 +519,13 @@ fun DexScreen(
                                         onClick = { viewModel.clearFilters() }
                                     )
                                 )
-                                onNavigateToAddItem != null -> listOf(
+                                else -> listOf(
                                     EmptyScreenAction(
                                         label = "Add Item",
                                         icon = Icons.Default.Add,
                                         onClick = onNavigateToAddItem
                                     )
                                 )
-                                else -> emptyList()
                             }
 
                             EmptyScreen(
