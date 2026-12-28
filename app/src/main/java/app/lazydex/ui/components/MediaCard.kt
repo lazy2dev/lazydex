@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,11 +58,8 @@ fun resolveFormatName(
     typeId: String,
     extraFormat: String? = null,
     mediaType: MediaType? = null,
-    customFormat: String? = null,
     countryOfOrigin: String? = null,
 ): String {
-    if (!customFormat.isNullOrBlank()) return customFormat
-
     val isKorean = countryOfOrigin.equals("KR", ignoreCase = true)
     val isChinese = countryOfOrigin.equals("CN", ignoreCase = true) || countryOfOrigin.equals("TW", ignoreCase = true)
 
@@ -362,14 +359,16 @@ private fun MediaListItem(
 ) {
     val displayProgress = item.resolvedProgress()
     val displayProgressTotal = item.resolvedProgressTotal()
-    val rating = item.rating
+    val displayRating = item.rating?.takeIf { showScoreBadge && it > 0.0 }
     val hasProgress = showProgressBadge && displayProgress > 0.0
-    val hasScore = showScoreBadge && hasDisplayableScore(rating)
     val hasFormat = formatLabel.isNotBlank()
-    val hasCountry = countryCode != null
-    val hasAnyBadge = hasProgress || hasScore || showStatusBadge || hasFormat || hasCountry
+    val hasNeutralBadges = displayRating != null || showStatusBadge || hasFormat || countryCode != null
+    val hasAnyBadge = hasProgress || hasNeutralBadges
     val showIncrementButton = onIncrementProgress != null
     val coverRequestSizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val progressText = remember(displayProgress, displayProgressTotal) {
+        formatCompactProgressBadge(displayProgress, displayProgressTotal)
+    }
 
     // Row end padding adjusts by 10.dp when the 48.dp touch box wraps the 28.dp visual button
     // so visual right margin aligns at 16.dp and row height stays locked at 56.dp.
@@ -422,34 +421,28 @@ private fun MediaListItem(
 
         if (hasAnyBadge) {
             BadgeGroup(
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier
+                    .padding(vertical = 8.dp)
+                    .widthIn(max = 176.dp),
             ) {
                 if (hasProgress) {
-                    ProgressBadge(text = formatCompactProgressBadge(displayProgress, displayProgressTotal))
+                    ProgressBadge(text = progressText)
                 }
-                if (hasScore && rating != null) {
-                    ScoreBadge(rating = rating)
-                }
-                if (showStatusBadge) {
-                    StatusBadge(status = item.userStatus)
-                }
-                if (hasFormat) {
-                    FormatBadge(label = formatLabel)
-                }
-                if (hasFormat && hasCountry) {
-                    BadgeDivider()
-                }
-                if (hasCountry && countryCode != null) {
-                    CountryBadge(countryCode = countryCode)
-                }
+                NeutralMetadataBadges(
+                    displayRating = displayRating,
+                    status = item.userStatus.takeIf { showStatusBadge },
+                    formatLabel = formatLabel,
+                    countryCode = countryCode,
+                    weightedFormat = true,
+                )
             }
         }
 
-        if (showIncrementButton) {
+        if (onIncrementProgress != null) {
             DexProgressButton(
                 buttonSize = ProgressButtonSizeSmall,
                 iconSize = ProgressButtonIconSizeSmall,
-                onIncrement = { onIncrementProgress?.invoke(item.id) },
+                onIncrement = { onIncrementProgress(item.id) },
                 onOpenDialog = onOpenProgressDialog?.let { callback -> { callback(item) } },
                 modifier = Modifier.padding(vertical = 4.dp),
             )
@@ -696,13 +689,11 @@ private fun BoxScope.GridCoverOverlays(
     countryCode: String?,
 ) {
     val displayProgress = item.resolvedProgress()
+    val displayProgressTotal = item.resolvedProgressTotal()
     val hasProgress = showProgressBadge && displayProgress > 0.0
-    val rating = item.rating
-    val hasScore = showScoreBadge && hasDisplayableScore(rating)
-    val hasStartBadges = hasProgress || hasScore
-    val hasFormat = formatLabel.isNotBlank()
-    val hasCountry = countryCode != null
-    val hasEndBadges = showStatusBadge || hasFormat || hasCountry
+    val displayRating = item.rating?.takeIf { showScoreBadge && it > 0.0 }
+    val hasStartBadges = hasProgress || displayRating != null
+    val hasEndBadges = showStatusBadge || formatLabel.isNotBlank() || countryCode != null
 
     if (!hasStartBadges && !isSelected && !hasEndBadges) return
 
@@ -719,39 +710,30 @@ private fun BoxScope.GridCoverOverlays(
                 if (hasProgress) {
                     ProgressBadge(text = formatProgress(displayProgress))
                 }
-                if (hasScore && rating != null) {
-                    ScoreBadge(rating = rating)
+                if (displayRating != null) {
+                    ScoreBadge(rating = displayRating)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
-        if (isSelected) {
-            SelectionCheckmarkBadge(
-                size = 20.dp,
-                iconSize = 14.dp,
-                modifier = Modifier.padding(2.dp),
-            )
-        } else if (hasEndBadges) {
-            BadgeGroup(
-                modifier = Modifier.weight(1f, fill = false),
-            ) {
-                if (showStatusBadge) {
-                    StatusBadge(status = item.userStatus)
-                }
-                if (hasFormat) {
-                    FormatBadge(
-                        label = formatLabel,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            if (isSelected) {
+                SelectionCheckmarkBadge(
+                    size = 20.dp,
+                    iconSize = 14.dp,
+                    modifier = Modifier.padding(2.dp),
+                )
+            } else if (hasEndBadges) {
+                BadgeGroup {
+                    NeutralMetadataBadges(
+                        status = item.userStatus.takeIf { showStatusBadge },
+                        formatLabel = formatLabel,
+                        countryCode = countryCode,
+                        weightedFormat = true,
                     )
-                }
-                if (hasFormat && hasCountry) {
-                    BadgeDivider()
-                }
-                if (hasCountry && countryCode != null) {
-                    CountryBadge(countryCode = countryCode)
                 }
             }
         }

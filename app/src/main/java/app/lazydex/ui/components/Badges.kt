@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,7 +153,7 @@ fun BadgeDivider(
         modifier = modifier
             .fillMaxHeight()
             .width(1.dp)
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)),
     )
 }
 
@@ -174,8 +175,8 @@ fun ProgressBadge(
 ) {
     Badge(
         text = text,
-        color = MaterialTheme.colorScheme.tertiary,
-        textColor = MaterialTheme.colorScheme.onTertiary,
+        color = MaterialTheme.colorScheme.secondary,
+        textColor = MaterialTheme.colorScheme.onSecondary,
         fontFeatureSettings = "tnum",
         modifier = modifier,
     )
@@ -186,11 +187,12 @@ fun ScoreBadge(
     rating: Double,
     modifier: Modifier = Modifier,
 ) {
+    val formatted = remember(rating) { String.format(Locale.US, "%.1f", rating) }
     Badge(
-        text = String.format(Locale.US, "%.1f", rating),
+        text = formatted,
         leadingIcon = Icons.Rounded.Star,
-        color = MaterialTheme.colorScheme.secondary,
-        contentColor = MaterialTheme.colorScheme.onSecondary,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         fontFeatureSettings = "tnum",
         modifier = modifier,
     )
@@ -203,8 +205,8 @@ fun StatusBadge(
 ) {
     Badge(
         imageVector = status.icon(),
-        color = MaterialTheme.colorScheme.primary,
-        iconColor = MaterialTheme.colorScheme.onPrimary,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         contentDescription = status.displayName,
         modifier = modifier,
     )
@@ -238,4 +240,41 @@ fun CountryBadge(
         textColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
+}
+
+/**
+ * Emits any combination of neutral (`surfaceVariant`) metadata badges inside a [BadgeGroup]
+ * with a crisp `1.dp` [BadgeDivider] automatically placed between adjacent segments.
+ */
+@Composable
+internal fun RowScope.NeutralMetadataBadges(
+    displayRating: Double? = null,
+    status: UserStatus? = null,
+    formatLabel: String = "",
+    countryCode: String? = null,
+    weightedFormat: Boolean = false,
+) {
+    var hasPrevious = false
+    if (displayRating != null) {
+        ScoreBadge(rating = displayRating)
+        hasPrevious = true
+    }
+    if (status != null) {
+        if (hasPrevious) BadgeDivider()
+        StatusBadge(status = status)
+        hasPrevious = true
+    }
+    if (formatLabel.isNotBlank()) {
+        if (hasPrevious) BadgeDivider()
+        FormatBadge(
+            label = formatLabel,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (weightedFormat) Modifier.weight(1f, fill = false) else Modifier,
+        )
+        hasPrevious = true
+    }
+    if (countryCode != null) {
+        if (hasPrevious) BadgeDivider()
+        CountryBadge(countryCode = countryCode)
+    }
 }

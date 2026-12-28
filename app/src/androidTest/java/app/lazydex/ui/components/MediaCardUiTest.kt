@@ -265,4 +265,94 @@ class MediaCardUiTest {
         composeTestRule.onNodeWithText("JP").assertIsDisplayed()
         composeTestRule.onNodeWithText("12").assertIsDisplayed()
     }
+
+    @Test
+    fun grid_dualBadgeGroups_doNotOverlapOrStarveTopEnd() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                MediaCard(
+                    item = sampleItem().copy(
+                        progress = 12.0,
+                        progressTotal = 200.0,
+                        rating = 4.5,
+                        countryOfOrigin = "KR",
+                        format = "LIGHT_NOVEL",
+                    ),
+                    onClick = {},
+                    displayMode = LibraryDisplayMode.COMPACT_GRID,
+                    showProgressBadge = true,
+                    showScoreBadge = true,
+                    showStatusBadge = true,
+                    showFormatBadge = true,
+                    showCountryBadge = true,
+                    modifier = Modifier.width(128.dp),
+                )
+            }
+        }
+
+        val scoreBounds = composeTestRule.onNodeWithText("4.5").getBoundsInRoot()
+        val statusBounds = composeTestRule.onNodeWithContentDescription("Current").getBoundsInRoot()
+        assertTrue(
+            "TopEnd status (${statusBounds.left}) must not overlap TopStart score (${scoreBounds.right})",
+            statusBounds.left >= scoreBounds.right,
+        )
+        composeTestRule.onNodeWithText("KR").assertIsDisplayed()
+    }
+
+    @Test
+    fun list_allFiveBadgesWithLongFormat_preservesTitleWidth() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                MediaCard(
+                    item = sampleItem().copy(
+                        title = "A Very Long Tracked Media Title",
+                        progress = 1234.0,
+                        progressTotal = 2000.0,
+                        rating = 5.0,
+                        format = "CROSS_PLATFORM",
+                        countryOfOrigin = "KR",
+                    ),
+                    onClick = {},
+                    onIncrementProgress = {},
+                    displayMode = LibraryDisplayMode.LIST,
+                    showProgressBadge = true,
+                    showScoreBadge = true,
+                    showStatusBadge = true,
+                    showFormatBadge = true,
+                    showCountryBadge = true,
+                    showQuickIncrementButton = true,
+                    modifier = Modifier.width(360.dp),
+                )
+            }
+        }
+
+        val titleBounds = composeTestRule.onNodeWithText("A Very Long Tracked Media Title").getBoundsInRoot()
+        assertTrue("Expected readable title width >= 48.dp, got ${titleBounds.right - titleBounds.left}", (titleBounds.right - titleBounds.left) >= 48.dp)
+        composeTestRule.onNodeWithText("1234/2000").assertIsDisplayed()
+        composeTestRule.onNodeWithText("KR").assertIsDisplayed()
+    }
+
+    @Test
+    fun badgeGroup_neutralBadgesRenderCleanlyWithoutProgress() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                MediaCard(
+                    item = sampleItem().copy(countryOfOrigin = "KR"),
+                    onClick = {},
+                    displayMode = LibraryDisplayMode.LIST,
+                    showProgressBadge = false,
+                    showScoreBadge = true,
+                    showStatusBadge = true,
+                    showFormatBadge = true,
+                    showCountryBadge = true,
+                    modifier = Modifier.width(360.dp),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("4.5").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Current").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Manhwa").assertIsDisplayed()
+        composeTestRule.onNodeWithText("KR").assertIsDisplayed()
+    }
 }

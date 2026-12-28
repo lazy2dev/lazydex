@@ -12,6 +12,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import app.lazydex.data.local.ThemePreset
+import kotlin.math.max
+import kotlin.math.min
+
+private val DarkInk = Color(0xFF1A1C1E)
+
+internal fun wcagContrastRatio(foreground: Color, background: Color): Float {
+    val l1 = foreground.luminance()
+    val l2 = background.luminance()
+    return (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
+}
+
+internal fun bestOnColor(background: Color): Color {
+    val darkContrast = wcagContrastRatio(DarkInk, background)
+    val lightContrast = wcagContrastRatio(Color.White, background)
+    if (darkContrast >= 4.5f && darkContrast >= lightContrast) return DarkInk
+    if (lightContrast >= 4.5f) return Color.White
+    val blackContrast = wcagContrastRatio(Color.Black, background)
+    return when {
+        blackContrast >= darkContrast && blackContrast >= lightContrast -> Color.Black
+        darkContrast >= lightContrast -> DarkInk
+        else -> Color.White
+    }
+}
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
@@ -23,6 +46,7 @@ private val DarkColorScheme = darkColorScheme(
     secondaryContainer = Color(0xFF2B323D),
     onSecondaryContainer = Color(0xFFCBD5E1),
     tertiary = Color(0xFF7FAEE0),
+    onTertiary = bestOnColor(Color(0xFF7FAEE0)),
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -46,6 +70,7 @@ private val LightColorScheme = lightColorScheme(
     secondaryContainer = Color(0xFFE1E8F0),
     onSecondaryContainer = Color(0xFF212B36),
     tertiary = Color(0xFF2B6CB0),
+    onTertiary = bestOnColor(Color(0xFF2B6CB0)),
     background = LightBackground,
     onBackground = LightOnBackground,
     surface = LightSurface,
@@ -80,18 +105,20 @@ private fun presetScheme(
     onDark: Long = 0xFFE5E7EB
 ): ColorScheme = if (dark) {
     val p = Color(primaryDark)
+    val s = Color(secondaryDark)
+    val t = Color(tertiaryDark)
     val container = Color(primaryContainerDark)
-    val onContainer = if (container.luminance() > 0.25f) Color(0xFF1A1C1E) else Color(0xFFE5E7EB)
     darkColorScheme(
         primary = p,
         onPrimary = Color(onPrimaryDark),
         primaryContainer = container,
-        onPrimaryContainer = onContainer,
-        secondary = Color(secondaryDark),
-        onSecondary = Color(onPrimaryDark),
+        onPrimaryContainer = bestOnColor(container),
+        secondary = s,
+        onSecondary = bestOnColor(s),
         secondaryContainer = Color(surfaceVariantDark),
         onSecondaryContainer = Color(onDark),
-        tertiary = Color(tertiaryDark),
+        tertiary = t,
+        onTertiary = bestOnColor(t),
         background = Color(bgDark),
         onBackground = Color(onDark),
         surface = Color(surfaceDark),
@@ -106,18 +133,20 @@ private fun presetScheme(
     )
 } else {
     val p = Color(primaryLight)
+    val s = Color(secondaryLight)
+    val t = Color(tertiaryLight)
     val container = Color(primaryContainerLight)
-    val onContainer = if (container.luminance() > 0.25f) Color(0xFF1A1C1E) else Color(0xFFE5E7EB)
     lightColorScheme(
         primary = p,
         onPrimary = Color(onPrimaryLight),
         primaryContainer = container,
-        onPrimaryContainer = onContainer,
-        secondary = Color(secondaryLight),
-        onSecondary = Color(onPrimaryLight),
+        onPrimaryContainer = bestOnColor(container),
+        secondary = s,
+        onSecondary = bestOnColor(s),
         secondaryContainer = Color(surfaceContainerLight),
         onSecondaryContainer = Color(0xFF1A1C1E),
-        tertiary = Color(tertiaryLight),
+        tertiary = t,
+        onTertiary = bestOnColor(t),
         background = Color(bgLight),
         onBackground = Color(0xFF1A1C1E),
         surface = Color(bgLight),
@@ -132,7 +161,7 @@ private fun presetScheme(
     )
 }
 
-private fun ThemePreset.toColorScheme(dark: Boolean): ColorScheme = when (this) {
+internal fun ThemePreset.toColorScheme(dark: Boolean): ColorScheme = when (this) {
     ThemePreset.DEFAULT, ThemePreset.DYNAMIC -> if (dark) DarkColorScheme else LightColorScheme
     ThemePreset.GREEN_APPLE -> presetScheme(
         dark = dark,
@@ -280,6 +309,16 @@ private fun ThemePreset.toColorScheme(dark: Boolean): ColorScheme = when (this) 
     )
 }
 
+internal fun ColorScheme.applyAmoledOverrides(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF1F2126),
+    surfaceContainerLow = Color.Black,
+    surfaceContainer = Color(0xFF0A0A0A),
+    surfaceContainerHigh = Color(0xFF0E0E0E),
+    surfaceContainerHighest = Color(0xFF1F2126),
+)
+
 @Composable
 fun LazyDexTheme(
     darkTheme: Boolean = true, // Default to Dark mode
@@ -297,15 +336,7 @@ fun LazyDexTheme(
     }
 
     if (darkTheme && amoledMode) {
-        colorScheme = colorScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceVariant = Color(0xFF111111), // Muted black variant for popups/variant surfaces
-            surfaceContainerLow = Color.Black,
-            surfaceContainer = Color(0xFF0A0A0A),
-            surfaceContainerHigh = Color(0xFF0E0E0E),
-            surfaceContainerHighest = Color(0xFF141414)
-        )
+        colorScheme = colorScheme.applyAmoledOverrides()
     }
 
     MaterialTheme(

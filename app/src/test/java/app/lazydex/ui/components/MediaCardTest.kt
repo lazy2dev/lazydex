@@ -24,8 +24,7 @@ class MediaCardTest {
     }
 
     @Test
-    fun `resolveFormatName prioritizes AniList format and custom format`() {
-        assertEquals("Custom Badging", resolveFormatName(typeId = "typ_manga", customFormat = "Custom Badging"))
+    fun `resolveFormatName prioritizes AniList format`() {
         assertEquals("TV", resolveFormatName(typeId = "typ_anime", extraFormat = "TV"))
         assertEquals("Movie", resolveFormatName(typeId = "typ_anime", extraFormat = "MOVIE"))
         assertEquals("OVA", resolveFormatName(typeId = "typ_anime", extraFormat = "OVA"))

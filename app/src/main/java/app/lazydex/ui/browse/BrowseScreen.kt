@@ -7,7 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,20 +23,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Badge
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -48,7 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,21 +63,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.lazydex.scraper.MAX_URL_LENGTH
+import app.lazydex.ui.components.Badge
+import app.lazydex.ui.components.BadgeGroup
 import app.lazydex.ui.components.EmptyScreen
 import app.lazydex.ui.components.EmptyScreenAction
 import app.lazydex.ui.components.KomikkuBadgeTitle
 import app.lazydex.ui.components.KomikkuScaffold
-import app.lazydex.ui.components.color
 import app.lazydex.ui.components.icon
 import app.lazydex.ui.components.komikkuTopAppBarColors
 import org.koin.androidx.compose.koinViewModel
-
-private const val SECONDARY_ALPHA = 0.78f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,12 +102,14 @@ fun BrowseScreen(
         )
     }
 
-    val pasteFromClipboard: () -> Unit = {
-        val clip = clipboardManager.getText()?.text
-        when {
-            clip.isNullOrBlank() -> onShowMessage("Clipboard is empty")
-            clip.length > MAX_URL_LENGTH -> onShowMessage("URL exceeds $MAX_URL_LENGTH characters")
-            else -> viewModel.updateSearchQuery(clip)
+    val pasteFromClipboard: () -> Unit = remember(clipboardManager, onShowMessage, viewModel) {
+        {
+            val clip = clipboardManager.getText()?.text
+            when {
+                clip.isNullOrBlank() -> onShowMessage("Clipboard is empty")
+                clip.length > MAX_URL_LENGTH -> onShowMessage("URL exceeds $MAX_URL_LENGTH characters")
+                else -> viewModel.updateSearchQuery(clip)
+            }
         }
     }
 
@@ -135,8 +131,8 @@ fun BrowseScreen(
         BrowseContent(
             uiState = uiState,
             hasClipboardText = hasClipboardText,
-            onSearchQueryChanged = { viewModel.updateSearchQuery(it) },
-            onClearSearch = { viewModel.clearSearch() },
+            onSearchQueryChanged = viewModel::updateSearchQuery,
+            onClearSearch = viewModel::clearSearch,
             onPasteClipboard = pasteFromClipboard,
             onNavigateToCreateFromUrl = onNavigateToCreateFromUrl,
             onNavigateToManualAdd = onNavigateToManualAdd,
@@ -167,13 +163,17 @@ private fun BrowseContent(
     val trimmedQuery = uiState.searchQuery.trim()
     val normalizedUrl = uiState.normalizedUrl
     val detectedSource = uiState.detectedSourceForUrl
+    val hostSubtitle = remember(normalizedUrl) {
+        normalizedUrl?.let { url ->
+            runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull()
+        }?.takeIf { it.isNotBlank() } ?: "Tap to auto-fetch metadata"
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         BrowseSearchBox(
             searchQuery = uiState.searchQuery,
             onChangeSearchQuery = onSearchQueryChanged,
             onClearSearch = onClearSearch,
-            onPasteClipboard = onPasteClipboard,
             canSubmit = uiState.urlError == null && trimmedQuery.isNotBlank(),
             focusRequester = focusRequester,
             onSubmit = {
@@ -184,7 +184,7 @@ private fun BrowseContent(
                     else -> onNavigateToCreateManual(trimmedQuery)
                 }
             },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
 
         if (uiState.urlError != null) {
@@ -194,7 +194,7 @@ private fun BrowseContent(
                 actions = listOf(
                     EmptyScreenAction(
                         label = "Clear input",
-                        icon = Icons.Default.Close,
+                        icon = Icons.Outlined.Close,
                         onClick = {
                             onClearSearch()
                             focusRequester.requestFocus()
@@ -213,19 +213,15 @@ private fun BrowseContent(
             ) {
                 when {
                     normalizedUrl != null && detectedSource != null -> {
-                        val hostSubtitle = runCatching {
-                            Uri.parse(normalizedUrl).host?.removePrefix("www.")
-                        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Tap to auto-fetch metadata"
                         item {
-                            ListGroupHeader(text = "Source detected")
+                            SectionHeader(text = "Source detected")
                         }
                         item {
-                            BrowseActionRow(
+                            BrowseItemRow(
                                 title = "Import from ${detectedSource.name}",
                                 subtitle = hostSubtitle,
-                                icon = detectedSource.typeHint?.icon() ?: Icons.Default.Language,
-                                iconTint = detectedSource.typeHint?.color() ?: MaterialTheme.colorScheme.primary,
-                                trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                                icon = detectedSource.typeHint?.icon() ?: Icons.Outlined.Language,
+                                highlightIcon = true,
                                 onClick = { onNavigateToCreateFromUrl(normalizedUrl) },
                             )
                         }
@@ -233,15 +229,13 @@ private fun BrowseContent(
 
                     trimmedQuery.isNotBlank() -> {
                         item {
-                            ListGroupHeader(text = "Manual entry")
+                            SectionHeader(text = "Manual entry")
                         }
                         item {
-                            BrowseActionRow(
+                            BrowseItemRow(
                                 title = "Create manual entry for \"$trimmedQuery\"",
-                                subtitle = "Tap to enter details manually, or paste a URL to auto-scrape",
-                                icon = Icons.Default.Edit,
-                                iconTint = MaterialTheme.colorScheme.primary,
-                                trailingIcon = Icons.Default.Add,
+                                subtitle = "Tap to enter details manually, or paste a URL",
+                                icon = Icons.Outlined.Edit,
                                 onClick = { onNavigateToCreateManual(trimmedQuery) },
                             )
                         }
@@ -249,50 +243,43 @@ private fun BrowseContent(
 
                     else -> {
                         item {
-                            ListGroupHeader(text = "Quick actions", count = 2)
+                            SectionHeader(text = "Quick actions")
                         }
                         item {
-                            BrowseActionRow(
+                            BrowseItemRow(
                                 title = "Paste URL from clipboard",
-                                subtitle = "Check clipboard for an http:// or https:// link",
-                                icon = Icons.Default.ContentPaste,
-                                iconTint = MaterialTheme.colorScheme.primary,
-                                trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                                subtitle = "Import from a copied web link",
+                                icon = Icons.Outlined.ContentPaste,
                                 badgeText = if (hasClipboardText) "Ready" else null,
                                 onClick = onPasteClipboard,
                             )
                         }
                         item {
-                            BrowseActionRow(
+                            BrowseItemRow(
                                 title = "Add entry manually",
                                 subtitle = "Create a title without a web link",
-                                icon = Icons.Default.Edit,
-                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                trailingIcon = Icons.Default.Add,
+                                icon = Icons.Outlined.Edit,
                                 onClick = onNavigateToManualAdd,
                             )
                         }
 
                         if (uiState.availableSources.isNotEmpty()) {
                             item {
-                                ListGroupHeader(
-                                    text = "Built-in scrapers",
-                                    count = uiState.availableSources.size,
-                                )
+                                SectionHeader(text = "Built-in scrapers")
                             }
                             items(
                                 items = uiState.availableSources,
                                 key = { it.id },
                             ) { source ->
-                                BrowseScraperRow(
+                                BrowseItemRow(
                                     title = source.name,
                                     subtitle = if (source.baseUrl.isNotBlank()) {
                                         source.baseUrl
                                     } else {
-                                        "Any http/https webpage (API fast-path for AniList & MangaDex)"
+                                        "Any http or https link · AniList & MangaDex"
                                     },
-                                    icon = source.typeHint?.icon() ?: Icons.Default.Language,
-                                    iconTint = source.typeHint?.color() ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                    icon = source.typeHint?.icon() ?: Icons.Outlined.Language,
+                                    onClick = null,
                                 )
                             }
                         }
@@ -309,7 +296,6 @@ private fun BrowseSearchBox(
     searchQuery: String,
     onChangeSearchQuery: (String) -> Unit,
     onClearSearch: () -> Unit,
-    onPasteClipboard: () -> Unit,
     canSubmit: Boolean,
     focusRequester: FocusRequester,
     onSubmit: () -> Unit,
@@ -358,8 +344,8 @@ private fun BrowseSearchBox(
                 interactionSource = remember { MutableInteractionSource() },
                 placeholder = {
                     Text(
-                        modifier = Modifier.alpha(SECONDARY_ALPHA),
                         text = "Search title or paste URL...",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
@@ -369,14 +355,16 @@ private fun BrowseSearchBox(
                     if (isFocused || searchQuery.isNotEmpty()) {
                         IconButton(onClick = onClickCloseSearch) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     } else {
                         Icon(
-                            imageVector = Icons.Default.Search,
+                            imageVector = Icons.Outlined.Search,
                             contentDescription = "Search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
@@ -388,23 +376,17 @@ private fun BrowseSearchBox(
                             keyboardController?.show()
                         }) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = "Clear",
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = onPasteClipboard) {
-                            Icon(
-                                imageVector = Icons.Default.ContentPaste,
-                                contentDescription = "Paste from clipboard",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 },
                 shape = RoundedCornerShape(24.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     errorIndicatorColor = Color.Transparent,
@@ -417,37 +399,19 @@ private fun BrowseSearchBox(
 }
 
 @Composable
-private fun ListGroupHeader(
+private fun SectionHeader(
     text: String,
     modifier: Modifier = Modifier,
-    tonalElevation: Dp = 0.dp,
-    count: Int? = null,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        tonalElevation = tonalElevation,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (count != null) {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Text("$count")
-                }
-            }
-        }
-    }
+    Text(
+        text = text,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
@@ -469,111 +433,77 @@ private fun WarningBanner(
 }
 
 @Composable
-private fun BrowseActionRow(
+private fun BrowseItemRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    iconTint: Color,
-    trailingIcon: ImageVector,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightIcon: Boolean = false,
     badgeText: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val tileColor = if (highlightIcon) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val iconColor = if (highlightIcon) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .then(clickModifier)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(24.dp),
-        )
-        Column(
+        Box(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .weight(1f),
+                .size(40.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(tileColor),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (badgeText != null) {
-                    Badge(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Text(badgeText)
-                    }
-                }
-            }
-            Text(
-                text = subtitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.alpha(SECONDARY_ALPHA),
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Icon(
-            imageVector = trailingIcon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun BrowseScraperRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    iconTint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(24.dp),
-        )
         Column(
             modifier = Modifier
-                .padding(start = 16.dp)
+                .padding(start = 12.dp, end = if (badgeText != null) 8.dp else 0.dp)
                 .weight(1f),
         ) {
             Text(
                 text = title,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
                 text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.alpha(SECONDARY_ALPHA),
             )
+        }
+        if (badgeText != null) {
+            BadgeGroup {
+                Badge(
+                    text = badgeText,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
         }
     }
 }
