@@ -23,6 +23,7 @@ import app.lazydex.domain.model.ActivityDatePoint
 import app.lazydex.domain.model.ActivityLog
 import kotlin.math.abs
 import app.lazydex.domain.model.LengthUnit
+import app.lazydex.domain.model.MediaFormatCatalog
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.util.fuzzyDateToMillis
 import app.lazydex.domain.model.MediaType
@@ -206,36 +207,11 @@ class MediaRepositoryImpl(
         TypeConfig(id = "GAME", name = "Game", icon = "gamepad", unitName = "Hour", actionVerb = "Play", sortOrder = 5)
     )
 
-    private val staticFormats = mapOf(
-        "NOVEL" to listOf(
-            TypeConfig(id = "LIGHT_NOVEL", parentId = "NOVEL", name = "Light Novel", unitName = "Volume", sortOrder = 0),
-            TypeConfig(id = "WEB_NOVEL", parentId = "NOVEL", name = "Web Novel", unitName = "Chapter", sortOrder = 1)
-        ),
-        "MANGA" to listOf(
-            TypeConfig(id = "MANGA", parentId = "MANGA", name = "Manga", unitName = "Volume", sortOrder = 0),
-            TypeConfig(id = "MANHWA", parentId = "MANGA", name = "Manhwa", unitName = "Chapter", sortOrder = 1),
-            TypeConfig(id = "MANHUA", parentId = "MANGA", name = "Manhua", unitName = "Chapter", sortOrder = 2),
-            TypeConfig(id = "ONE_SHOT", parentId = "MANGA", name = "One Shot", unitName = "Chapter", sortOrder = 3)
-        ),
-        "ANIME" to listOf(
-            TypeConfig(id = "TV", parentId = "ANIME", name = "TV Series", unitName = "Episode", sortOrder = 0),
-            TypeConfig(id = "MOVIE", parentId = "ANIME", name = "Movie", unitName = "Minute", sortOrder = 1),
-            TypeConfig(id = "OVA", parentId = "ANIME", name = "OVA / Special", unitName = "Episode", sortOrder = 2)
-        ),
-        "GAME" to listOf(
-            TypeConfig(id = "PC", parentId = "GAME", name = "PC", unitName = "Hour", sortOrder = 0),
-            TypeConfig(id = "ANDROID", parentId = "GAME", name = "Android", unitName = "Hour", sortOrder = 1),
-            TypeConfig(id = "CONSOLE", parentId = "GAME", name = "Console", unitName = "Hour", sortOrder = 2),
-            TypeConfig(id = "WEB", parentId = "GAME", name = "Web", unitName = "Hour", sortOrder = 3),
-            TypeConfig(id = "CROSS_PLATFORM", parentId = "GAME", name = "Cross Platform", unitName = "Hour", sortOrder = 4)
-        )
-    )
-
     override fun observeTypeConfigs(): Flow<List<TypeConfig>> {
         val daoFlow = typeConfigDao?.observeTopLevelTypes()?.map { entities ->
-            entities.map { it.toDomain() } + staticFormats.values.flatten()
+            entities.map { it.toDomain() } + MediaFormatCatalog.allFormats
         }
-        return daoFlow ?: flowOf(staticTopLevelTypes + staticFormats.values.flatten())
+        return daoFlow ?: flowOf(staticTopLevelTypes + MediaFormatCatalog.allFormats)
     }
 
     override fun observeTopLevelTypes(): Flow<List<TypeConfig>> {
@@ -329,7 +305,7 @@ class MediaRepositoryImpl(
 
     override fun observeFormats(parentId: String): Flow<List<TypeConfig>> {
         val normalizedParent = resolveTypeAndFormat(parentId).first ?: parentId.uppercase()
-        return flowOf(staticFormats[normalizedParent] ?: emptyList())
+        return flowOf(MediaFormatCatalog.formatsForType(normalizedParent))
     }
 
     override fun observeResolvedConfig(typeId: String): Flow<ResolvedTypeConfig> = flow {
@@ -971,8 +947,12 @@ class MediaRepositoryImpl(
             "MANHUA", "TYP_MANHUA" -> "MANGA" to "MANHUA"
             "ONE_SHOT" -> "MANGA" to "ONE_SHOT"
             "TYP_ANIME_SERIES" -> "ANIME" to "TV"
+            "TV_SHORT" -> "ANIME" to "TV_SHORT"
             "TYP_ANIME_MOVIE" -> "ANIME" to "MOVIE"
+            "SPECIAL" -> "ANIME" to "SPECIAL"
             "OVA", "TYP_ANIME_OVA" -> "ANIME" to "OVA"
+            "ONA" -> "ANIME" to "ONA"
+            "MUSIC" -> "ANIME" to "MUSIC"
             "PC" -> "GAME" to "PC"
             "ANDROID" -> "GAME" to "ANDROID"
             "CONSOLE" -> "GAME" to "CONSOLE"

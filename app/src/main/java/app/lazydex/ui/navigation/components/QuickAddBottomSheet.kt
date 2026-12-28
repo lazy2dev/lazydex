@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lazydex.ui.components.AdaptiveSheet
+import app.lazydex.domain.model.MediaFormatCatalog
 import app.lazydex.domain.model.MediaItem
 import app.lazydex.domain.model.MediaType
 import app.lazydex.domain.model.TypeConfig
@@ -265,7 +266,7 @@ fun QuickAddBottomSheet(
     val isBuiltInSelected = isBuiltInTypeId(selectedTypeId)
     val selectedTypeConfig = selectableTypes.firstOrNull { it.id.equals(selectedTypeId, ignoreCase = true) }
     val formats = remember(selectedTypeId, isBuiltInSelected, selectedType) {
-        if (isBuiltInSelected) getFormatsForMediaType(selectedType) else emptyList()
+        if (isBuiltInSelected) MediaFormatCatalog.formatPairsForMediaType(selectedType) else emptyList()
     }
     val unitLabel = remember(selectedTypeId, selectedTypeConfig, isBuiltInSelected, selectedType) {
         val dbUnit = selectedTypeConfig?.unitName?.trim()?.takeIf { it.isNotEmpty() }
@@ -962,36 +963,6 @@ fun QuickAddBottomSheet(
             }
         }
     }
-}
-
-/**
- * Maps MediaType to valid TypeConfig format keys and labels in LazyDex schema.
- */
-private fun getFormatsForMediaType(type: MediaType): List<Pair<String, String>> = when (type) {
-    MediaType.NOVEL -> listOf(
-        "LIGHT_NOVEL" to "Light Novel",
-        "WEB_NOVEL" to "Web Novel"
-    )
-    MediaType.MANGA -> listOf(
-        "MANGA" to "Manga",
-        "MANHWA" to "Manhwa",
-        "MANHUA" to "Manhua",
-        "ONE_SHOT" to "One Shot"
-    )
-    MediaType.ANIME -> listOf(
-        "TV" to "TV Series",
-        "MOVIE" to "Movie",
-        "OVA" to "OVA"
-    )
-    MediaType.GAME -> listOf(
-        "PC" to "PC",
-        "ANDROID" to "Android",
-        "CONSOLE" to "Console",
-        "WEB" to "Web",
-        "CROSS_PLATFORM" to "Cross Platform"
-    )
-    MediaType.MOVIE -> emptyList()
-    MediaType.TV -> emptyList()
 }
 
 /**

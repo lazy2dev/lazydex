@@ -691,7 +691,13 @@ class ProgressMutationRulesTest {
         assertEquals(listOf("MANGA", "MANHWA", "MANHUA", "ONE_SHOT"), mangaPrefixed.map { it.id })
 
         val animePrefixed = repo.observeFormats("typ_anime").first()
-        assertEquals(listOf("TV", "MOVIE", "OVA"), animePrefixed.map { it.id })
+        assertEquals(listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"), animePrefixed.map { it.id })
+
+        listOf("TV_SHORT", "SPECIAL", "ONA", "MUSIC").forEach { fmt ->
+            val resolved = repo.getResolvedConfig(fmt)
+            assertEquals("ANIME", resolved.topLevelId)
+            assertEquals("Episode", resolved.unitName)
+        }
 
         assertEquals("Volume", repo.getResolvedConfig("MANGA").secondaryUnitName)
         assertNull(repo.getResolvedConfig("MANHWA").secondaryUnitName)

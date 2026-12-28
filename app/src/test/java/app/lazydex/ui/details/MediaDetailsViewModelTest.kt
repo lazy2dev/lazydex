@@ -83,11 +83,7 @@ class MediaDetailsViewModelTest {
                     TypeConfig(id = "MANHUA", parentId = "MANGA", name = "Manhua", unitName = "Chapter"),
                     TypeConfig(id = "ONE_SHOT", parentId = "MANGA", name = "One Shot", unitName = "Chapter"),
                 )
-                "ANIME", "TYP_ANIME" -> listOf(
-                    TypeConfig(id = "TV", parentId = "ANIME", name = "TV Series", unitName = "Episode", secondaryUnitName = "Season"),
-                    TypeConfig(id = "MOVIE", parentId = "ANIME", name = "Movie", unitName = "Minute"),
-                    TypeConfig(id = "OVA", parentId = "ANIME", name = "OVA / Special", unitName = "Episode"),
-                )
+                "ANIME", "TYP_ANIME" -> app.lazydex.domain.model.MediaFormatCatalog.formatsForType("ANIME")
                 "GAME", "TYP_GAME" -> listOf(
                     TypeConfig(id = "PC", parentId = "GAME", name = "PC", unitName = "Hour"),
                 )
@@ -964,7 +960,7 @@ class MediaDetailsViewModelTest {
         assertEquals(listOf("LIGHT_NOVEL", "WEB_NOVEL"), state.availableFormats.map { it.id })
 
         val animeFormats = vm.observeFormatsForType("ANIME").first()
-        assertEquals(listOf("TV", "MOVIE", "OVA"), animeFormats.map { it.id })
+        assertEquals(listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"), animeFormats.map { it.id })
     }
 
     @Test

@@ -13,6 +13,7 @@ import app.lazydex.data.tracker.anilist.AnilistTokenStore
 import app.lazydex.data.tracker.anilist.TokenBucketLimiter
 import app.lazydex.data.tracker.anilist.dto.AniListFuzzyDateInput
 import app.lazydex.data.tracker.anilist.dto.AniListMediaListEntry
+import app.lazydex.domain.model.MediaFormatCatalog
 import app.lazydex.domain.model.UserStatus
 import app.lazydex.util.TextSanitizer
 import app.lazydex.util.fuzzyDateToMillis
@@ -75,7 +76,7 @@ open class AnilistSyncEngine(
     companion object {
         const val PROVIDER_ID = "anilist"
         const val DEFAULT_BATCH_SIZE = 50
-        val ANIME_FORMATS = setOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
+        val ANIME_FORMATS = MediaFormatCatalog.ANIME_FORMAT_IDS
         val TRACKED_TYPES = listOf("MANGA", "ANIME")
     }
 
@@ -151,6 +152,7 @@ open class AnilistSyncEngine(
                 "ONA" -> "ONA"
                 "SPECIAL" -> "SPECIAL"
                 "TV_SHORT" -> "TV_SHORT"
+                "MUSIC" -> "MUSIC"
                 else -> "TV"
             }
             return Triple("ANIME", animeFormat, c)
